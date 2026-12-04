@@ -1,0 +1,219 @@
+package com.iambishistha.omanote
+
+import kotlinx.coroutines.cancelAndJoin
+import com.iambishistha.omanote.domain.reminderPrefs
+import com.iambishistha.omanote.data.todo.FolderActions
+import com.iambishistha.omanote.data.todo.TodoActions
+import com.iambishistha.omanote.domain.ReminderPrefs
+import com.iambishistha.omanote.system.reminders.TodayTicker
+import com.iambishistha.omanote.system.reminders.hourlyTicks
+import com.iambishistha.omanote.ui.canvas.CanvasModel
+import com.iambishistha.omanote.ui.composer.ComposerModel
+import com.iambishistha.omanote.ui.todos.TodosModel
+import com.iambishistha.omanote.ui.notes.NotesModel
+import com.iambishistha.omanote.ui.pages.PageModel
+import com.iambishistha.omanote.data.note.NoteActions
+import com.iambishistha.omanote.data.note.NoteFolderActions
+import com.iambishistha.omanote.data.bookmark.BookmarkActions
+import com.iambishistha.omanote.data.event.EventActions
+import com.iambishistha.omanote.data.bookmark.BookmarkCategoryActions
+import com.iambishistha.omanote.ui.bookmarks.BookmarksModel
+import com.iambishistha.omanote.ui.events.EventsModel
+import com.iambishistha.omanote.system.net.LinkPreviewService
+import com.iambishistha.omanote.data.page.PageActions
+import com.iambishistha.omanote.ui.shell.ToastQueue
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+
+/**
+ * Everything the screens and receivers share, built once per process: the actions, the
+ * reminder scheduler, today's date, the toasts, and the screens' state holders. Living
+ * here rather than in an Activity is what keeps state across rotation.
+ */
+class AppGraph(val platform: AppPlatform, val container: AppContainer) {
+    val clock get() = container.clock
+    val repos get() = container.repos
+
+    /** Uncaught crashes, kept on the phone for Settings → Crash log. */
+    val crashLog = com.iambishistha.omanote.system.crash.CrashLog(platform.filesDir, version = platform.version)
+
+    /** The profile photo, kept on this phone only. */
+    val profilePhotoFiles: ProfilePhotoFiles? = platform.profilePhoto()?.also { photo -> container.scope.launch { photo.load() } }
+
+    /** The user's settings on this device (theme, scene, reminders, onboarding). */
+    val userSettings = com.iambishistha.omanote.data.prefs.UserSettingsStore(platform.preferences("omanote.settings"))
+
+    /** Reminder lead and snooze, from Settings. */
+    val reminderPrefs: ReminderPrefs get() = userSettings.settings.value.reminderPrefs()
+
+    val reminders: AppReminders = platform.reminders(container.db, { reminderPrefs }, container.clock)
+    val todoActions = TodoActions(container.db, container.repos, container.clock, reminders)
+    val folderActions = FolderActions(container.db, container.repos, container.clock, todoActions)
+    val noteActions = NoteActions(container.db, container.repos, container.clock)
+    val noteFolderActions = NoteFolderActions(container.db, container.repos, container.clock)
+    val bookmarkActions = BookmarkActions(container.db, container.repos, container.clock)
+    val eventActions = EventActions(container.db, container.repos, container.clock)
+    val bookmarkCategoryActions = BookmarkCategoryActions(container.db, container.repos, container.clock)
+    val pageActions = PageActions(container.db, container.repos, container.clock, todoActions)
+
+    /** Direct sync with paired devices on the same Wi-Fi, while the app is open (spec 2026-11-26-direct-sync). */
+    val sync: com.iambishistha.omanote.system.sync.SyncHost = platform.sync(container, onTodosChanged = todoActions::notifyChanged)
+
+    /** Emitted when the clock or time zone changes; moves today's date and every due time. */
+    val zoneChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val todayTicker = TodayTicker(container.clock, zoneChanges, container.scope)
+    val toasts = ToastQueue()
+
+    val composerModel = ComposerModel(todoActions, container.clock, noteActions, pageActions, eventActions, bookmarkActions, drafts = com.iambishistha.omanote.ui.composer.ComposerDraftStore(platform.preferences("omanote.ui"))).also { it.restoreDraft() }
+
+    private val uiPrefs = platform.preferences("omanote.ui")
+
+    /**
+     * The walkthrough (spec 2026-11-17-android-walkthrough-design). It and its practice session live
+     * here, not in composition, so a rotation or theme change mid-tour keeps the step and the items.
+     */
+    val tour = com.iambishistha.omanote.ui.tour.TourRunner()
+    var practice: com.iambishistha.omanote.data.practice.PracticeSession? by androidx.compose.runtime.mutableStateOf(null)
+        private set
+
+    /** Opens a fresh practice canvas, seeded, and shows the intro. */
+    fun startTour() {
+        // A second start (a double tap on onboarding's Done) keeps the tour that's already running.
+        if (practice != null) return
+        val session = com.iambishistha.omanote.data.practice.PracticeSession(platform.practiceDatabase(), container.clock, todayTicker.todayKey, uiScope, tour)
+        practice = session
+        tour.start()
+        session.start()
+    }
+
+    /** However the tour ends (Skip, Done, Back), the practice canvas is thrown away. */
+    fun endTour() {
+        practice?.close()
+        practice = null
+        tour.skip()
+    }
+
+    /** New installs start on the tour, and on an empty real canvas. */
+    fun onOnboardingFinished() = startTour()
+
+    /** Whether "Start walkthrough" was moved off the profile menu's main list. */
+    val tourPrefs = com.iambishistha.omanote.ui.tour.TourPrefs(uiPrefs)
+
+    /** The Get started list's ticks, followed from the real repositories for the app's lifetime. */
+    val getStarted = com.iambishistha.omanote.ui.canvas.GetStartedStore(uiPrefs).also { store ->
+        container.scope.launch {
+            val r = container.repos
+            store.follow(r.todos.observeLive(), r.notes.observeLive(), r.bookmarks.observeLive(), r.bookmarkCategories.observeLive())
+        }
+    }
+
+    /** Each module's folder list / gallery choice. */
+    val folderViewModes = com.iambishistha.omanote.ui.folders.FolderViewModes(uiPrefs)
+
+    /**
+     * The canvas. Its first ever showing says "Welcome to omanote" (CANVAS_WELCOME_SEEN_KEY on
+     * the web), so the flag is read and set the moment the canvas is first built.
+     */
+    val canvasModel: CanvasModel by lazy {
+        val firstVisit = !uiPrefs.getBoolean(CANVAS_WELCOME_SEEN, false)
+        if (firstVisit) uiPrefs.edit().putBoolean(CANVAS_WELCOME_SEEN, true).apply()
+        CanvasModel(container.repos, todoActions, container.clock, todayTicker.todayKey, uiScope, firstVisit, onError = { toasts.show(it) }, timeTicks = hourlyTicks(container.clock), noteActions = noteActions, pageActions = pageActions, bookmarkActions = bookmarkActions, eventActions = eventActions)
+    }
+
+    /** An open page's model, on a scope of its own: cancel it when the page closes (its saves are flushed first). */
+    fun openPage(id: String): Pair<PageModel, kotlinx.coroutines.CoroutineScope> {
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
+        return PageModel(id, container.repos, pageActions, todoActions, bookmarkActions, scope, onError = { toasts.show(it) }, images = container.images, flushScope = container.scope) to scope
+    }
+
+    /** Link previews fetched on the phone (OkHttp behind the URL guard), cached in Room. */
+    val linkPreviews: LinkPreviewService by lazy {
+        val previewer = com.iambishistha.omanote.domain.LinkPreviewer(com.iambishistha.omanote.system.net.OkHttpSafeFetch(okhttp3.OkHttpClient()))
+        LinkPreviewService(com.iambishistha.omanote.system.net.LinkPreviews(container.db, previewer, container.clock), bookmarkActions, container.scope)
+    }
+
+    val sectionCounts: com.iambishistha.omanote.ui.shell.SectionCountsModel by lazy {
+        com.iambishistha.omanote.ui.shell.SectionCountsModel(container.repos, container.clock, todayTicker.todayKey, uiScope)
+    }
+
+    val searchModel: com.iambishistha.omanote.ui.search.SearchModel by lazy {
+        com.iambishistha.omanote.ui.search.SearchModel(container.repos, uiScope)
+    }
+
+    /** The first-use tips: which have been seen (on this device) and which to show now. */
+    val hints: com.iambishistha.omanote.ui.hints.HintStore by lazy {
+        com.iambishistha.omanote.ui.hints.HintStore(platform.preferences("omanote.ui"))
+    }
+
+    /** Trash (spec 2026-11-19-android-trash). */
+    val trashModel: com.iambishistha.omanote.ui.trash.TrashModel by lazy {
+        com.iambishistha.omanote.ui.trash.TrashModel(
+            container.db, container.repos, todoActions, noteActions, bookmarkActions, eventActions, pageActions,
+            com.iambishistha.omanote.data.trash.TrashPurger(container.db, container.images, container.clock), uiScope,
+        )
+    }
+
+    val exploreModel: com.iambishistha.omanote.ui.explore.ExploreModel by lazy {
+        com.iambishistha.omanote.ui.explore.ExploreModel(container.repos, uiScope)
+    }
+
+    val insightsModel: com.iambishistha.omanote.ui.insights.InsightsModel by lazy {
+        com.iambishistha.omanote.ui.insights.InsightsModel(container.repos, container.clock, uiScope)
+    }
+
+
+    val settingsModel: com.iambishistha.omanote.ui.settings.SettingsModel by lazy {
+        com.iambishistha.omanote.ui.settings.SettingsModel(
+            userSettings,
+            com.iambishistha.omanote.data.io.Exporter(container.db, container.images, container.clock, settings = { userSettings.settings.value }, profilePhoto = { profilePhotoFiles?.savedFile() }),
+            com.iambishistha.omanote.data.io.Importer(container.db, container.repos, container.images, container.clock, applySettings = { s -> userSettings.update { s.applyTo(it) } }, restoreProfilePhoto = { profilePhotoFiles?.setFromBytes(it) }),
+            uiScope,
+            onRemindersChanged = { reminders.rescheduleAll() },
+            storageBytes = {
+                val db = platform.databaseBytes()
+                val images = java.io.File(platform.filesDir, "images").walkTopDown().filter { it.isFile }.sumOf { it.length() }
+                db to images
+            },
+            crashLog = crashLog,
+        )
+    }
+
+    val pagesModel: com.iambishistha.omanote.ui.pages.PagesModel by lazy {
+        com.iambishistha.omanote.ui.pages.PagesModel(container.repos, pageActions, todayTicker.todayKey, uiScope, onError = { toasts.show(it) })
+    }
+    val eventsModel: EventsModel by lazy {
+        EventsModel(container.repos, eventActions, todoActions, container.clock, todayTicker.todayKey, uiScope, onError = { toasts.show(it) })
+    }
+
+    val bookmarksModel: BookmarksModel by lazy {
+        BookmarksModel(container.repos, bookmarkActions, bookmarkCategoryActions, uiScope, onError = { toasts.show(it) })
+    }
+
+    val notesModel: NotesModel by lazy {
+        NotesModel(container.repos, noteActions, noteFolderActions, container.clock, todayTicker.todayKey, uiScope, onError = { toasts.show(it) })
+    }
+
+    val todosModel: TodosModel by lazy {
+        TodosModel(container.repos, todoActions, folderActions, container.clock, todayTicker.todayKey, uiScope, onError = { toasts.show(it) })
+    }
+
+    /** Screen state holders run on the main thread and live as long as the process. */
+    private val uiScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
+
+    /**
+     * Stops the graph's own work (the screens' models and the container's background jobs) and waits
+     * for it, so the database can close with nothing still reading it (a closed SQLite under a running
+     * query fails, or crashes natively). The desktop calls this on closing the window; the phone's
+     * process just ends.
+     */
+    suspend fun stopWork() {
+        uiScope.coroutineContext[kotlinx.coroutines.Job]?.cancelAndJoin()
+        container.scope.coroutineContext[kotlinx.coroutines.Job]?.cancelAndJoin()
+    }
+
+    private companion object {
+        const val CANVAS_WELCOME_SEEN = "canvas-welcome-seen"
+    }
+}

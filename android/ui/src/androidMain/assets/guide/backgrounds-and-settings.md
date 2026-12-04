@@ -1,0 +1,45 @@
+# Backgrounds and settings
+
+<!-- phone -->
+Open **Settings** from the circle in the top corner.
+<!-- /phone -->
+<!-- desktop -->
+Open **Settings** from the bottom of the sidebar, or press Ctrl+,.
+<!-- /desktop -->
+
+## Look
+
+- **Theme:** Auto (follows your device), Light or Dark.
+- **Typography:** Lato throughout, Solway throughout, or Solway headings with Lato text.
+<!-- phone -->
+- **Background:** tap it to try each painting full screen: swipe through Calm morning, Blue afternoon, Evergreen meadow, Iridescent evening, Silent night and Northern lights, or Off. Change the theme at the top and the texture at the bottom, then tap **Use this**.
+<!-- /phone -->
+<!-- desktop -->
+- **Background:** choose it to try each painting full screen: step through Calm morning, Blue afternoon, Evergreen meadow, Iridescent evening, Silent night and Northern lights, or Off, with the arrows, the arrow keys or a two-finger swipe on a touchpad. Change the theme at the top and the texture at the bottom, then choose **Use this**.
+<!-- /desktop -->
+- In dark mode, sheets and menus take on the painting's colour.
+- **Texture strength:** under Background, when a texture is on.
+- **Blur at the edges:** lists blur as they fade out at the top and bottom.
+
+## Todos and links
+
+<!-- phone -->
+- **Tap anywhere on a todo to tick it:** when off, only the circle ticks a todo.
+- **Open links in app:** when off, links open in your browser.
+<!-- /phone -->
+<!-- desktop -->
+- **Click anywhere on a todo to tick it:** when off, only the circle ticks a todo.
+<!-- /desktop -->
+- **Link style:** Link, Compact or Card, for how saved links look everywhere.
+
+## Reminders
+
+Reminder timing, default snooze, and whether notifications and on-the-minute reminders are allowed. See **Repeats and reminders**.
+
+## Your data
+
+Export, import, how much space omanote uses, and the crash log. See **Your data stays on your devices**.
+
+## Your name and photo
+
+Add your name and photo at the top of Settings. Your name shows in the greeting; the photo shows next to it. Both stay on this device.

@@ -1,0 +1,52 @@
+# Notes and pages
+
+## Notes
+
+A note is anything you want to keep: a line, a list, a thought. Write it in the composer and it lands on today's canvas.
+
+Notes can go into folders.
+<!-- phone -->
+Pull the canvas down and choose **Notes** to see them all, by folder.
+<!-- /phone -->
+<!-- desktop -->
+Choose **Notes** in the sidebar to see them all, by folder.
+<!-- /desktop -->
+A folder's **⋯** button lets you rename it, change its icon and colour, pin it, or delete it.
+
+## Pages
+
+When a note runs long, choose **New page**: what you wrote moves into a new page. A page has a title and room to write, with headings, lists, quotes, todos, links and pictures.
+
+- Everything you add inside a page stays in that page. Its todos and links aren't listed in Todos, Bookmarks, Events or on the canvas, and deleting a folder doesn't touch them. Search finds them through the page.
+- The page you were writing most recently shows as **Continue** at the top of today's canvas. Hide it from there if you're done with it.
+- **Pin** at the top of a page keeps it on the canvas, above Continue, until you unpin it.
+- **Pages** lists every page you've written: pinned ones first, then the rest, the most recently edited at the top. **New page** at the bottom starts one.
+<!-- phone -->
+- To find **Pages**, pull the canvas down and choose it, or open the menu from your photo.
+<!-- /phone -->
+<!-- desktop -->
+- **Pages** is in the sidebar.
+<!-- /desktop -->
+- Pictures over 800 KB are made smaller to save space.
+
+## Formatting
+
+<!-- phone -->
+**In a page,** a bar sits on top of the keyboard while you write:
+
+- **+** adds a heading, to-do, list, quote, code, picture or divider below the line you're on.
+- **Aa** turns the line you're on into another kind (text, a heading, a to-do, a list, a quote or code) and keeps what you wrote.
+- **B**, *I*, underline, strikethrough, code and link style the words you've selected. With nothing selected, they style what you type next.
+- The to-do button makes the line a to-do, or text again.
+- On a list, indent and outdent move the item in or out.
+- The picture button adds a photo below the line.
+- Undo and redo step back and forward through your changes while the page is open.
+- The arrow at the end hides the keyboard.
+<!-- /phone -->
+<!-- desktop -->
+**In a page,** a bar sits at the bottom of the page while you write, with the same buttons: **+** adds a heading, to-do, list, quote, code, picture or divider; **Aa** turns the line into another kind; **B**, *I*, underline, strikethrough, code and link style the words you've selected; then to-do, indent, picture, and undo and redo.
+<!-- /desktop -->
+
+You can also type **/** for the same list as **+**.
+
+**In a note,** select some words and a bar offers bold, italic, strikethrough, code and links.

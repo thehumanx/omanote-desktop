@@ -1,0 +1,251 @@
+package com.iambishistha.omanote.ui.pages
+
+import androidx.compose.foundation.layout.height
+import com.iambishistha.omanote.ui.components.scrollEdgeFade
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.iambishistha.omanote.domain.Page
+import com.iambishistha.omanote.domain.PageDocStats
+import com.iambishistha.omanote.editor.ui.BlockEditor
+import com.iambishistha.omanote.editor.ui.PageBlockHost
+import com.iambishistha.omanote.ui.components.ButtonVariant
+import com.iambishistha.omanote.ui.components.LocalClock
+import com.iambishistha.omanote.ui.components.OButton
+import com.iambishistha.omanote.ui.components.folderColorStyle
+import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.shell.ToastQueue
+import com.iambishistha.omanote.ui.theme.Omanote
+import com.iambishistha.omanote.ui.theme.Radius
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val META_DATE = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
+
+/** PageMetadataRow: dates, words, and the artifact counts that aren't zero. */
+fun pageMetadataLine(page: Page, stats: PageDocStats, zone: ZoneId): String {
+    fun date(at: Long) = META_DATE.format(Instant.ofEpochMilli(at).atZone(zone))
+    return listOfNotNull(
+        "Created ${date(page.createdAt)}",
+        "Updated ${date(page.updatedAt)}",
+        "${stats.words} ${if (stats.words == 1) "word" else "words"}",
+        stats.todos.takeIf { it > 0 }?.let { "$it ${if (it == 1) "todo" else "todos"}" },
+        stats.links.takeIf { it > 0 }?.let { "$it ${if (it == 1) "link" else "links"}" },
+        stats.images.takeIf { it > 0 }?.let { "$it ${if (it == 1) "image" else "images"}" },
+    ).joinToString(" · ")
+}
+
+/**
+ * One page (PageScreen.tsx at 375px): an inset sheet over the backdrop with the icon on the
+ * left and Pin and Delete on the right (back closes it), then the title, the metadata line, a rule and
+ * the document. Closing, Back and the app going to the background all save first.
+ */
+@Composable
+fun PageScreen(model: PageModel, toasts: ToastQueue, onClose: () -> Unit, host: PageBlockHost? = null) {
+    val c = Omanote.colors
+    val scope = rememberCoroutineScope()
+    val loaded by model.loaded.collectAsState()
+    val page by model.page.collectAsState()
+    val editor by model.editor.collectAsState()
+    val title by model.title.collectAsState()
+    val icon by model.icon.collectAsState()
+    val color by model.color.collectAsState()
+    var picker by remember { mutableStateOf(false) }
+    val blockHost = host ?: rememberPageBlockHost(model, toasts)
+    val close = { scope.launch { model.flush(); onClose() }; Unit }
+
+    BackHandler(onBack = close)
+    // Leaving the app (Android's onStop) saves what's waiting.
+    com.iambishistha.omanote.platform.OnAppBackground { model.flushDetached() }
+
+    // The keyboard bar (spec 2026-11-19-android-page-keyboard-bar): which line has the cursor, and
+    // this page's undo history while it's open.
+    var focus by remember { mutableStateOf<com.iambishistha.omanote.editor.ui.EditorFocus?>(null) }
+    val history = remember(model) { com.iambishistha.omanote.editor.model.EditHistory() }
+    var historyTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val edit: (com.iambishistha.omanote.editor.model.EditorState) -> Unit = { next ->
+        history.record(model.editor.value, next, System.currentTimeMillis())
+        historyTick++
+        model.onEdit(next)
+    }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val barFocus = focus?.takeIf { f -> loaded && page != null && editor.blocks.any { it.id == f.blockId } }
+
+    Box(Modifier.fillMaxSize().background(c.canvas).safeDrawingPadding()) {
+        Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = if (barFocus != null) 16.dp + 49.dp else 16.dp).clip(RoundedCornerShape(com.iambishistha.omanote.ui.theme.SurfaceRadius)).background(c.surfaceRaised)) {
+            if (!loaded) return@Column
+            val current = page
+            if (current == null) {
+                Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
+                    Text(com.iambishistha.omanote.platform.forDevice("This page isn't on this phone.", "This page isn't on this computer."), color = c.inkMuted, fontSize = 14.sp)
+                    OButton("Back to canvas", onClose, variant = ButtonVariant.Ghost)
+                }
+                return@Column
+            }
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                val style = folderColorStyle(c, color)
+                Box(
+                    Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(style?.surface ?: Color.Transparent)
+                        .semantics { contentDescription = "Change page icon" }.clickable { picker = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    com.iambishistha.omanote.ui.components.IconValue(icon, Lucide.FileText, 20.dp, style?.ink ?: c.inkMuted)
+                }
+                Box(Modifier.weight(1f))
+                val pinned = current.pinned == true
+                HeaderAction(Lucide.Pin, if (pinned) "Unpin" else "Pin", tint = if (pinned) c.ink else c.inkMuted, on = pinned) { model.togglePin() }
+                HeaderAction(Lucide.Trash2, "Delete", tint = c.dangerInk) {
+                    model.delete { t, undo -> toasts.showDeleted("page", t, undo) }
+                    onClose()
+                }
+            }
+            val pageScroll = rememberScrollState()
+            Column(Modifier.weight(1f).imePadding().scrollEdgeFade(pageScroll, top = 32.dp).verticalScroll(pageScroll).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 128.dp)) {
+                BasicTextField(
+                    value = title,
+                    onValueChange = { model.onTitle(it.replace("\n", "")) },
+                    singleLine = true,
+                    textStyle = TextStyle(color = c.ink, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, fontFamily = com.iambishistha.omanote.ui.theme.LocalTitleFont.current),
+                    cursorBrush = SolidColor(c.ink),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    keyboardActions = KeyboardActions(onNext = { model.focusBodyStart() }),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).semantics { contentDescription = "Page title" },
+                    decorationBox = { inner ->
+                        Box {
+                            if (title.isEmpty()) Text("Untitled page", color = c.inkFaint, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
+                            inner()
+                        }
+                    },
+                )
+                val stats by model.stats.collectAsState()
+                Text(pageMetadataLine(current, stats, LocalClock.current.zone), color = c.inkFaint, fontSize = 11.sp)
+                androidx.compose.foundation.layout.Box(Modifier.padding(top = 16.dp, bottom = 24.dp).fillMaxWidth().height(1.dp).background(c.line))
+                BlockEditor(editor, edit, scrollable = false, contentPadding = 0.dp, host = blockHost, onFocus = { focus = it })
+            }
+        }
+        // Full width on top of the keyboard while a line has the cursor.
+        barFocus?.let { f ->
+            // Read through the counter, so undo and redo light up as the history changes.
+            val (canUndo, canRedo) = historyTick.let { history.canUndo to history.canRedo }
+            com.iambishistha.omanote.editor.ui.KeyboardBar(
+                state = editor,
+                focus = f,
+                onChange = edit,
+                canUndo = canUndo,
+                canRedo = canRedo,
+                onUndo = { history.undo(model.editor.value)?.let { historyTick++; model.onEdit(it) } },
+                onRedo = { history.redo(model.editor.value)?.let { historyTick++; model.onEdit(it) } },
+                onPickImage = { blockHost.pickImage(it) },
+                onHideKeyboard = { keyboard?.hide(); focusManager.clearFocus(); focus = null },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+    }
+    if (picker) {
+        com.iambishistha.omanote.ui.components.IconPickerSheet(title.trim().ifEmpty { "Untitled page" }, icon, color, Lucide.FileText, onSave = { i, col ->
+            model.setIcon(i)
+            model.setColor(col)
+            picker = false
+        }, onDismiss = { picker = false })
+    }
+}
+
+@Composable
+private fun HeaderAction(icon: ImageVector, label: String, tint: Color, on: Boolean = false, onClick: () -> Unit) {
+    // A pinned page's Pin sits in a filled circle, so it reads as on at a glance.
+    Box(
+        Modifier.size(36.dp).clip(CircleShape).background(if (on) Omanote.colors.surfaceMuted else Color.Transparent)
+            .semantics { contentDescription = label }.clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+    }
+}
+
+/** The app's PageBlockHost: rows from the page model, files from the image store, the system photo picker. */
+@Composable
+private fun rememberPageBlockHost(model: PageModel, toasts: ToastQueue): PageBlockHost {
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    val scope = rememberCoroutineScope()
+    val todos by model.todosByClientKey.collectAsState()
+    val bookmarks by model.bookmarksByClientKey.collectAsState()
+    val files by model.imageFiles.collectAsState()
+    // Saveable: the activity can be recreated while the photo picker is open.
+    var pickAfter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val launchPicker = com.iambishistha.omanote.platform.rememberImagePicker(MAX_PICKED_IMAGE_BYTES) { picked ->
+        val after = pickAfter ?: return@rememberImagePicker
+        pickAfter = null
+        scope.launch {
+            if (picked == null) {
+                toasts.show("Couldn't add that image", "Try another image.")
+                return@launch
+            }
+            val (bytes, type) = picked
+            when (val result = model.importImage(after, bytes, type)) {
+                is com.iambishistha.omanote.data.files.ImportResult.Refused -> toasts.show("Couldn't add that image", result.message)
+                is com.iambishistha.omanote.data.files.ImportResult.Stored ->
+                    if (result.optimized) toasts.show("Image made smaller", "It was over 800 KB, so it was made smaller to save space.")
+            }
+        }
+    }
+    return remember(todos, bookmarks, files) {
+        object : PageBlockHost {
+            override fun todoFor(key: String?) = key?.let { todos[it] }
+            override fun toggle(todo: com.iambishistha.omanote.domain.Todo) = model.toggleTodo(todo).let { }
+            override fun bookmarkFor(key: String?) = key?.let { bookmarks[it] }
+            override fun imageFile(objectKey: String) = files[objectKey]
+            override fun openUrl(url: String) = runCatching { uriHandler.openUri(url) }.let { }
+            override fun pickImage(afterBlockId: String) {
+                pickAfter = afterBlockId
+                launchPicker()
+            }
+        }
+    }
+}
+
+/** A picked file larger than this isn't read into memory (a page image ends up 800 KB at most). */
+private const val MAX_PICKED_IMAGE_BYTES = 64L * 1024 * 1024

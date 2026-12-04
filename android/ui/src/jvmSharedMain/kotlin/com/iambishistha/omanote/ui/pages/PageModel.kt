@@ -1,0 +1,339 @@
+package com.iambishistha.omanote.ui.pages
+
+import com.iambishistha.omanote.data.bookmark.BookmarkActions
+import com.iambishistha.omanote.data.bookmark.NewBookmark
+import com.iambishistha.omanote.data.files.ImageImport
+import com.iambishistha.omanote.data.files.ImageStore
+import com.iambishistha.omanote.data.files.ImportResult
+import com.iambishistha.omanote.data.page.PageActions
+import com.iambishistha.omanote.data.page.PageEdit
+import com.iambishistha.omanote.data.repo.Repositories
+import com.iambishistha.omanote.data.todo.ActionError
+import com.iambishistha.omanote.data.todo.NewTodo
+import com.iambishistha.omanote.data.todo.TodoActions
+import com.iambishistha.omanote.data.todo.TodoEdit
+import com.iambishistha.omanote.domain.Bookmark
+import com.iambishistha.omanote.domain.BookmarkBlockRef
+import com.iambishistha.omanote.domain.Page
+import com.iambishistha.omanote.domain.Todo
+import com.iambishistha.omanote.domain.TodoBlockRef
+import com.iambishistha.omanote.domain.diffBookmarkBlocks
+import com.iambishistha.omanote.domain.diffTodoBlocks
+import com.iambishistha.omanote.domain.emptyPageDoc
+import com.iambishistha.omanote.domain.PageDocStats
+import com.iambishistha.omanote.domain.pageDocStats
+import com.iambishistha.omanote.domain.findOrphanedTodoKeys
+import com.iambishistha.omanote.domain.nextMaterializedKeys
+import com.iambishistha.omanote.domain.randomId
+import com.iambishistha.omanote.editor.model.Block
+import com.iambishistha.omanote.editor.model.EditorState
+import com.iambishistha.omanote.editor.model.Schema
+import com.iambishistha.omanote.editor.pm.PmBlocks
+import com.iambishistha.omanote.editor.pm.PmJson
+import com.iambishistha.omanote.editor.pm.PmNode
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/** PAGE_AUTOSAVE_DEBOUNCE_MS: a page saves this long after the last edit. */
+const val PAGE_AUTOSAVE_DEBOUNCE_MS = 800L
+
+/**
+ * One open page (PageScreen.tsx + usePageAutosave + usePageArtifactSync). The page is read
+ * once when it opens; after that the editor is the source of truth and every edit schedules a
+ * save. A save first reconciles the checklist and link blocks with their todo and bookmark
+ * rows (the document owns text, the row owns status), then writes the document.
+ */
+class PageModel(
+    val pageId: String,
+    private val repos: Repositories,
+    private val pageActions: PageActions,
+    private val todoActions: TodoActions,
+    private val bookmarkActions: BookmarkActions,
+    private val scope: CoroutineScope,
+    private val debounceMs: Long = PAGE_AUTOSAVE_DEBOUNCE_MS,
+    private val onError: (String) -> Unit = {},
+    /** The page image store; null in tests that don't touch images. */
+    private val images: ImageStore? = null,
+    /** Lives as long as the process: a flush started as the page goes away still finishes. */
+    private val flushScope: CoroutineScope = scope,
+) {
+    /** The files behind this page's image blocks, by key (resolved as blocks appear). */
+    val imageFiles = MutableStateFlow<Map<String, java.io.File>>(emptyMap())
+    val loaded = MutableStateFlow(false)
+    val editor = MutableStateFlow(EditorState.open(Schema.PAGE, PmBlocks.toBlocks(PmJson.parse(emptyPageDoc()))))
+    val title = MutableStateFlow("")
+    val icon = MutableStateFlow<String?>(null)
+    val color = MutableStateFlow<String?>(null)
+
+    /** The metadata line's counts, following the saved document (PageScreen re-reads docJson at autosave cadence). */
+    val stats = MutableStateFlow(PageDocStats(0, 0, 0, 0))
+
+    /** The live row, for what the header and metadata show (pinned, dates). */
+    val page: StateFlow<Page?> = repos.pages.observeLive().map { pages -> pages.firstOrNull { it.id == pageId } }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    val todosByClientKey: StateFlow<Map<String, Todo>> = repos.todos.observeLive()
+        .map { list -> list.filter { it.clientKey != null }.associateBy { it.clientKey!! } }
+        .stateIn(scope, SharingStarted.Eagerly, emptyMap())
+    val bookmarksByClientKey: StateFlow<Map<String, Bookmark>> = repos.bookmarks.observeLive()
+        .map { list -> list.filter { it.clientKey != null }.associateBy { it.clientKey!! } }
+        .stateIn(scope, SharingStarted.Eagerly, emptyMap())
+
+    /** How many saves reached the database (for tests: autosave must not save per keystroke). */
+    @Volatile var saveCount = 0
+        private set
+
+    private var original: PmNode? = null
+    private var createdDateKey = ""
+    private var materializedTodos: Set<String> = emptySet()
+    private var materializedBookmarks: Set<String> = emptySet()
+    /** Keys this page just created whose rows haven't come through the row flows yet. */
+    private val awaitingTodoRows: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    private val awaitingLinkRows: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    private var lastSaved: PageEdit? = null
+    private var pending: Job? = null
+    private val saving = Mutex()
+
+    init {
+        scope.launch {
+            val row = pageActions.page(pageId)?.takeIf { it.deletedAt == null }
+            if (row != null) {
+                // An unreadable document opens empty and the next save replaces it (PageEditor's safeParse).
+                val node = runCatching { PmJson.parse(row.docJson) }.getOrNull()
+                original = node ?: PmJson.parse(emptyPageDoc())
+                stats.value = pageDocStats(row.docJson)
+                createdDateKey = row.createdDateKey
+                editor.value = EditorState.open(Schema.PAGE, node?.let { PmBlocks.toBlocks(it) } ?: editor.value.blocks)
+                title.value = row.title.orEmpty()
+                icon.value = row.icon
+                color.value = row.color
+                lastSaved = PageEdit(row.docJson, row.title, row.icon, row.color)
+            }
+            loaded.value = true
+            resolveImages()
+            launch { todosByClientKey.collect { onTodoRows(it) } }
+            launch { bookmarksByClientKey.collect { onBookmarkRows(it) } }
+        }
+    }
+
+    fun materializedTodoKeys(): Set<String> = materializedTodos
+
+    fun toggleTodo(todo: Todo) = launchAction { todoActions.toggle(todo.id) }
+
+    /** A picked photo: stored (compressed past 800 KB), then an image block after `afterBlockId`. */
+    suspend fun importImage(afterBlockId: String, bytes: ByteArray, mimeType: String): ImportResult {
+        val store = images ?: return ImportResult.Refused("Try again.")
+        val result = ImageImport(store).import(bytes, mimeType)
+        if (result is ImportResult.Stored) {
+            editor.update { it.insertImageAfter(afterBlockId, result.key, result.bytes) }
+            resolveImages()
+            schedule()
+        }
+        return result
+    }
+
+    private suspend fun resolveImages() {
+        val store = images ?: return
+        val keys = editor.value.blocks.filterIsInstance<Block.ImageBlock>().mapNotNull { it.objectKey }.filter { it !in imageFiles.value }
+        if (keys.isEmpty()) return
+        val found = keys.mapNotNull { k -> store.fileFor(k)?.let { k to it } }
+        imageFiles.update { it + found }
+    }
+
+    /** Enter in the title moves into the body, at its start. */
+    fun focusBodyStart() {
+        val first = editor.value.blocks.firstOrNull() ?: return
+        editor.value = editor.value.withCaret(com.iambishistha.omanote.editor.model.Caret(first.id, 0))
+    }
+
+    fun onEdit(state: EditorState) {
+        editor.update { current ->
+            state.copy(blocks = keepAssignedKeys(current.blocks, state.blocks, todosByClientKey.value.keys + awaitingTodoRows, bookmarksByClientKey.value.keys + awaitingLinkRows))
+        }
+        schedule()
+    }
+
+    fun onTitle(value: String) {
+        title.value = value
+        schedule()
+    }
+
+    /** Icon and colour picks save at once rather than through the debounce, as the web does. */
+    fun setIcon(value: String?) {
+        icon.value = value
+        scope.launch { flush() }
+    }
+
+    fun setColor(value: String?) {
+        color.value = value
+        scope.launch { flush() }
+    }
+
+    fun togglePin() = launchAction { pageActions.setFlags(pageId, pinned = page.value?.pinned != true) }
+
+    /**
+     * Deletes the page (and what its blocks made), saving any pending edit first. Runs on the
+     * process-wide scope: Delete closes the page at once, and closing cancels the page's own scope.
+     */
+    fun delete(onDeleted: (title: String, undo: () -> Unit) -> Unit) = flushScope.launch {
+        try {
+            flush()
+            pageActions.delete(pageId)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                onDeleted(title.value.trim().ifEmpty { "Untitled page" }) { flushScope.launch { runCatching { pageActions.restore(pageId) } } }
+            }
+        } catch (e: ActionError) {
+            onError(com.iambishistha.omanote.ui.components.friendlyError(e))
+        }
+    }
+
+    private fun launchAction(block: suspend () -> Unit) = scope.launch {
+        try {
+            block()
+        } catch (e: ActionError) {
+            onError(com.iambishistha.omanote.ui.components.friendlyError(e))
+        }
+    }
+
+    private fun schedule() {
+        if (!loaded.value || original == null) return
+        pending?.cancel()
+        pending = scope.launch {
+            delay(debounceMs)
+            save(force = false)
+        }
+    }
+
+    /** Saves now if anything is waiting (close, back). `force` saves even an unchanged page. */
+    suspend fun flush(force: Boolean = false) {
+        pending?.cancel()
+        pending = null
+        save(force)
+    }
+
+    /**
+     * For onStop and for leaving the page by any route: saves on the process-wide scope without
+     * blocking the main thread (an autosave mid-write holds the save lock and resumes there).
+     */
+    fun flushDetached(): Job = flushScope.launch { flush() }
+
+    private suspend fun save(force: Boolean) = saving.withLock {
+        if (original == null) return@withLock
+        try {
+            reconcile()
+            val docJson = PmJson.stringify(PmBlocks.toDoc(editor.value.blocks, original))
+            val edit = PageEdit(docJson, title.value.trim().ifEmpty { null }, icon.value, color.value)
+            if (!force && edit == lastSaved) return@withLock
+            pageActions.update(pageId, edit)
+            lastSaved = edit
+            stats.value = pageDocStats(docJson)
+            saveCount++
+        } catch (e: ActionError) {
+            onError(com.iambishistha.omanote.ui.components.friendlyError(e))
+        }
+    }
+
+    /** Document -> rows, on every save (usePageArtifactSync's reconcile). */
+    private suspend fun reconcile() {
+        val blocks = editor.value.blocks
+        val todoBlocks = blocks.filterIsInstance<Block.TodoBlock>()
+        // Rows this page just made may not have reached the flow yet; then read them straight from the database.
+        val todoMap = if (awaitingTodoRows.isEmpty()) todosByClientKey.value
+            else repos.todos.observeLive().first().filter { it.clientKey != null }.associateBy { it.clientKey!! }
+        val diff = diffTodoBlocks(todoBlocks.map { TodoBlockRef(it.todoKey, it.text.text) }, todoMap, materializedTodos) { "todo_${randomId()}" }
+        if (diff.create.isNotEmpty()) {
+            // Keys go on the blocks first, in order, so the saved document already carries them.
+            val unassigned = todoBlocks.filter { it.todoKey == null && it.text.text.isNotBlank() }.map { it.id }
+            val keyById = unassigned.zip(diff.create.map { it.key }).toMap()
+            editor.update { s -> s.copy(blocks = s.blocks.map { b -> if (b is Block.TodoBlock && b.id in keyById) b.copy(todoKey = keyById.getValue(b.id)) else b }) }
+            awaitingTodoRows += diff.create.map { it.key }
+            for (created in diff.create) todoActions.create(NewTodo(title = created.text, createdDateKey = createdDateKey, clientKey = created.key, pageId = pageId))
+        }
+        for (changed in diff.update) {
+            val todo = todoMap[changed.key] ?: continue
+            todoActions.update(todo.id, TodoEdit(changed.text, todo.dueDateKey, todo.dueTime, todo.folderId, null))
+        }
+        for (key in diff.remove) {
+            val todo = todoMap[key] ?: continue
+            materializedTodos = materializedTodos - key
+            todoActions.delete(todo.id)
+        }
+
+        val linkBlocks = editor.value.blocks.filterIsInstance<Block.BookmarkBlock>()
+        val bookmarkMap = if (awaitingLinkRows.isEmpty()) bookmarksByClientKey.value
+            else repos.bookmarks.observeLive().first().filter { it.clientKey != null }.associateBy { it.clientKey!! }
+        val links = diffBookmarkBlocks(linkBlocks.map { BookmarkBlockRef(it.bookmarkKey, it.url) }, bookmarkMap, materializedBookmarks) { "bookmark_${randomId()}" }
+        if (links.create.isNotEmpty()) {
+            val unassigned = linkBlocks.filter { it.bookmarkKey == null && it.url.isNotBlank() }.map { it.id }
+            val keyById = unassigned.zip(links.create.map { it.key }).toMap()
+            editor.update { s -> s.copy(blocks = s.blocks.map { b -> if (b is Block.BookmarkBlock && b.id in keyById) b.copy(bookmarkKey = keyById.getValue(b.id)) else b }) }
+            awaitingLinkRows += links.create.map { it.key }
+            for (created in links.create) bookmarkActions.create(NewBookmark(url = created.text, createdDateKey = createdDateKey, categoryName = "Saved", clientKey = created.key, pageId = pageId))
+        }
+        for (key in links.remove) {
+            val bookmark = bookmarkMap[key] ?: continue
+            materializedBookmarks = materializedBookmarks - key
+            bookmarkActions.delete(bookmark.id)
+        }
+    }
+
+    /** Rows -> document: a todo deleted elsewhere takes its block with it. */
+    private fun onTodoRows(map: Map<String, Todo>) {
+        awaitingTodoRows.removeAll(map.keys)
+        val refs = editor.value.blocks.filterIsInstance<Block.TodoBlock>().map { TodoBlockRef(it.todoKey, it.text.text) }
+        val orphaned = findOrphanedTodoKeys(refs, map, materializedTodos).toSet()
+        materializedTodos = nextMaterializedKeys(refs, map, materializedTodos) - orphaned
+        if (orphaned.isEmpty()) return
+        editor.update { s -> s.copy(blocks = s.blocks.filterNot { it is Block.TodoBlock && it.todoKey in orphaned }.ifEmpty { listOf(Block.Paragraph()) }) }
+        schedule()
+    }
+
+    /**
+     * A save writes new todo and link keys onto the blocks, but an edit may have been built from the
+     * state before that save: a keystroke before the next frame, or undo to an older snapshot. Such
+     * an edit would drop the key, and the next save would make the todo or link a second time.
+     * A block that lost its key gets it back when the key is nowhere else in the edit and its row
+     * is still live. Enter in a todo also clears the key on the same block id, but there the key
+     * stays on the line before, so it isn't brought back.
+     */
+    internal fun keepAssignedKeys(current: List<Block>, incoming: List<Block>, liveTodoKeys: Set<String>, liveBookmarkKeys: Set<String>): List<Block> {
+        val todoKeyById = current.filterIsInstance<Block.TodoBlock>().mapNotNull { b -> b.todoKey?.let { b.id to it } }.toMap()
+        val linkKeyById = current.filterIsInstance<Block.BookmarkBlock>().mapNotNull { b -> b.bookmarkKey?.let { b.id to it } }.toMap()
+        if (todoKeyById.isEmpty() && linkKeyById.isEmpty()) return incoming
+        val todoKeysInEdit = incoming.mapNotNullTo(HashSet()) { (it as? Block.TodoBlock)?.todoKey }
+        val linkKeysInEdit = incoming.mapNotNullTo(HashSet()) { (it as? Block.BookmarkBlock)?.bookmarkKey }
+        return incoming.map { b ->
+            when {
+                b is Block.TodoBlock && b.todoKey == null -> {
+                    val key = todoKeyById[b.id]
+                    if (key != null && key in liveTodoKeys && key !in todoKeysInEdit) b.copy(todoKey = key) else b
+                }
+                b is Block.BookmarkBlock && b.bookmarkKey == null -> {
+                    val key = linkKeyById[b.id]
+                    if (key != null && key in liveBookmarkKeys && key !in linkKeysInEdit) b.copy(bookmarkKey = key) else b
+                }
+                else -> b
+            }
+        }
+    }
+
+    private fun onBookmarkRows(map: Map<String, Bookmark>) {
+        awaitingLinkRows.removeAll(map.keys)
+        val blocks = editor.value.blocks.filterIsInstance<Block.BookmarkBlock>()
+        val orphaned = blocks.mapNotNull { it.bookmarkKey }.filter { it in materializedBookmarks && (map[it] == null || map[it]!!.deletedAt != null) }.toSet()
+        materializedBookmarks = materializedBookmarks + blocks.mapNotNull { it.bookmarkKey }.filter { k -> map[k]?.deletedAt == null && map[k] != null } - orphaned
+        if (orphaned.isEmpty()) return
+        editor.update { s -> s.copy(blocks = s.blocks.filterNot { it is Block.BookmarkBlock && it.bookmarkKey in orphaned }.ifEmpty { listOf(Block.Paragraph()) }) }
+        schedule()
+    }
+}

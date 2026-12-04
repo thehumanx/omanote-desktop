@@ -1,0 +1,11 @@
+{
+  "version": "1.0.1",
+  "notes": "Signed by sign-latest.mjs.",
+  "platforms": {
+    "linux-appimage": {
+      "url": "https://example.test/omanote-linux-x64.AppImage",
+      "size": 3,
+      "sha256": "00"
+    }
+  }
+}

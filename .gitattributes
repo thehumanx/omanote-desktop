@@ -1,0 +1,4 @@
+# Placed by scripts/sync-desktop.sh. Windows runners check out with autocrlf, and bash fails on a CRLF gradlew.
+gradlew text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf

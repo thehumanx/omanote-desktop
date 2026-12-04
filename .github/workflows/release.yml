@@ -1,0 +1,118 @@
+# Builds omanote's desktop installers and, for a v* tag, publishes them with a signed latest.json.
+#
+# This file lives in the private omanote repo (scripts/desktop-release/release.yml) and reaches
+# this public repo only through scripts/sync-desktop.sh. Edit it there.
+#
+#   push a tag v1.2.3      → build on all four runners, then publish release v1.2.3
+#   Run workflow (manual)  → build only: the installers are attached to the run as artifacts
+#
+# No pull_request trigger: the signing secret must never reach a fork's code.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-22.04, kind: linux }
+          - { runner: windows-latest, kind: windows }
+          - { runner: macos-latest, kind: macos-arm64 }
+          # GitHub's last Intel image; Intel Macs are dropped when it's retired.
+          - { runner: macos-15-intel, kind: macos-x64 }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # jpackage builds only for the system it runs on: .deb + app folder here, .msi on Windows, .dmg on macOS.
+      - name: Package
+        run: ./gradlew :desktop:packageDistributionForCurrentOS --no-daemon --stacktrace
+
+      - name: Collect (Linux)
+        if: matrix.kind == 'linux'
+        run: |
+          mkdir -p ../dist
+          cp desktop/build/compose/binaries/main/deb/*.deb ../dist/omanote-linux-amd64.deb
+          # Compose's "AppImage" is an app folder; wrap it into a real AppImage, which sets $APPIMAGE
+          # for the in-app updater.
+          APPDIR=../build/omanote.AppDir
+          mkdir -p "$APPDIR"
+          cp -r desktop/build/compose/binaries/main/app/omanote/. "$APPDIR/"
+          cp desktop/packaging/omanote.png "$APPDIR/omanote.png"
+          printf '[Desktop Entry]\nType=Application\nName=omanote\nComment=A canvas for your thoughts\nExec=omanote\nIcon=omanote\nTerminal=false\nCategories=Office;\nStartupWMClass=omanote\n' > "$APPDIR/omanote.desktop"
+          printf '#!/bin/sh\nHERE="$(dirname "$(readlink -f "$0")")"\nexec "$HERE/bin/omanote" "$@"\n' > "$APPDIR/AppRun"
+          chmod +x "$APPDIR/AppRun"
+          curl -fsSL -o ../build/appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x ../build/appimagetool
+          ARCH=x86_64 ../build/appimagetool --appimage-extract-and-run "$APPDIR" ../dist/omanote-linux-x64.AppImage
+
+      - name: Collect (Windows)
+        if: matrix.kind == 'windows'
+        run: |
+          mkdir -p ../dist
+          cp desktop/build/compose/binaries/main/msi/*.msi ../dist/omanote-windows-x64.msi
+
+      - name: Collect (macOS)
+        if: startsWith(matrix.kind, 'macos')
+        run: |
+          mkdir -p ../dist
+          cp desktop/build/compose/binaries/main/dmg/*.dmg "../dist/omanote-${{ matrix.kind }}.dmg"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: omanote-${{ matrix.kind }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Write and sign latest.json
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          node .github/release/write-latest.mjs --version "${GITHUB_REF_NAME#v}" --notes release-notes.md --assets dist \
+            --base "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/"
+          node .github/release/sign-latest.mjs dist/latest.json
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: omanote ${{ github.ref_name }}
+          body_path: release-notes.md
+          make_latest: true
+          files: dist/*

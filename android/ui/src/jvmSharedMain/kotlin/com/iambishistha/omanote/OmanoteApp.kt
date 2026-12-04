@@ -1,0 +1,442 @@
+package com.iambishistha.omanote
+
+import androidx.compose.foundation.layout.widthIn
+import com.iambishistha.omanote.ui.shell.hasOpenFolder
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import com.iambishistha.omanote.ui.settings.coveredByBackgroundLayer
+import kotlinx.coroutines.launch
+import com.iambishistha.omanote.ui.canvas.CanvasScreen
+import com.iambishistha.omanote.ui.events.EventsScreen
+import com.iambishistha.omanote.ui.bookmarks.BookmarksScreen
+import kotlinx.coroutines.cancel
+import com.iambishistha.omanote.ui.shell.ToastHost
+import com.iambishistha.omanote.ui.pages.PageScreen
+import com.iambishistha.omanote.ui.notes.NotesScreen
+import com.iambishistha.omanote.ui.components.LocalClock
+import com.iambishistha.omanote.ui.components.LocalLinkPreviews
+import com.iambishistha.omanote.ui.composer.ComposerSheet
+import com.iambishistha.omanote.ui.composer.DraftMode
+import com.iambishistha.omanote.ui.shell.AppShell
+import com.iambishistha.omanote.ui.shell.Navigator
+import com.iambishistha.omanote.ui.shell.Route
+import com.iambishistha.omanote.ui.theme.OmanoteTheme
+import com.iambishistha.omanote.ui.todos.TodosScreen
+import kotlinx.coroutines.flow.map
+
+/**
+ * What the app's root needs from the window it runs in (the phone's activity, the desktop's
+ * window): links, the system bars, reminder notices and status.
+ */
+interface AppHost {
+    /** Opens links (in the app's own sheet on the phone when that's on; the browser on desktop). */
+    val uriHandler: androidx.compose.ui.platform.UriHandler
+
+    /** Wraps the app in the host's own composition locals (the phone's profile photo). */
+    @Composable fun Locals(content: @Composable () -> Unit) = content()
+
+    /** The status and navigation bar icons, light or dark to match the app's theme. */
+    @Composable fun SystemBars(dark: Boolean) = Unit
+
+    /** An opened link's sheet over every screen (phone). */
+    @Composable fun LinkOverlay() = Unit
+
+    /** The canvas's "Reminders" card lines (the phone's alarm and battery settings). */
+    @Composable fun reminderNotices(): List<com.iambishistha.omanote.ui.shell.Notice> = emptyList()
+
+    /** Settings → Reminders' status. */
+    @Composable fun reminderStatus(): com.iambishistha.omanote.ui.settings.ReminderStatus
+}
+
+/**
+ * The whole app: theme, scene, onboarding, the walkthrough, the shell and every section, an open
+ * page. The phone's MainActivity and the desktop's window both show this.
+ */
+@Composable
+fun OmanoteApp(graph: AppGraph, host: AppHost, openTodo: String? = null, onOpenTodoHandled: () -> Unit = {}, startRoute: Route? = null, startComposerOpen: Boolean = false) = host.Locals {
+            val hashtagUsages = graph.exploreModel.state.collectAsState().value.allUsages
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalUriHandler provides host.uriHandler, LocalClock provides graph.container.clock, com.iambishistha.omanote.ui.folders.LocalFolderViewModes provides graph.folderViewModes, LocalLinkPreviews provides graph.linkPreviews, com.iambishistha.omanote.ui.components.LocalHashtagUsages provides hashtagUsages, com.iambishistha.omanote.ui.todo.LocalCompleteTodoOnRowClick provides graph.userSettings.settings.collectAsState().value.completeTodoOnRowClick, com.iambishistha.omanote.ui.components.LocalEdgeBlur provides graph.userSettings.settings.collectAsState().value.edgeBlur, com.iambishistha.omanote.ui.bookmarks.LocalLinkStyle provides graph.userSettings.settings.collectAsState().value.linkStyle, com.iambishistha.omanote.ui.sync.LocalSyncMark provides com.iambishistha.omanote.ui.sync.SyncMarkState(graph.sync.status.collectAsState().value, graph.sync.peers.collectAsState(initial = emptyList()).value.isNotEmpty())) {
+                val settings by graph.userSettings.settings.collectAsState()
+                OmanoteTheme(dark = when (settings.themeMode) { "dark" -> true; "light" -> false; else -> androidx.compose.foundation.isSystemInDarkTheme() }, scene = settings.backgroundScene != "none", fontFamily = settings.fontFamily, textured = settings.sceneGrain != "off" && settings.texture != "plain", sceneId = settings.backgroundScene) {
+                // Status and navigation bar icons follow omanote's theme, not the phone's: a light app on a
+                // phone in dark mode would otherwise get white icons on a white page.
+                val darkTheme = com.iambishistha.omanote.ui.theme.LocalDarkTheme.current
+                host.SystemBars(darkTheme)
+                // An opened link's sheet (its own window, so it sits over every screen).
+                host.LinkOverlay()
+                // The scene sits behind everything (shell, pages, onboarding); page fills clear over it.
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(com.iambishistha.omanote.ui.theme.LocalBaseColors.current.canvas)) {
+                val sceneDark = com.iambishistha.omanote.ui.theme.LocalDarkTheme.current
+                val scene: @Composable () -> Unit = {
+                    if (settings.backgroundScene == "none") com.iambishistha.omanote.ui.scene.PlainBackdrop(sceneDark, settings.texture, settings.sceneGrain)
+                    else com.iambishistha.omanote.ui.scene.SceneBackdrop(settings.backgroundScene, sceneDark, grain = settings.sceneGrain, texture = settings.texture)
+                }
+                    val todayKey by graph.todayTicker.todayKey.collectAsState()
+                    val folders by graph.repos.todoFolders.observeLive().collectAsState(emptyList())
+                    val noteFolders by graph.repos.noteFolders.observeLive().collectAsState(emptyList())
+                    val navigator = androidx.compose.runtime.saveable.rememberSaveable(saver = Navigator.Saver) { Navigator() }
+                    remember(startRoute) { startRoute?.let { navigator.go(it) }; if (startComposerOpen) navigator.composerOpen = true }
+                    // Settings' full-screen background previewer; kept open across a rotation.
+                    var backgroundOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+                    // Raised to close the previewer from outside, putting the old choice back (a reminder opening its todo).
+                    var backgroundCloseRequests by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+                    // Once one hashtag is on three items, the avatar points the way to Explore; opening it ends the tip.
+                    val exploreTag = remember(hashtagUsages) { com.iambishistha.omanote.ui.hints.tagWorthExploring(hashtagUsages) }
+                    LaunchedEffect(exploreTag) { exploreTag?.let { graph.hints.offer(com.iambishistha.omanote.ui.hints.HintId.EXPLORE_TAG, "explore", "Everything tagged #$it is under Tags. Tap the circle in the top corner to find it.") } }
+                    LaunchedEffect(navigator.current) { if (navigator.current is Route.Explore) graph.hints.done(com.iambishistha.omanote.ui.hints.HintId.EXPLORE_TAG) }
+                    LaunchedEffect(openTodo) {
+                        val id = openTodo ?: return@LaunchedEffect
+                        // The editor opens on the canvas: the background previewer mustn't hide it.
+                        if (backgroundOpen) backgroundCloseRequests++
+                        navigator.go(Route.Canvas)
+                        graph.canvasModel.openEditorById(id)
+                        onOpenTodoHandled()
+                    }
+                    // In the shell the scene is drawn inside its recorded backdrop, so menus and sheets frost it;
+                    // onboarding and an open page draw it themselves.
+                    if (!settings.onboardingCompleted) scene()
+                    if (!settings.onboardingCompleted) {
+                        com.iambishistha.omanote.ui.onboarding.OnboardingScreen(graph.userSettings, onFinish = { graph.onOnboardingFinished() })
+                        return@OmanoteTheme
+                    }
+                    // The walkthrough: the real shell on the practice canvas, under the spotlight, until it ends.
+                    graph.practice?.let { practice ->
+                        PracticeShell(graph, practice, todayKey, scene, settings.displayName, settings.themeMode, version = graph.platform.version)
+                        return@OmanoteTheme
+                    }
+                    // The app's own scope, not this screen's: rotating or switching theme mid-import
+                    // must not cancel it (and report a cancelled import as a bad file).
+                    val ioScope = graph.container.scope
+                    val exportFile = com.iambishistha.omanote.platform.rememberCreateFile("application/zip") { open ->
+                        ioScope.launch(Dispatchers.IO) { graph.settingsModel.exportTo { open() } }
+                    }
+                    val importFile = com.iambishistha.omanote.platform.rememberOpenFile { open ->
+                        ioScope.launch(Dispatchers.IO) { graph.settingsModel.importFrom { open() } }
+                    }
+                    var searchOpen by remember { mutableStateOf(false) }
+                    // A folder tapped on the canvas opens over the canvas, not on its own page.
+                    var canvasFolder by androidx.compose.runtime.saveable.rememberSaveable(
+                        stateSaver = androidx.compose.runtime.saveable.Saver<com.iambishistha.omanote.domain.FolderTarget?, List<String>>(
+                            save = { t -> t?.let { listOf(it.kind, it.folderKey) } ?: emptyList() },
+                            restore = { l -> if (l.size == 2) com.iambishistha.omanote.domain.FolderTarget(l[0], l[1]) else null },
+                        ),
+                    ) { mutableStateOf<com.iambishistha.omanote.domain.FolderTarget?>(null) }
+                    val canvasAnchors = remember { com.iambishistha.omanote.ui.folders.FolderAnchors() }
+                    if (navigator.screen != Route.Canvas && canvasFolder != null) canvasFolder = null
+                    val version = graph.platform.version
+                    // While Settings' background previewer covers it, TalkBack can't reach the app beneath.
+                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().coveredByBackgroundLayer(backgroundOpen)) {
+                    AppShell(
+                        profileName = settings.displayName,
+                        // From a section, search opens on that section's kind.
+                        onSearch = {
+                            graph.searchModel.kind.value = when (navigator.screen) {
+                                is Route.Todos -> com.iambishistha.omanote.ui.search.SearchKind.TODOS
+                                is Route.Notes -> com.iambishistha.omanote.ui.search.SearchKind.NOTES
+                                is Route.Bookmarks -> com.iambishistha.omanote.ui.search.SearchKind.BOOKMARKS
+                                Route.Events -> com.iambishistha.omanote.ui.search.SearchKind.EVENTS
+                                Route.Pages -> com.iambishistha.omanote.ui.search.SearchKind.PAGES
+                                else -> com.iambishistha.omanote.ui.search.SearchKind.ALL
+                            }
+                            searchOpen = true
+                        },
+                        navigator = navigator,
+                        backdrop = scene,
+                        // Every section's floating add pill: it opens the composer in that section's kind.
+                        addPill = { route ->
+                            fun open(mode: DraftMode, then: () -> Unit = {}) { graph.composerModel.openIn(mode); then(); navigator.composerOpen = true }
+                            when (route) {
+                                is Route.Todos -> {
+                                    // With a folder open in place, the pill adds into it and says so.
+                                    val name = route.folderId?.let { id -> graph.todosModel.state.value.cards.firstOrNull { it.folder.id == id }?.folder?.name }
+                                    if (name == null) "Add a todo" to { open(DraftMode.TODO) } else "Add to $name" to { open(DraftMode.TODO) { graph.composerModel.folderText = name } }
+                                }
+                                // Inside a folder or category the composer starts in it; from the section, in none.
+                                is Route.Notes -> (route.folder?.let { key -> "Add to " + (graph.notesModel.state.value.row(key)?.name ?: key) } ?: "Write a note") to {
+                                    open(DraftMode.NOTE) { graph.composerModel.noteFolderText = route.folder?.let { key -> graph.notesModel.state.value.row(key)?.let { it.folder?.name.orEmpty() } ?: key }.orEmpty() }
+                                }
+                                is Route.Bookmarks -> (route.category?.let { key -> graph.bookmarksModel.state.value.row(key)?.name?.let { "Add to $it" } } ?: "Save a link") to {
+                                    open(DraftMode.BOOKMARK) { graph.composerModel.bookmarkCategoryText = route.category?.let { key -> graph.bookmarksModel.state.value.row(key)?.category?.name }.orEmpty() }
+                                }
+                                Route.Events -> "Add an event" to { open(DraftMode.EVENT) }
+                                Route.Pages -> "New page" to { graph.pagesModel.create { navigator.push(Route.Page(it)) } }
+                                // A folder open over the canvas: the pill adds into it.
+                                Route.Canvas -> canvasFolder?.let { target ->
+                                    when (target.kind) {
+                                        "todo" -> graph.todosModel.state.value.cards.firstOrNull { it.folder.id == target.folderKey }?.folder?.name?.let { name -> "Add to $name" to { open(DraftMode.TODO) { graph.composerModel.folderText = name } } }
+                                        "note" -> graph.notesModel.state.value.row(target.folderKey)?.let { row -> "Add to ${row.name}" to { open(DraftMode.NOTE) { graph.composerModel.noteFolderText = row.folder?.name.orEmpty() } } }
+                                        else -> graph.bookmarksModel.state.value.row(target.folderKey)?.let { row -> "Add to ${row.name}" to { open(DraftMode.BOOKMARK) { graph.composerModel.bookmarkCategoryText = row.category?.name.orEmpty() } } }
+                                    }
+                                }
+                                else -> null
+                            }
+                        },
+                        themeMode = settings.themeMode,
+                        scene = settings.backgroundScene,
+                        texture = settings.texture,
+                        onScene = graph.settingsModel::setScene,
+                        onThemeMode = { mode -> graph.userSettings.update { it.copy(themeMode = mode) } },
+                        version = version,
+                        counts = graph.sectionCounts.counts.collectAsState().value,
+                        overlayOpen = searchOpen,
+                        onCloseOverlay = { searchOpen = false; graph.searchModel.reset() },
+                        overlay = {
+                            com.iambishistha.omanote.ui.search.GlobalSearch(
+                                visible = searchOpen,
+                                model = graph.searchModel,
+                                onOpen = { hit ->
+                                    searchOpen = false
+                                    graph.searchModel.reset()
+                                    when (hit.kind) {
+                                        com.iambishistha.omanote.ui.search.SearchKind.PAGES -> navigator.push(Route.Page(hit.id))
+                                        else -> {
+                                            // Everything else opens on its day's canvas; a todo opens its editor there too.
+                                            // It scrolls into view and glows there; a todo that isn't on that day opens its editor.
+                                            graph.canvasModel.selectDay(hit.dateKey)
+                                            navigator.go(Route.Canvas)
+                                            val isTodo = hit.kind == com.iambishistha.omanote.ui.search.SearchKind.TODOS
+                                            graph.canvasModel.revealItem(hit.id) { if (isTodo) graph.canvasModel.openEditorById(hit.id) }
+                                        }
+                                    }
+                                },
+                                onClose = { searchOpen = false; graph.searchModel.reset() },
+                            )
+                        },
+                        hints = graph.hints,
+                        onStartTour = graph::startTour,
+                        tourHidden = graph.tourPrefs.hidden.collectAsState().value,
+                        onHideTour = graph.tourPrefs::hide,
+                        todayKey = todayKey,
+                        toasts = graph.toasts,
+                        screen = { route ->
+                            when (route) {
+                                Route.Canvas -> androidx.compose.runtime.CompositionLocalProvider(com.iambishistha.omanote.ui.folders.LocalFolderAnchors provides canvasAnchors) {
+                                    val sideNav = com.iambishistha.omanote.ui.shell.LocalSideNavMode.current
+                                    CanvasScreen(
+                                    graph.canvasModel, graph.toasts, folders, host.reminderNotices(),
+                                    name = settings.displayName,
+                                    // With the sidebar showing, a folder opens in its section, beside the list.
+                                    onOpenFolder = { target ->
+                                        if (sideNav != com.iambishistha.omanote.ui.shell.SideNavMode.NONE) navigator.push(
+                                            when (target.kind) {
+                                                "todo" -> Route.Todos(target.folderKey)
+                                                "note" -> Route.Notes(target.folderKey)
+                                                else -> Route.Bookmarks(target.folderKey)
+                                            },
+                                        ) else canvasFolder = target
+                                    },
+                                    onOpenPage = { navigator.push(Route.Page(it)) },
+                                    onOpenInsights = { navigator.push(Route.Insights) },
+                                    onOpenComposer = { mode ->
+                                        mode?.let { graph.composerModel.openIn(it) }
+                                        navigator.composerOpen = true
+                                    },
+                                    composerOpen = navigator.composerOpen,
+                                    getStarted = graph.getStarted.state.collectAsState().value,
+                                    onDismissGetStarted = graph.getStarted::dismiss,
+                                    onHowToShare = { navigator.push(Route.Guide("saving-from-other-apps")) },
+                                    avatar = {
+                                        // The two 48dp targets touch; their 40dp discs keep an 8dp gap.
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            com.iambishistha.omanote.ui.search.SearchButton { searchOpen = true }
+                                            com.iambishistha.omanote.ui.shell.AvatarButton()
+                                        }
+                                    },
+                                )
+                                    androidx.activity.compose.BackHandler(enabled = canvasFolder != null) { canvasFolder = null }
+                                    com.iambishistha.omanote.ui.folders.LiftedFolderLayer(canvasFolder, canvasAnchors, onClose = { canvasFolder = null }) { key, lifted ->
+                                        val target = key as com.iambishistha.omanote.domain.FolderTarget
+                                        when (target.kind) {
+                                            "todo" -> com.iambishistha.omanote.ui.todos.TodoFolderLifted(graph.todosModel, target.folderKey, graph.toasts, onAddTodo = { folderName ->
+                                                graph.composerModel.openIn(DraftMode.TODO)
+                                                graph.composerModel.folderText = folderName
+                                                navigator.composerOpen = true
+                                            }, lifted = lifted)
+                                            "note" -> com.iambishistha.omanote.ui.notes.NoteFolderLifted(graph.notesModel, target.folderKey, graph.toasts, lifted, onRenamed = { canvasFolder = target.copy(folderKey = it) })
+                                            else -> com.iambishistha.omanote.ui.bookmarks.BookmarkCategoryLifted(graph.bookmarksModel, target.folderKey, graph.toasts, lifted)
+                                        }
+                                    }
+                                }
+                                // One folder open at a time: opening another replaces it, so back folds it.
+                                is Route.Todos -> TodosScreen(
+                                    graph.todosModel,
+                                    route.folderId,
+                                    graph.toasts,
+                                    onOpenFolder = { if (navigator.screen.hasOpenFolder) navigator.replace(Route.Todos(it)) else navigator.push(Route.Todos(it)) },
+                                    onCloseFolder = { navigator.back() },
+                                    onAddTodo = { folderName ->
+                                        graph.composerModel.openIn(DraftMode.TODO)
+                                        graph.composerModel.folderText = folderName
+                                        navigator.composerOpen = true
+                                    },
+                                )
+                                is Route.Notes -> NotesScreen(
+                                    graph.notesModel,
+                                    route.folder,
+                                    graph.toasts,
+                                    onOpenFolder = { if (navigator.screen.hasOpenFolder) navigator.replace(Route.Notes(it)) else navigator.push(Route.Notes(it)) },
+                                    onFolderChanged = { name -> if (name == null) navigator.back() else navigator.replace(Route.Notes(name)) },
+                                    onCloseFolder = { navigator.back() },
+                                    onAddNote = { folderName ->
+                                        graph.composerModel.openIn(DraftMode.NOTE)
+                                        graph.composerModel.noteFolderText = folderName.orEmpty()
+                                        navigator.composerOpen = true
+                                    },
+                                )
+                                is Route.Bookmarks -> BookmarksScreen(
+                                    graph.bookmarksModel,
+                                    route.category,
+                                    graph.toasts,
+                                    onOpenCategory = { if (navigator.screen.hasOpenFolder) navigator.replace(Route.Bookmarks(it)) else navigator.push(Route.Bookmarks(it)) },
+                                    onAddBookmark = { name -> graph.composerModel.openIn(DraftMode.BOOKMARK); graph.composerModel.bookmarkCategoryText = name.orEmpty(); navigator.composerOpen = true },
+                                    onCategoryChanged = { key -> if (key == null) navigator.back() else navigator.replace(Route.Bookmarks(key)) },
+                                    onCloseCategory = { navigator.back() },
+                                )
+                                Route.Pages -> com.iambishistha.omanote.ui.pages.PagesScreen(graph.pagesModel, graph.toasts, onOpenPage = { navigator.push(Route.Page(it)) })
+                                Route.Events -> EventsScreen(graph.eventsModel, graph.toasts, onAddEvent = { graph.composerModel.openIn(DraftMode.EVENT); navigator.composerOpen = true })
+                                is Route.Explore -> {
+                                    LaunchedEffect(route.hashtag) { route.hashtag?.let { graph.exploreModel.filter.value = listOf(it) } }
+                                    // The web keeps Explore's filter in the screen, so leaving Explore resets it.
+                                    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { graph.exploreModel.reset() } }
+                                    com.iambishistha.omanote.ui.explore.ExploreScreen(graph.exploreModel, graph.canvasModel, graph.toasts)
+                                }
+                                Route.Settings -> com.iambishistha.omanote.ui.settings.SettingsScreen(
+                                    graph.settingsModel,
+                                    onOpenBackground = { backgroundOpen = true },
+                                    onResetTips = { graph.hints.reset(); graph.toasts.show("Tips are back") },
+                                    onExport = { exportFile("omanote-export-$todayKey.zip") },
+                                    onImport = { importFile(arrayOf("application/zip", "application/json", "application/octet-stream")) },
+                                    reminderStatus = host.reminderStatus(),
+                                    sync = {
+                                        val peers by graph.sync.peers.collectAsState(initial = emptyList())
+                                        val status by graph.sync.status.collectAsState()
+                                        val connected by graph.sync.connected.collectAsState()
+                                        var pairing by remember { mutableStateOf(false) }
+                                        val state = com.iambishistha.omanote.ui.sync.SyncSettingsState(
+                                            peers.map { com.iambishistha.omanote.ui.sync.PairedDevice(it.deviceId, it.name, it.lastSyncedAt, it.deviceId in connected) },
+                                            status,
+                                            graph.container.clock.now(),
+                                        )
+                                        com.iambishistha.omanote.ui.sync.SyncSection(state, onPair = { pairing = true }, onUnpair = graph.sync::unpair, onChoose = graph.sync::choose)
+                                        if (pairing) com.iambishistha.omanote.ui.sync.PairSheet(graph.sync, onClose = { pairing = false })
+                                    },
+                                )
+                                is Route.Guide -> androidx.compose.runtime.key(route.topic) { com.iambishistha.omanote.ui.guide.GuideScreen(route.topic, onOpenTopic = { navigator.push(Route.Guide(it)) }, onTurnPage = { navigator.replace(Route.Guide(it)) }) }
+                                Route.Updates -> com.iambishistha.omanote.ui.guide.UpdatesScreen()
+                                Route.Trash -> com.iambishistha.omanote.ui.trash.TrashScreen(graph.trashModel, graph.toasts)
+                                Route.Insights -> com.iambishistha.omanote.ui.insights.InsightsScreen(
+                                    graph.insightsModel,
+                                    onOpenDay = { key -> graph.canvasModel.selectDay(key); navigator.go(Route.Canvas) },
+                                    onOpenItem = { item ->
+                                        graph.canvasModel.selectDay(item.dateKey)
+                                        navigator.go(Route.Canvas)
+                                        // As search does: a todo not shown on that day opens its editor instead.
+                                        graph.canvasModel.revealItem(item.id) { if (item.kind == com.iambishistha.omanote.domain.ResurfaceKind.TODO) graph.canvasModel.openEditorById(item.id) }
+                                    },
+                                )
+                                else -> Unit
+                            }
+                        },
+                        composer = { onClose ->
+                            // Each kind's folders for the composer's folder tab, with their counts.
+                            val todoCards by graph.todosModel.state.collectAsState()
+                            val noteRows by graph.notesModel.state.collectAsState()
+                            val bookmarkRows by graph.bookmarksModel.state.collectAsState()
+                            ComposerSheet(
+                                graph.composerModel, folders, if (navigator.screen == Route.Canvas) graph.canvasModel.state.collectAsState().value.dateKey else todayKey, { graph.composerModel.persistDraft(); onClose() },
+                                noteFolders = noteFolders,
+                                onOpenPage = { navigator.push(Route.Page(it)) },
+                                choices = { mode ->
+                                    when (mode) {
+                                        DraftMode.TODO -> todoCards.cards.map { com.iambishistha.omanote.ui.composer.FolderChoice(it.folder.name, it.folder.name, it.folder.icon, it.folder.color, it.folder.pinned == true, it.items.size) }
+                                        DraftMode.NOTE -> noteRows.rows.map { com.iambishistha.omanote.ui.composer.FolderChoice(it.folder?.name.orEmpty(), it.name, it.folder?.icon, it.folder?.color, it.folder?.pinned == true, it.notes.size) }
+                                        DraftMode.BOOKMARK -> bookmarkRows.rows.map { com.iambishistha.omanote.ui.composer.FolderChoice(it.category?.name.orEmpty(), it.name, it.category?.icon, it.category?.color, it.category?.pinned == true, it.bookmarks.size) }
+                                        DraftMode.EVENT -> emptyList()
+                                    }
+                                },
+                            )
+                        },
+                    )
+                    }
+                    // Settings' Background, full screen over everything (spec 2026-11-20-android-background-previewer).
+                    com.iambishistha.omanote.ui.settings.BackgroundLayer(
+                        backgroundOpen,
+                        settings,
+                        apply = { c -> graph.settingsModel.setScene(c.scene); graph.settingsModel.setTexture(c.texture); graph.settingsModel.setThemeMode(c.themeMode) },
+                        onDone = { backgroundOpen = false },
+                        closeRequests = backgroundCloseRequests,
+                    )
+                    // A page opens over the screen it came from (which stays as it was beneath it),
+                    // rising like a lifted folder.
+                    com.iambishistha.omanote.ui.shell.PageLayer(navigator.current as? Route.Page) { route ->
+                        scene()
+                        val (pageModel, pageScope) = remember(route.id) { graph.openPage(route.id) }
+                        // However the page is left (back, close, a notification opening something else), its last edit is saved before its scope ends.
+                        DisposableEffect(route.id) { onDispose { pageModel.flushDetached().invokeOnCompletion { pageScope.cancel() } } }
+                        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
+                            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.widthIn(max = com.iambishistha.omanote.ui.shell.LocalContentMaxWidth.current).fillMaxSize()) {
+                                PageScreen(pageModel, graph.toasts, onClose = { navigator.back() })
+                            }
+                        }
+                        ToastHost(graph.toasts)
+                    }
+                }
+                }
+            }
+}
+
+/**
+ * The walkthrough's practice canvas (spec 2026-11-17-android-walkthrough-design): the real shell,
+ * canvas and composer on [practice]'s throwaway data, inside the tour's spotlight. Only the canvas
+ * can open; the composer has no "New page"; however the tour ends, [AppGraph.endTour] discards it.
+ */
+@Composable
+internal fun PracticeShell(graph: AppGraph, practice: com.iambishistha.omanote.data.practice.PracticeSession, todayKey: String, scene: @Composable () -> Unit, name: String, themeMode: String, version: String) {
+    val navigator = remember(practice) { Navigator { it == Route.Canvas } }
+    val folders by practice.repos.todoFolders.observeLive().collectAsState(emptyList())
+    com.iambishistha.omanote.ui.tour.ProvidePracticeLocals(graph, practice) {
+        // The intro and end cards stand on the app's own scene, as screens of their own.
+        androidx.compose.runtime.CompositionLocalProvider(com.iambishistha.omanote.ui.tour.LocalTourBackdrop provides scene) {
+        com.iambishistha.omanote.ui.tour.TourHost(graph.tour, onLeave = graph::endTour) {
+            AppShell(
+                todayKey = todayKey,
+                toasts = graph.toasts,
+                navigator = navigator,
+                backdrop = scene,
+                themeMode = themeMode,
+                version = version,
+                screen = {
+                    CanvasScreen(
+                        practice.canvasModel, graph.toasts, folders, emptyList(),
+                        name = name,
+                        onOpenComposer = { mode -> mode?.let { practice.composerModel.openIn(it) }; navigator.composerOpen = true },
+                        composerOpen = navigator.composerOpen,
+                        avatar = { com.iambishistha.omanote.ui.shell.AvatarButton() },
+                    )
+                },
+                composer = { onClose ->
+                    ComposerSheet(practice.composerModel, folders, practice.canvasModel.state.collectAsState().value.dateKey, onClose, allowPages = false)
+                },
+            )
+        }
+        }
+    }
+}
+

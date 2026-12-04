@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=omanote
+Comment=A canvas for your thoughts
+Exec=@BIN@ %U
+Icon=omanote
+Terminal=false
+Categories=Office;Utility;
+StartupWMClass=omanote

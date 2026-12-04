@@ -1,0 +1,145 @@
+{
+ "lastUpdated": "Dec 4, 2026",
+ "categories": [
+  {
+   "id": "start",
+   "title": "Getting started",
+   "topics": [
+    {
+     "slug": "getting-started",
+     "title": "Getting started",
+     "description": "What omanote is and how to capture your first day.",
+     "hasBody": true
+    },
+    {
+     "slug": "your-data",
+     "title": "Your data stays on your devices",
+     "description": "No account; sync between your own devices, export, import and the crash log.",
+     "hasBody": true
+    },
+    {
+     "slug": "sync",
+     "title": "Syncing your devices",
+     "description": "Pair once; then your phone and computer stay up to date on the same Wi-Fi.",
+     "hasBody": true
+    },
+    {
+     "slug": "desktop",
+     "title": "omanote on your computer",
+     "description": "Download, first run, updates and keyboard shortcuts.",
+     "hasBody": true,
+     "platform": "desktop"
+    }
+   ]
+  },
+  {
+   "id": "canvas",
+   "title": "The canvas",
+   "topics": [
+    {
+     "slug": "daily-canvas",
+     "title": "The daily canvas",
+     "description": "One page per day, and what sits above it.",
+     "hasBody": true
+    },
+    {
+     "slug": "capturing",
+     "title": "Capturing",
+     "description": "The composer, the four kinds, dates in plain words.",
+     "hasBody": true
+    },
+    {
+     "slug": "saving-from-other-apps",
+     "title": "Saving from other apps",
+     "description": "Share from Instagram, YouTube and more.",
+     "hasBody": true,
+     "platform": "phone"
+    }
+   ]
+  },
+  {
+   "id": "things",
+   "title": "Your things",
+   "topics": [
+    {
+     "slug": "todos",
+     "title": "Todos",
+     "description": "Ticking, swiping, holding, and dates.",
+     "hasBody": true
+    },
+    {
+     "slug": "repeats-and-reminders",
+     "title": "Repeats and reminders",
+     "description": "Todos that come back, and reminders that arrive.",
+     "hasBody": true
+    },
+    {
+     "slug": "notes-and-pages",
+     "title": "Notes and pages",
+     "description": "Short notes, long pages, and folders.",
+     "hasBody": true
+    },
+    {
+     "slug": "bookmarks",
+     "title": "Bookmarks",
+     "description": "Links with previews, filed by app.",
+     "hasBody": true
+    },
+    {
+     "slug": "events",
+     "title": "Events",
+     "description": "What happened, on a calendar and a timeline.",
+     "hasBody": true
+    }
+   ]
+  },
+  {
+   "id": "finding",
+   "title": "Finding things",
+   "topics": [
+    {
+     "slug": "tags",
+     "title": "Tags",
+     "description": "#words, and the map of how they connect.",
+     "hasBody": true
+    },
+    {
+     "slug": "search",
+     "title": "Search",
+     "description": "Find anything you've written.",
+     "hasBody": true
+    },
+    {
+     "slug": "insights",
+     "title": "Insights",
+     "description": "How you use omanote, in a few cards.",
+     "hasBody": true
+    }
+   ]
+  },
+  {
+   "id": "yours",
+   "title": "Make it yours",
+   "topics": [
+    {
+     "slug": "backgrounds-and-settings",
+     "title": "Backgrounds and settings",
+     "description": "Paintings, fonts, theme and every setting.",
+     "hasBody": true
+    },
+    {
+     "slug": "greetings",
+     "title": "Greetings",
+     "description": "A hello that changes through the day.",
+     "hasBody": true
+    },
+    {
+     "slug": "whats-new",
+     "title": "What's new",
+     "description": "Where every change is listed.",
+     "hasBody": true
+    }
+   ]
+  }
+ ]
+}
