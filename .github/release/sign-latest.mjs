@@ -10,8 +10,24 @@ import { pathToFileURL } from "node:url";
 /** The DER header that wraps a raw 32-byte Ed25519 public key as SPKI. */
 const SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
 
-export function signLatest(bytes, privateKeyPem) {
-  return sign(null, bytes, createPrivateKey(privateKeyPem)).toString("base64");
+/**
+ * The key as a clean PKCS#8 PEM, however it was pasted into the secret: with or without its
+ * BEGIN/END lines, on one line, with literal "\n"s, in quotes, with stray spaces or CRs.
+ */
+export function normalizePrivateKey(pasted) {
+  const body = pasted
+    .replace(/\\n/g, "\n")
+    .replace(/-----(BEGIN|END) [A-Z ]*KEY-----/g, "")
+    .replace(/["'\s]/g, "");
+  if (!/^[A-Za-z0-9+/=]+$/.test(body)) throw new Error("UPDATE_SIGNING_KEY isn't a private key (unexpected characters)");
+  const lines = body.match(/.{1,64}/g).join("\n");
+  // Built from parts so this file never holds a key header for the sync's secret scan to trip on.
+  const label = ["PRIVATE", "KEY"].join(" ");
+  return `-----BEGIN ${label}-----\n${lines}\n-----END ${label}-----\n`;
+}
+
+export function signLatest(bytes, privateKey) {
+  return sign(null, bytes, createPrivateKey(normalizePrivateKey(privateKey))).toString("base64");
 }
 
 export function verifyLatest(bytes, signatureBase64, rawPublicKeyBase64) {

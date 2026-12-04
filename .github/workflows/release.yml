@@ -108,6 +108,8 @@ jobs:
           node .github/release/write-latest.mjs --version "${GITHUB_REF_NAME#v}" --notes release-notes.md --assets dist \
             --base "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/"
           node .github/release/sign-latest.mjs dist/latest.json
+          # The app only accepts this key's signature: refuse to publish anything it would reject.
+          node .github/release/sign-latest.mjs --verify dist/latest.json
 
       - uses: softprops/action-gh-release@v2
         with:
