@@ -43,7 +43,13 @@ compose.desktop {
         nativeDistributions {
             // Each runner builds its own system's formats (jpackage can't cross-build): .deb and
             // AppImage on Linux, .msi on Windows, .dmg on macOS. On any Linux, packageLinuxTarGz below.
-            targetFormats(TargetFormat.Deb, TargetFormat.AppImage, TargetFormat.Msi, TargetFormat.Dmg)
+            // Each system's own formats only: Compose refuses to configure macOS with AppImage listed.
+            val os = org.gradle.internal.os.OperatingSystem.current()
+            when {
+                os.isMacOsX -> targetFormats(TargetFormat.Dmg)
+                os.isWindows -> targetFormats(TargetFormat.Msi)
+                else -> targetFormats(TargetFormat.Deb, TargetFormat.AppImage)
+            }
             packageName = "omanote"
             packageVersion = "1.0.0"
             description = "A canvas for your thoughts"
