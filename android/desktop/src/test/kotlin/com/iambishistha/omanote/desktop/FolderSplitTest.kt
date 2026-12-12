@@ -13,7 +13,7 @@ import com.iambishistha.omanote.ui.folders.FolderGallery
 import com.iambishistha.omanote.ui.folders.FolderMenuEntry
 import com.iambishistha.omanote.ui.folders.FolderViewMode
 import com.iambishistha.omanote.ui.folders.GallerySort
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.shell.LocalSideNavMode
 import com.iambishistha.omanote.ui.shell.SideNavMode
 import com.iambishistha.omanote.ui.theme.OmanoteTheme
@@ -39,7 +39,7 @@ class FolderSplitTest {
                         onViewMode = {},
                         openKey = "Home",
                         onClose = { closed++ },
-                        menuOf = { listOf(FolderMenuEntry(Lucide.Pencil, "Rename") {}) },
+                        menuOf = { listOf(FolderMenuEntry(Phosphor.PencilSimple, "Rename") {}) },
                         expanded = { name, m -> Text("inside $name", m) },
                         row = { Text(it) },
                         card = { Text(it) },

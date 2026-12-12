@@ -90,10 +90,15 @@ class AppGraph(val platform: AppPlatform, val container: AppContainer) {
 
     /** However the tour ends (Skip, Done, Back), the practice canvas is thrown away. */
     fun endTour() {
+        // Left from the intro or end card (a screen of its own): the real canvas eases in from under it.
+        if (practice != null && tour.phase.value.let { it == com.iambishistha.omanote.ui.tour.TourPhase.Intro || it == com.iambishistha.omanote.ui.tour.TourPhase.End }) cardExitPending = true
         practice?.close()
         practice = null
         tour.skip()
     }
+
+    /** The tour just ended from a full-screen card: [com.iambishistha.omanote.ui.tour.TourCardExit] fades it off the canvas, then clears this. */
+    var cardExitPending by androidx.compose.runtime.mutableStateOf(false)
 
     /** New installs start on the tour, and on an empty real canvas. */
     fun onOnboardingFinished() = startTour()

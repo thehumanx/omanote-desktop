@@ -30,7 +30,7 @@ import com.iambishistha.omanote.editor.model.EditorState
 import com.iambishistha.omanote.editor.model.Schema
 import com.iambishistha.omanote.editor.model.richText
 import com.iambishistha.omanote.editor.ui.BlockEditor
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Omanote
 
 /** A note body as editor state, with the caret at the end (autofocus "end"). */

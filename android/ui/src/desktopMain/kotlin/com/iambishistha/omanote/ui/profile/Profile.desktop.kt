@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.sp
 import com.iambishistha.omanote.data.profile.DesktopProfilePhoto
 import com.iambishistha.omanote.ui.components.DrawerItem
 import com.iambishistha.omanote.ui.components.MenuDrawer
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.shell.DefaultAvatar
 import com.iambishistha.omanote.ui.theme.Omanote
 import kotlinx.coroutines.launch
@@ -76,7 +76,7 @@ actual fun ProfilePhotoField(modifier: Modifier, size: Dp) {
             Box(
                 Modifier.align(Alignment.BottomEnd).size(24.dp).clip(CircleShape).background(c.ink).border(2.dp, c.surface, CircleShape),
                 contentAlignment = Alignment.Center,
-            ) { Icon(Lucide.Camera, contentDescription = null, tint = c.inkInverted, modifier = Modifier.size(12.dp)) }
+            ) { Icon(Phosphor.Camera, contentDescription = null, tint = c.inkInverted, modifier = Modifier.size(12.dp)) }
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(if (photo == null) "Add a photo" else "Change photo", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
@@ -87,8 +87,8 @@ actual fun ProfilePhotoField(modifier: Modifier, size: Dp) {
         MenuDrawer(
             label = "Profile photo",
             items = buildList {
-                add(DrawerItem("Choose a photo", Lucide.Image) { choosing = false; choose() })
-                if (photo != null) add(DrawerItem("Remove photo", Lucide.Trash2, destructive = true) { choosing = false; store.remove() })
+                add(DrawerItem("Choose a photo", Phosphor.Image) { choosing = false; choose() })
+                if (photo != null) add(DrawerItem("Remove photo", Phosphor.Trash, destructive = true) { choosing = false; store.remove() })
             },
             onDismiss = { choosing = false },
         )

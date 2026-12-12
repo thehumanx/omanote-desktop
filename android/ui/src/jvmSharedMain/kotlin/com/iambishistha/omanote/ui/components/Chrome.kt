@@ -239,7 +239,7 @@ fun ChromeSegmented(
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    item.icon?.let { Icon(it, contentDescription = null, tint = ink, modifier = Modifier.size(14.dp)) }
+                    item.icon?.let { Icon(if (active) com.iambishistha.omanote.ui.icons.Phosphor.fill(it) else it, contentDescription = null, tint = ink, modifier = Modifier.size(14.dp)) }
                     item.label?.let { Text(it, color = ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
                 }
             }
@@ -469,7 +469,7 @@ fun ChromeIconSwitch(
                         .padding(horizontal = SWITCH_PAD),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    item.icon?.let { Icon(it, contentDescription = null, tint = ink, modifier = Modifier.size(SWITCH_ICON)) }
+                    item.icon?.let { Icon(if (item.key == activeKey) com.iambishistha.omanote.ui.icons.Phosphor.fill(it) else it, contentDescription = null, tint = ink, modifier = Modifier.size(SWITCH_ICON)) }
                     if (shown > 0f) item.label?.let {
                         Text(it, Modifier.padding(start = SWITCH_GAP).graphicsLayer { alpha = shown }, style = style, color = ink, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Clip)
                     }

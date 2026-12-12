@@ -54,7 +54,7 @@ import com.iambishistha.omanote.ui.folders.FolderGallery
 import com.iambishistha.omanote.ui.folders.FolderGalleryCard
 import com.iambishistha.omanote.ui.folders.FolderMenuEntry
 import com.iambishistha.omanote.ui.folders.GallerySort
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.shell.ToastQueue
 import com.iambishistha.omanote.ui.theme.Omanote
 import com.iambishistha.omanote.ui.todo.MenuItem
@@ -130,9 +130,9 @@ private fun menuFor(model: BookmarksModel, row: BookmarkRow, onEdit: (CategoryEd
     val category = row.category ?: return emptyList()
     val pinned = category.pinned == true
     return buildList {
-        if (!isSavedCategoryName(category.name)) add(FolderMenuEntry(Lucide.Pencil, "Edit") { onEdit(CategoryEdit.Rename(row)) })
-        if (pin) add(FolderMenuEntry(if (pinned) Lucide.PinOff else Lucide.Pin, if (pinned) "Unpin this category" else "Pin this category") { model.setPinned(category.id, !pinned) })
-        add(FolderMenuEntry(Lucide.Trash2, "Delete category", destructive = true) { onEdit(CategoryEdit.Delete(row)) })
+        if (!isSavedCategoryName(category.name)) add(FolderMenuEntry(Phosphor.PencilSimple, "Edit") { onEdit(CategoryEdit.Rename(row)) })
+        if (pin) add(FolderMenuEntry(if (pinned) Phosphor.PushPinSlash else Phosphor.PushPin, if (pinned) "Unpin this category" else "Pin this category") { model.setPinned(category.id, !pinned) })
+        add(FolderMenuEntry(Phosphor.Trash, "Delete category", destructive = true) { onEdit(CategoryEdit.Delete(row)) })
     }
 }
 

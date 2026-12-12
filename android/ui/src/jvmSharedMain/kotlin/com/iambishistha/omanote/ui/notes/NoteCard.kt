@@ -19,7 +19,7 @@ import com.iambishistha.omanote.domain.Note
 import com.iambishistha.omanote.domain.noteFirstLine
 import com.iambishistha.omanote.domain.normalizeLegacyNoteBodyForTiptap
 import com.iambishistha.omanote.ui.components.RichTextPreview
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Radius
 import com.iambishistha.omanote.ui.components.GestureRow
 import com.iambishistha.omanote.ui.components.RowMenuEntry
@@ -30,8 +30,8 @@ fun NoteCard(note: Note, onEdit: (Note) -> Unit, onDelete: ((Note) -> Unit)?, mo
     GestureRow(
         onDelete = onDelete?.let { { it(note) } },
         menu = buildList {
-            add(RowMenuEntry("Edit", Lucide.Pencil) { onEdit(note) })
-            onDelete?.let { add(RowMenuEntry("Delete", Lucide.Trash2, destructive = true) { it(note) }) }
+            add(RowMenuEntry("Edit", Phosphor.PencilSimple) { onEdit(note) })
+            onDelete?.let { add(RowMenuEntry("Delete", Phosphor.Trash, destructive = true) { it(note) }) }
         },
         modifier = modifier
             .fillMaxWidth()

@@ -27,6 +27,7 @@ class ScreenshotTest {
             graph.todoActions.create(NewTodo(title = "Send the quarterly report", createdDateKey = today, folderName = "Work"))
             graph.todoActions.create(NewTodo(title = "Pay rent", createdDateKey = today, dueTime = "17:00"))
             graph.noteActions.create(NewNote(body = "Lakeside was lovely today #trip", createdDateKey = today))
+            graph.pageActions.create(today)
         }
         Thread.sleep(500)
         val out = File("build/screenshots").apply { deleteRecursively(); mkdirs() }
@@ -46,8 +47,19 @@ class ScreenshotTest {
         // A wide window: the phone's column, centred.
         for (theme in listOf("light", "dark")) {
             runBlocking { graph.userSettings.update { it.copy(themeMode = theme) } }
-            wide(graph, out, "wide-$theme") { OmanoteApp(graph, DesktopHost(graph)) }
+            wide(graph, out, "wide-$theme") {
+                androidx.compose.runtime.CompositionLocalProvider(com.iambishistha.omanote.ui.shell.LocalSideNavCollapse provides com.iambishistha.omanote.ui.shell.SideNavCollapse(false) {}) { OmanoteApp(graph, DesktopHost(graph)) }
+            }
+            // The sidebar folded by hand to its icons.
+            wide(graph, out, "sidebar-folded-$theme") {
+                androidx.compose.runtime.CompositionLocalProvider(com.iambishistha.omanote.ui.shell.LocalSideNavCollapse provides com.iambishistha.omanote.ui.shell.SideNavCollapse(true) {}) { OmanoteApp(graph, DesktopHost(graph)) }
+            }
             wide(graph, out, "profile-$theme", clicks = listOf(Triple(110f, 42f, false))) { OmanoteApp(graph, DesktopHost(graph)) }
+            // A page beside the canvas.
+            val page = runBlocking { graph.repos.pages.observeLive().first { it.isNotEmpty() }.first().id }
+            wide(graph, out, "page-beside-$theme") { OmanoteApp(graph, DesktopHost(graph), startPage = page) }
+            // A folder opened on the canvas lifts over it.
+            wide(graph, out, "canvas-folder-$theme", clicks = listOf(Triple(455f, 466f, false))) { OmanoteApp(graph, DesktopHost(graph)) }
             wide(graph, out, "rowmenu-$theme", clicks = listOf(Triple(560f, 459f, true))) { OmanoteApp(graph, DesktopHost(graph)) }
             wide(graph, out, "rail-$theme", width = 900) { OmanoteApp(graph, DesktopHost(graph), startRoute = com.iambishistha.omanote.ui.shell.Route.Notes()) }
             wide(graph, out, "narrow-$theme", width = 700) { OmanoteApp(graph, DesktopHost(graph)) }

@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.sp
 import com.iambishistha.omanote.domain.DEFAULT_SNOOZE_MINUTES
 import com.iambishistha.omanote.domain.REMINDER_LEAD_MINUTES
 import com.iambishistha.omanote.ui.components.OButton
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.size
@@ -104,6 +104,19 @@ fun SettingsScreen(
             if (settings.texture != "plain") Item(null) {
                 com.iambishistha.omanote.ui.components.StepSlider(SCENE_GRAINS, settings.sceneGrain, model::setSceneGrain, label = "Texture strength", short = { GRAIN_LABELS.getValue(it) })
             }
+            // The desktop sidebar's sections (spec 2026-12-11-zen-shell-design); the phone has none.
+            if (com.iambishistha.omanote.platform.isDesktop) Item("Sidebar", SIDEBAR_HINTS.getValue(settings.sidebarStyle)) {
+                com.iambishistha.omanote.ui.components.ChromeSegmented(
+                    items = listOf("list" to "List", "tiles" to "Tiles").map { com.iambishistha.omanote.ui.components.ChromeSegment(it.first, it.second) },
+                    activeKey = settings.sidebarStyle,
+                    onChange = model::setSidebarStyle,
+                    label = "Sidebar",
+                    modifier = Modifier.fillMaxWidth(),
+                    fill = true,
+                    height = 40.dp,
+                    segmentRole = androidx.compose.ui.semantics.Role.RadioButton,
+                )
+            }
             SwitchItem("Blur at the edges", "Lists blur as they fade out at the top and bottom of the screen. When off, they only fade.", settings.edgeBlur, model::setEdgeBlur)
         }
         Group("Todos") {
@@ -123,7 +136,12 @@ fun SettingsScreen(
                 )
             }
             // Desktop links open in the browser: there is no in-app sheet to choose.
-            if (!com.iambishistha.omanote.platform.isDesktop) SwitchItem("Open links in app", "Web links open in a sheet inside omanote, with Open in browser one tap away. When off, they open in your default browser.", settings.openLinksInApp, model::setOpenLinksInApp)
+            SwitchItem(
+                "Open links in app",
+                if (com.iambishistha.omanote.platform.isDesktop) "Web links open in a panel beside your canvas, with Open in browser one click away. When off, they open in your default browser."
+                else "Web links open in a sheet inside omanote, with Open in browser one tap away. When off, they open in your default browser.",
+                settings.openLinksInApp, model::setOpenLinksInApp,
+            )
         }
         Group("Reminders") {
             Item("Reminder timing", formatLeadMinutesLabel(settings.reminderLeadMinutes)) {
@@ -256,7 +274,7 @@ private fun ColumnScope.BackgroundRow(scene: String, texture: String, onOpen: ()
             Text("Background", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             Text(summary, color = c.inkFaint, fontSize = 13.sp, lineHeight = 18.sp)
         }
-        androidx.compose.material3.Icon(com.iambishistha.omanote.ui.icons.Lucide.ChevronRight, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(18.dp))
+        androidx.compose.material3.Icon(com.iambishistha.omanote.ui.icons.Phosphor.CaretRight, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -299,7 +317,7 @@ private fun ReminderStatusPanel(status: ReminderStatus) {
     // On a computer reminders are its notifications while omanote is open; no alarm permission to grant.
     if (com.iambishistha.omanote.platform.isDesktop) {
         StatusRow(
-            Lucide.Bell, "Notifications",
+            Phosphor.Bell, "Notifications",
             if (status.notificationsOn) "Reminders show as notifications while omanote is open." else "This computer can't show notifications (install libnotify), so reminders can't reach you.",
             good = status.notificationsOn,
             fix = null,
@@ -308,13 +326,13 @@ private fun ReminderStatusPanel(status: ReminderStatus) {
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         StatusRow(
-            Lucide.Bell, "Notifications",
+            Phosphor.Bell, "Notifications",
             if (status.notificationsOn) "Reminders can reach you." else "Blocked, so reminders can't reach you.",
             good = status.notificationsOn,
             fix = if (status.notificationsOn) null else ("Turn on" to status.onOpenNotifications),
         )
         StatusRow(
-            Lucide.Clock, "Reminders on the minute",
+            Phosphor.Clock, "Reminders on the minute",
             if (status.exactAllowed) "Reminders arrive on the minute." else "Off, so reminders may arrive a few minutes late.",
             good = status.exactAllowed,
             fix = status.onAllowExact?.takeIf { !status.exactAllowed }?.let { "Allow" to it },
@@ -339,7 +357,7 @@ private fun StatusRow(icon: androidx.compose.ui.graphics.vector.ImageVector, tit
             OButton(fix.first, fix.second)
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(Lucide.Check, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(14.dp))
+                Icon(Phosphor.Check, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(14.dp))
                 Text("On", color = c.inkFaint, fontSize = 13.sp)
             }
         }
@@ -347,6 +365,11 @@ private fun StatusRow(icon: androidx.compose.ui.graphics.vector.ImageVector, tit
 }
 
 /** What each link style looks like, under the Link style switch. */
+private val SIDEBAR_HINTS = mapOf(
+    "list" to "Sections are listed by name in the sidebar.",
+    "tiles" to "Sections sit as tiles at the top of the sidebar, leaving room for open pages and pinned links.",
+)
+
 private val LINK_STYLE_HINTS = mapOf(
     "link" to "The site's icon and the title, underlined, like a link in text.",
     "compact" to "A small picture beside the site and title.",

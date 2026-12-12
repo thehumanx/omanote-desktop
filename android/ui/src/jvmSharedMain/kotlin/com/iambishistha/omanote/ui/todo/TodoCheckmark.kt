@@ -25,7 +25,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.LocalBaseColors
 import com.iambishistha.omanote.ui.theme.LocalSceneOn
 import com.iambishistha.omanote.ui.theme.Omanote
@@ -76,7 +76,7 @@ fun TodoCheckmark(checked: Boolean, onClick: (() -> Unit)?, modifier: Modifier =
             Modifier.shadow(1.dp, shape).clip(shape).background(Brush.linearGradient(listOf(c.surfaceRaised, c.surfaceMuted))).border(1.dp, c.lineStrong, shape)
         }
         Box(Modifier.padding(start = MARK_INSET).size(20.dp).then(chrome), contentAlignment = Alignment.Center) {
-            if (checked) Icon(Lucide.Check, contentDescription = null, tint = c.navActiveInk, modifier = Modifier.size(14.dp))
+            if (checked) Icon(Phosphor.Check, contentDescription = null, tint = c.navActiveInk, modifier = Modifier.size(14.dp))
         }
     }
 }

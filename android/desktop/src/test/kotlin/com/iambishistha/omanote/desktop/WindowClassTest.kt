@@ -11,6 +11,14 @@ class WindowClassTest {
     open class FakeX11Toolkit { companion object { @JvmStatic var awtAppClassName: String? = "java-lang-Thread" } }
     class SubToolkit : FakeX11Toolkit()
 
+    @Test fun namesNucleusWindowsForWaylandAndX11() {
+        val props = java.util.Properties()
+        nameNucleusWindows("omanote", props)
+        assertEquals("omanote", props.getProperty("nucleus.app.id"))
+        assertEquals("omanote", props.getProperty("nucleus.app.linux.desktop.entry.id"))
+        assertEquals("omanote", props.getProperty("nucleus.app.linux.startup.wm.class"))
+    }
+
     @Test fun setsTheToolkitsClassName() {
         assertTrue(nameWindowClass(WINDOW_CLASS, SubToolkit()))
         assertEquals("omanote", FakeX11Toolkit.awtAppClassName)

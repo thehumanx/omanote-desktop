@@ -27,8 +27,8 @@ Under the date, a line counts what the day holds, like "2 todos · 1 note". Choo
 ## Getting to everything else
 
 <!-- phone -->
-Pull the page down to switch between Today, Todos, Notes, Pages, Bookmarks and Events. Tap the page to put it back. Your photo in the top corner opens the same sections, plus Tags, Settings and Learn more.
+Pull the page down to switch between Today, Todos, Notes, Bookmarks, Events and Pages. Tap the page to put it back. Your photo in the top corner opens the same sections, plus Tags, Settings and Learn more.
 <!-- /phone -->
 <!-- desktop -->
-The sidebar lists every section: Today, Todos, Notes, Pages, Bookmarks, Events, Tags and Insights, then Search, Trash and Settings at the bottom. Your name at the top opens the theme, background, help and What's new. On a narrow window the sidebar shrinks to icons.
+The sidebar lists every section: Today, Todos, Notes, Bookmarks, Events, Pages, Tags and Insights, then Search, Trash and Settings at the bottom. Your name at the top opens the theme, background, help and What's new. On a narrow window the sidebar shrinks to icons.
 <!-- /desktop -->

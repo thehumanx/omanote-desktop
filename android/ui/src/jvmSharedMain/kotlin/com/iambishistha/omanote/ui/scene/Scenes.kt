@@ -86,7 +86,7 @@ fun SceneSwatches(value: String, texture: String = "grain", onSelect: (String) -
                     contentAlignment = androidx.compose.ui.Alignment.Center,
                 ) {
                     if (id != "none") SceneBackdrop(id, dark, thumb = true, texture = texture)
-                    if (selected) androidx.compose.material3.Icon(com.iambishistha.omanote.ui.icons.Lucide.Check, contentDescription = null, tint = com.iambishistha.omanote.ui.theme.BrandCta, modifier = Modifier.size(14.dp))
+                    if (selected) androidx.compose.material3.Icon(com.iambishistha.omanote.ui.icons.Phosphor.Check, contentDescription = null, tint = com.iambishistha.omanote.ui.theme.BrandCta, modifier = Modifier.size(14.dp))
                 }
             }
         }

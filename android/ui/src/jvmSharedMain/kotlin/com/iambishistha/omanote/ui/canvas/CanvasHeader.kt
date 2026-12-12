@@ -111,11 +111,11 @@ fun CanvasHeader(
                 Modifier.tourAnchor(com.iambishistha.omanote.ui.tour.TourTarget.DATE).testTag("change-day").clickable(onClickLabel = "Change day", role = Role.Button) { picking = true }
                     .semantics(mergeDescendants = true) {},
             ) {
-                Text(dayHeading(dateKey, todayKey), Modifier.alpha(if (com.iambishistha.omanote.ui.shell.LocalNavTitleHidden.current) 0f else 1f), color = c.ink, fontFamily = com.iambishistha.omanote.ui.theme.LocalTitleFont.current, fontSize = 36.sp, lineHeight = 40.sp, fontWeight = FontWeight.ExtraBold)
+                Text(dayHeading(dateKey, todayKey), Modifier.alpha(if (com.iambishistha.omanote.ui.shell.LocalNavTitleHidden.current) 0f else 1f), color = c.ink, fontFamily = com.iambishistha.omanote.ui.theme.LocalTitleFont.current, fontSize = 36.sp, lineHeight = 40.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Visible, fontWeight = FontWeight.ExtraBold)
                 // The chevron says the date opens something: the day jump.
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(date.format(FULL_DATE), color = c.inkFaint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    androidx.compose.material3.Icon(com.iambishistha.omanote.ui.icons.Lucide.ChevronDown, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(14.dp))
+                    androidx.compose.material3.Icon(com.iambishistha.omanote.ui.icons.Phosphor.CaretDown, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(14.dp))
                 }
             }
             Spacer(Modifier.weight(1f))

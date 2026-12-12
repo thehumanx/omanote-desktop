@@ -31,7 +31,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.shell.BottomNavClearance
 import com.iambishistha.omanote.ui.theme.Omanote
 
@@ -86,7 +86,7 @@ fun UpdatesScreen() {
                                 Text(v.heading, color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                 v.summary?.let { Text(it, Modifier.padding(top = 4.dp), color = c.inkFaint, fontSize = 12.sp, lineHeight = 18.sp) }
                             }
-                            Icon(Lucide.ChevronRight, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(14.dp).rotate(if (open) 90f else 0f))
+                            Icon(Phosphor.CaretRight, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(14.dp).rotate(if (open) 90f else 0f))
                         }
                         if (open) MarkdownView(v.body, Modifier.padding(bottom = 16.dp))
                         Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))

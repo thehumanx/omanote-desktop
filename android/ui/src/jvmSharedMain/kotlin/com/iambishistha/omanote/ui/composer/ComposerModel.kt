@@ -76,8 +76,21 @@ class ComposerModel(
         mode = next
     }
 
-    /** Puts a stored draft back (at startup). */
+    /** Remembers where each kind last went, and the recent picks, across a restart. */
+    private fun rememberFolders() {
+        val store = drafts ?: return
+        val last = mapOf(DraftMode.TODO to folderText, DraftMode.NOTE to noteFolderText, DraftMode.BOOKMARK to bookmarkCategoryText)
+        store.writeFolders(ComposerFolders(last, recentFolders.toMap()))
+    }
+
+    /** Puts a stored draft back (at startup), and the folders each kind last used. */
     fun restoreDraft() {
+        drafts?.readFolders()?.let { saved ->
+            saved.last[DraftMode.TODO]?.let { folderText = it.ifEmpty { "Others" } }
+            saved.last[DraftMode.NOTE]?.let { noteFolderText = it }
+            saved.last[DraftMode.BOOKMARK]?.let { bookmarkCategoryText = it }
+            recentFolders.putAll(saved.recent)
+        }
         val draft = drafts?.read() ?: return
         fun fill(target: MutableList<DraftLine>, texts: List<String>) {
             target.clear()
@@ -146,6 +159,7 @@ class ComposerModel(
         bookmarkUrl = ""
         bookmarkCategoryText = category
         drafts?.clear()
+        rememberFolders()
         return bookmark
     }
 
@@ -187,6 +201,7 @@ class ComposerModel(
         if (!asFolder) noteFolderText = "" else noteFolderText = folderValue
         noteState = noteEditorState("")
         drafts?.clear()
+        rememberFolders()
         return note
     }
 
@@ -240,9 +255,10 @@ class ComposerModel(
             DraftMode.EVENT -> return
         }
         if (value.isNotEmpty()) recentFolders[mode] = (listOf(value) + recentFolders[mode].orEmpty().filter { !it.equals(value, ignoreCase = true) }).take(3)
+        rememberFolders()
     }
 
-    /** The folder new todos go in: the last one used, "Others" at first (readLastTodoFolder). */
+    /** The folder new todos go in: the last one used, "Others" at first (readLastTodoFolder); kept by [rememberFolders]. */
     var folderText by mutableStateOf("Others")
 
     fun parsed(line: DraftLine): TodoDraft = parseTodoDraftInput(line.text, clock.now(), clock.zone)
@@ -319,6 +335,7 @@ class ComposerModel(
         lines.clear()
         lines += DraftLine()
         drafts?.clear()
+        rememberFolders()
         return parsedLines.size
     }
 }

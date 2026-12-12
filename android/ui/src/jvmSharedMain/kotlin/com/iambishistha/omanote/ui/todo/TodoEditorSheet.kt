@@ -60,7 +60,7 @@ import com.iambishistha.omanote.domain.ruleToEditablePhrase
 import com.iambishistha.omanote.domain.toDateKey
 import com.iambishistha.omanote.ui.components.ButtonVariant
 import com.iambishistha.omanote.ui.components.OButton
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Omanote
 import com.iambishistha.omanote.ui.theme.Radius
 import java.time.Instant
@@ -125,7 +125,7 @@ fun TodoEditorSheet(
                     val completed = formatCompletedAt(todo.completedAt, zone)
                     if (completed.isNotEmpty()) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Lucide.CircleCheckBig, contentDescription = null, tint = c.inkMuted, modifier = Modifier.size(16.dp))
+                            Icon(Phosphor.CheckCircle, contentDescription = null, tint = c.inkMuted, modifier = Modifier.size(16.dp))
                             Text(completed, color = c.inkMuted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         }
                     }
@@ -220,7 +220,7 @@ fun TodoEditorSheet(
             Column(Modifier.padding(start = 8.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Field(whenText, { whenText = it; error = "" }, "Todo due date", "Tomorrow 9:30pm, 1 hour later, 5 days later", 15.sp, c.inkFaint, Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Lucide.Repeat, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(16.dp))
+                    Icon(Phosphor.Repeat, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(16.dp))
                     Field(repeatText, { repeatText = it; error = "" }, "Repeat", "Repeat, like every day or every Mon and Fri", 15.sp, c.inkFaint, Modifier.weight(1f))
                 }
                 if (error.isNotEmpty()) Text(error, color = c.dangerInk, fontSize = 12.sp)
@@ -230,7 +230,7 @@ fun TodoEditorSheet(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Lucide.Repeat, contentDescription = null, tint = c.inkMuted, modifier = Modifier.size(12.dp))
+                        Icon(Phosphor.Repeat, contentDescription = null, tint = c.inkMuted, modifier = Modifier.size(12.dp))
                         Text(description, color = c.inkMuted, fontSize = 12.sp)
                     }
                 }

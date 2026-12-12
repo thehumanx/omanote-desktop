@@ -40,7 +40,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.aspectRatio
 import com.iambishistha.omanote.domain.Bookmark
 import com.iambishistha.omanote.domain.prettyHostname
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Omanote
 import com.iambishistha.omanote.ui.components.GestureRow
 import com.iambishistha.omanote.ui.components.RowMenuEntry
@@ -72,12 +72,19 @@ fun BookmarkCard(
     // Still on its fallback (made offline, or the fetch failed): try again now it's on screen.
     val previews = LocalLinkPreviews.current
     LaunchedEffect(bookmark.id, bookmark.updatedAt) { if (bookmark.needsPreview()) previews?.fillBookmark(bookmark) }
+    // On desktop a bookmark can sit in the sidebar as a pinned link (spec 2026-12-11-zen-shell-design).
+    val tabs = com.iambishistha.omanote.ui.shell.LocalSideTabs.current
+    val pinned = tabs?.isPinned(bookmark.id) == true
     GestureRow(
         onDelete = onDelete?.let { { it(bookmark) } },
         menu = buildList {
-            onEdit?.let { add(RowMenuEntry("Edit", Lucide.Pencil) { it(bookmark) }) }
-            add(RowMenuEntry("Copy link", Lucide.Copy) { clipboard.setText(AnnotatedString(bookmark.url)); copied = true })
-            onDelete?.let { add(RowMenuEntry("Delete", Lucide.Trash2, destructive = true) { it(bookmark) }) }
+            onEdit?.let { add(RowMenuEntry("Edit", Phosphor.PencilSimple) { it(bookmark) }) }
+            add(RowMenuEntry("Copy link", Phosphor.Copy) { clipboard.setText(AnnotatedString(bookmark.url)); copied = true })
+            tabs?.let { t ->
+                if (pinned) add(RowMenuEntry("Unpin from sidebar", Phosphor.PushPinSlash) { t.unpin(bookmark.id) })
+                else add(RowMenuEntry("Pin to sidebar", Phosphor.PushPin) { t.pin(bookmark.id) })
+            }
+            onDelete?.let { add(RowMenuEntry("Delete", Phosphor.Trash, destructive = true) { it(bookmark) }) }
         },
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -113,13 +120,13 @@ fun BookmarkCard(
                 if (thumb != null) {
                     RemoteImage(model = thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(96.dp), onError = { thumbFailed = true })
                 } else {
-                    Icon(Lucide.Bookmark, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(32.dp))
+                    Icon(Phosphor.BookmarkSimple, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(32.dp))
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(Modifier.size(16.dp).clip(RoundedCornerShape(3.dp)).background(c.surfaceMuted), contentAlignment = Alignment.Center) {
-                        Icon(Lucide.Bookmark, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(12.dp))
+                        Icon(Phosphor.BookmarkSimple, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(12.dp))
                         bookmark.faviconUrl?.trim()?.takeIf { it.isNotEmpty() }?.let { RemoteImage(model = it, contentDescription = null, modifier = Modifier.size(16.dp)) }
                     }
                     Text(if (copied) "Link copied" else site, color = c.inkFaint, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -142,7 +149,7 @@ val LocalLinkStyle = androidx.compose.runtime.staticCompositionLocalOf { "card" 
 private fun Favicon(bookmark: Bookmark, size: androidx.compose.ui.unit.Dp) {
     val c = Omanote.colors
     Box(Modifier.size(size).clip(RoundedCornerShape(3.dp)).background(c.surfaceMuted), contentAlignment = Alignment.Center) {
-        Icon(Lucide.Bookmark, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(size * 0.72f))
+        Icon(Phosphor.BookmarkSimple, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(size * 0.72f))
         bookmark.faviconUrl?.trim()?.takeIf { it.isNotEmpty() }?.let { RemoteImage(model = it, contentDescription = null, modifier = Modifier.size(size)) }
     }
 }
@@ -190,7 +197,7 @@ private fun CompactCard(bookmark: Bookmark, title: String, site: String, thumbFa
             if (thumb != null) {
                 RemoteImage(model = thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(56.dp), onError = { onThumbFailed() })
             } else {
-                Icon(Lucide.Bookmark, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(20.dp))
+                Icon(Phosphor.BookmarkSimple, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(20.dp))
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -223,14 +230,14 @@ private fun StackedCard(bookmark: Bookmark, title: String, site: String, thumbFa
             if (thumb != null) {
                 RemoteImage(model = thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), onError = { onThumbFailed() })
             } else {
-                Icon(Lucide.Bookmark, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(28.dp))
+                Icon(Phosphor.BookmarkSimple, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(28.dp))
             }
         }
         // Padding at least the card's corner; the site and title only, so cards side by side end level.
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.size(14.dp).clip(RoundedCornerShape(3.dp)).background(c.surfaceMuted), contentAlignment = Alignment.Center) {
-                    Icon(Lucide.Bookmark, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(10.dp))
+                    Icon(Phosphor.BookmarkSimple, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(10.dp))
                     bookmark.faviconUrl?.trim()?.takeIf { it.isNotEmpty() }?.let { RemoteImage(model = it, contentDescription = null, modifier = Modifier.size(14.dp)) }
                 }
                 Text(site, color = c.inkFaint, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)

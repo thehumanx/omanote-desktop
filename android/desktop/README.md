@@ -19,13 +19,24 @@ untouched):
 - **Menus open where you click** instead of drawers from the bottom; right-click a todo, note,
   event, page or bookmark for its actions. Your name in the sidebar opens the profile menu
   (theme, background, help, policies).
+- **A frame with cards** (spec `2026-12-11-zen-shell-design`): the sidebar is the window's frame;
+  the screen, a page beside it and the link panel sit on it as rounded cards (with a scene, a light
+  wash instead of a fill). The sidebar folds to its icons by hand from a disc on its edge, shown
+  only while the pointer is near it, and slides as it folds (`sideNavCollapsed` in the window prefs).
+- **Tabs in the sidebar:** each page opened gets a tab under Open pages; bookmarks can be pinned
+  under Pinned (a bookmark's menu → Pin to sidebar). Both are kept in the window prefs
+  (`openPages`, `pinnedLinks`), on this computer only. Settings → Appearance → Sidebar shows the
+  sections as a List or as Tiles.
+- **Pages open beside the screen** (with room for 400 dp of page; otherwise over everything with
+  their ✕); the sidebar and sections stay usable. The canvas's own Search hides beside the sidebar.
+- **Links open in a panel** on the right (Open links in app), with a draggable divider.
 - **Folders open beside the list** (with the sidebar showing): the folders stay on the left, the
   open one fills the right with its actions as buttons. A folder on Today opens there too.
 - **Sheets** sit in the middle of the window. The background previewer has arrows, and a
   two-finger swipe on the touchpad steps through the backgrounds.
 - **Words** say click, not tap; tips about swiping, pulling or sharing from other apps don't show.
 - **Keyboard:** Esc goes back, Ctrl+N writes, Ctrl+K or Ctrl+F searches, Ctrl+, opens Settings,
-  Ctrl+1–6 open Today, Todos, Notes, Pages, Bookmarks and Events.
+  Ctrl+1–6 open Today, Todos, Notes, Bookmarks, Events and Pages.
 
 ## Install it (Linux)
 

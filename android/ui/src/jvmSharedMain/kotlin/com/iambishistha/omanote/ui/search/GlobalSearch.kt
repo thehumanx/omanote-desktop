@@ -60,7 +60,7 @@ import androidx.compose.ui.unit.sp
 import com.iambishistha.omanote.data.repo.Repositories
 import com.iambishistha.omanote.domain.DayData
 import com.iambishistha.omanote.domain.fromDateKey
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Motion
 import com.iambishistha.omanote.ui.theme.Omanote
 import com.iambishistha.omanote.ui.theme.OverlayColors
@@ -151,7 +151,7 @@ private fun GlobalSearchContent(model: SearchModel, onOpen: (SearchHit) -> Unit,
     // The background fills the window; in a wide one (desktop) the search sits in the app's centred column.
     Column(Modifier.fillMaxSize().background(base.canvas).wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = com.iambishistha.omanote.ui.shell.LocalContentMaxWidth.current).statusBarsPadding().imePadding().testTag("global-search")) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Icon(Lucide.Search, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(18.dp))
+            Icon(Phosphor.MagnifyingGlass, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(18.dp))
             Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                 BasicTextField(
                     query, { model.query.value = it }, singleLine = true,
@@ -282,25 +282,27 @@ private fun highlight(text: String, query: String, ink: androidx.compose.ui.grap
 }
 
 private fun iconFor(kind: SearchKind): ImageVector = when (kind) {
-    SearchKind.TODOS -> Lucide.CheckSquare
-    SearchKind.NOTES -> Lucide.FileText
-    SearchKind.BOOKMARKS -> Lucide.Bookmark
-    SearchKind.EVENTS -> Lucide.Clock
-    SearchKind.PAGES -> Lucide.FileText
-    SearchKind.ALL -> Lucide.Search
+    SearchKind.TODOS -> Phosphor.CheckSquare
+    SearchKind.NOTES -> Phosphor.FileText
+    SearchKind.BOOKMARKS -> Phosphor.BookmarkSimple
+    SearchKind.EVENTS -> Phosphor.Clock
+    SearchKind.PAGES -> Phosphor.FileText
+    SearchKind.ALL -> Phosphor.MagnifyingGlass
 }
 
 /** The search button beside the avatar on the canvas heading. */
 @Composable
 fun SearchButton(onClick: () -> Unit) {
     val c = Omanote.colors
+    // Beside the sidebar, Search sits at its foot: no second one in the heading (as with the avatar).
+    if (com.iambishistha.omanote.ui.shell.LocalAvatarControls.current.inSideNav) return
     // A 40dp disc inside a 48dp touch target.
     Box(
         Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick).semantics { contentDescription = "Search"; role = Role.Button },
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(40.dp).border(1.dp, c.line, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(Lucide.Search, contentDescription = null, tint = c.inkMuted, modifier = Modifier.size(18.dp))
+            Icon(Phosphor.MagnifyingGlass, contentDescription = null, tint = c.inkMuted, modifier = Modifier.size(18.dp))
         }
     }
 }

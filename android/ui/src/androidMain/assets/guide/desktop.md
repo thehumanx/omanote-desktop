@@ -20,6 +20,23 @@ omanote isn't signed by Apple or Microsoft yet, so your computer warns you once:
 
 When you pair with your phone, your computer may ask whether omanote can use the network. Allow it on private networks (Windows) or allow **Local Network** (Mac), so your devices can find each other.
 
+## The sidebar
+
+The sidebar lists every section with its count, then **Pinned** links and **Open pages**. What you're looking at sits beside it on a rounded card, and so does a page or a link you open next to it.
+
+- **Fold it:** move the pointer to the sidebar's edge near the top, and a small round button appears. Choose it to fold the sidebar to its icons, and again to unfold it. omanote remembers which you chose.
+- **Open pages:** every page you open gets a tab. Choose a tab to show that page beside what you're doing; its **✕** closes the tab. **New page** starts one. Your tabs are still there the next time you open omanote.
+- **Pinned links:** on a bookmark's **⋯** menu, or the pin in an open link's bar, choose **Pin to sidebar**. It shows with its site's icon; choose it to open the link, or its **✕** to unpin it.
+- **List or Tiles:** Settings → **Sidebar** shows the sections as a list, or as a grid of tiles at the top that leaves more room for tabs.
+
+Open pages and pinned links belong to this computer: they don't sync to your other devices.
+
+In a narrow window the sidebar shrinks to its icons, then gives way to the phone's layout.
+
+## Pages and links beside you
+
+A page opens beside the screen you're on, so the sidebar and your sections stay in reach. Its **✕** or Esc closes it. A link you click opens in a panel on the right. For either one, drag the gap between them to make a side wider, or double-click it to reset. The link's bar has **Pin to sidebar**, which saves the link as a bookmark if it isn't one yet and pins it, and **Open in browser**.
+
 ## Updates
 
 omanote checks for a new version when it opens and every few hours after. When there is one, **Update ready** shows at the bottom of the sidebar: choose it to see what's new, then **Install and restart**. Every update is checked against omanote's signature before it installs. On Linux with the .deb, the update opens in your software installer instead.
@@ -31,4 +48,4 @@ To check now, or to stop it checking, open **Settings → About**.
 - **Ctrl+N:** write something new
 - **Ctrl+K** or **Ctrl+F:** search
 - **Ctrl+,:** Settings
-- **Ctrl+1 to Ctrl+6:** Today, Todos, Notes, Pages, Bookmarks, Events
+- **Ctrl+1 to Ctrl+6:** Today, Todos, Notes, Bookmarks, Events, Pages

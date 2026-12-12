@@ -42,7 +42,7 @@ import com.iambishistha.omanote.editor.model.EditorState
 import com.iambishistha.omanote.editor.model.kindOf
 import com.iambishistha.omanote.editor.model.richText
 import com.iambishistha.omanote.editor.pm.PmMark
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Omanote
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -55,9 +55,9 @@ private val TURN_INTO = listOf(
 )
 
 private val MARKS = listOf(
-    Triple("bold", "Bold", Lucide.Bold), Triple("italic", "Italic", Lucide.Italic),
-    Triple("underline", "Underline", Lucide.Underline), Triple("strike", "Strikethrough", Lucide.Strikethrough),
-    Triple("code", "Inline code", Lucide.Code2),
+    Triple("bold", "Bold", Phosphor.TextB), Triple("italic", "Italic", Phosphor.TextItalic),
+    Triple("underline", "Underline", Phosphor.TextUnderline), Triple("strike", "Strikethrough", Phosphor.TextStrikethrough),
+    Triple("code", "Inline code", Phosphor.Code),
 )
 
 private enum class Panel { ADD, TURN }
@@ -125,24 +125,24 @@ fun KeyboardBar(
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
         Row(Modifier.fillMaxWidth().height(48.dp).background(c.surfaceRaised), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                BarButton(Lucide.Plus, "Add a block", pressed = panel == Panel.ADD) { panel = if (panel == Panel.ADD) null else Panel.ADD }
-                BarButton(Lucide.Type, "Turn into", pressed = panel == Panel.TURN) { panel = if (panel == Panel.TURN) null else Panel.TURN }
+                BarButton(Phosphor.Plus, "Add a block", pressed = panel == Panel.ADD) { panel = if (panel == Panel.ADD) null else Panel.ADD }
+                BarButton(Phosphor.TextT, "Turn into", pressed = panel == Panel.TURN) { panel = if (panel == Panel.TURN) null else Panel.TURN }
                 Rule()
                 for ((type, label, icon) in MARKS) BarButton(icon, label, pressed = type in active, enabled = text != null) { panel = null; mark(type) }
-                BarButton(Lucide.Link2, "Link", pressed = "link" in active, enabled = text != null) { panel = null; askLink = true }
+                BarButton(Phosphor.LinkSimple, "Link", pressed = "link" in active, enabled = text != null) { panel = null; askLink = true }
                 Rule()
-                BarButton(Lucide.CheckSquare, "To-do", pressed = block is Block.TodoBlock, enabled = kindOf(block) != null) { panel = null; onChange(state.toggleTodo(id)) }
+                BarButton(Phosphor.CheckSquare, "To-do", pressed = block is Block.TodoBlock, enabled = kindOf(block) != null) { panel = null; onChange(state.toggleTodo(id)) }
                 if (block is Block.ListItem) {
-                    BarButton(Lucide.IndentDecrease, "Outdent") { onChange(state.outdent(id)) }
-                    BarButton(Lucide.IndentIncrease, "Indent") { onChange(state.indent(id)) }
+                    BarButton(Phosphor.TextOutdent, "Outdent") { onChange(state.outdent(id)) }
+                    BarButton(Phosphor.TextIndent, "Indent") { onChange(state.indent(id)) }
                 }
-                BarButton(Lucide.Image, "Add a photo") { panel = null; onPickImage(id) }
+                BarButton(Phosphor.Image, "Add a photo") { panel = null; onPickImage(id) }
                 Rule()
-                BarButton(Lucide.Undo2, "Undo", enabled = canUndo) { panel = null; onUndo() }
-                BarButton(Lucide.Redo2, "Redo", enabled = canRedo) { panel = null; onRedo() }
+                BarButton(Phosphor.ArrowUUpLeft, "Undo", enabled = canUndo) { panel = null; onUndo() }
+                BarButton(Phosphor.ArrowUUpRight, "Redo", enabled = canRedo) { panel = null; onRedo() }
             }
             Box(Modifier.width(1.dp).height(24.dp).background(c.line))
-            BarButton(Lucide.ChevronDown, "Hide keyboard") { panel = null; onHideKeyboard() }
+            BarButton(Phosphor.CaretDown, "Hide keyboard") { panel = null; onHideKeyboard() }
         }
     }
 
@@ -217,6 +217,6 @@ private fun PanelRow(label: String, selected: Boolean = false, onClick: () -> Un
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, Modifier.weight(1f), color = c.ink, fontSize = 15.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
-        if (selected) Icon(Lucide.Check, contentDescription = null, tint = c.ink, modifier = Modifier.size(16.dp))
+        if (selected) Icon(Phosphor.Check, contentDescription = null, tint = c.ink, modifier = Modifier.size(16.dp))
     }
 }

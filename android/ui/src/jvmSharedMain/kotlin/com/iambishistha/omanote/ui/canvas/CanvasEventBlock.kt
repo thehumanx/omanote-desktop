@@ -17,7 +17,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import com.iambishistha.omanote.domain.EventEntry
 import com.iambishistha.omanote.ui.events.EventEditorSheet
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Radius
 import com.iambishistha.omanote.ui.components.GestureRow
 import com.iambishistha.omanote.ui.components.RowMenuEntry
@@ -34,8 +34,8 @@ fun CanvasEventBlock(event: EventEntry, onSave: (EventEntry, String, String, Str
     GestureRow(
         onDelete = if (readOnly) null else ({ onDelete(event) }),
         menu = if (readOnly) emptyList() else listOf(
-            RowMenuEntry("Edit", Lucide.Pencil) { editing = true },
-            RowMenuEntry("Delete", Lucide.Trash2, destructive = true) { onDelete(event) },
+            RowMenuEntry("Edit", Phosphor.PencilSimple) { editing = true },
+            RowMenuEntry("Delete", Phosphor.Trash, destructive = true) { onDelete(event) },
         ),
         modifier = Modifier.fillMaxWidth().testTag("event-row"),
         // A "todo completed" event has no actions; a tap shows it read-only.

@@ -5,7 +5,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 
 /** Where the app is. Each tab is a root; screens a tab opens (a folder) carry their own data. */
 sealed interface Route {
@@ -88,6 +88,14 @@ fun decodeRoute(text: String): Route? {
 /** A folder is open over its gallery: the folder panel covers the screen and owns sideways swipes. */
 val Route.hasOpenFolder: Boolean get() = (this is Route.Todos && folderId != null) || (this is Route.Notes && folder != null) || (this is Route.Bookmarks && category != null)
 
+/** The same section with its folder closed. */
+fun Route.withoutFolder(): Route = when (this) {
+    is Route.Todos -> Route.Todos()
+    is Route.Notes -> Route.Notes()
+    is Route.Bookmarks -> Route.Bookmarks()
+    else -> this
+}
+
 /**
  * A small back stack. The canvas is always the root, so system back from any tab returns
  * to it, and back on the canvas leaves the app (the one deliberate difference from the
@@ -101,12 +109,37 @@ class Navigator(private val allow: (Route) -> Boolean = { true }) {
     var composerOpen by mutableStateOf(false)
     val current: Route get() = stack.last()
 
-    /** The screen under any open page: pages open over it ([PageLayer]) rather than replacing it. */
+    /** The screen the app shows; an open [page] sits beside it (or over it, without the sidebar). */
     val screen: Route get() = stack.lastOrNull { it !is Route.Page } ?: Route.Canvas
-    val canGoBack: Boolean get() = stack.size > 1
+    val canGoBack: Boolean get() = stack.size > 1 || page != null
+
+    /**
+     * The open page's id (spec 2026-12-11-page-beside-design): its own state, not a step in the
+     * back stack, so it stays open as you move between sections.
+     */
+    var page: String? by mutableStateOf(null)
+        private set
+
+    /** Opens a page (or swaps the open one). One thing on the right: an open folder closes. */
+    fun openPage(id: String) {
+        if (!allow(Route.Page(id))) return
+        if (screen.hasOpenFolder) closeFolder()
+        page = id
+    }
+
+    /** Told the page that was closed (its ✕, Esc or back), not one swapped for another or for a folder. */
+    var onPageClosed: ((String) -> Unit)? = null
+
+    fun closePage() { page?.let { onPageClosed?.invoke(it) }; page = null }
+
+    private fun closeFolder() {
+        val without = current.withoutFolder()
+        if (stack.size > 1 && stack[stack.lastIndex - 1] == without) stack.removeAt(stack.lastIndex) else replace(without)
+    }
 
     /** Opens a tab (or a screen within one), replacing whatever was open above the canvas. */
     fun go(route: Route) {
+        if (route.hasOpenFolder) page = null
         if (route == current || !allow(route)) return
         while (stack.size > 1) stack.removeAt(stack.lastIndex)
         if (route != Route.Canvas) stack += route
@@ -114,16 +147,20 @@ class Navigator(private val allow: (Route) -> Boolean = { true }) {
 
     /** A screen within the current tab (a folder): back returns to where it was opened from. */
     fun push(route: Route) {
+        if (route is Route.Page) return openPage(route.id)
+        if (route.hasOpenFolder) page = null
         if (route != current && allow(route)) stack += route
     }
 
     /** The current screen becomes another one in place (a folder renamed while open). */
     fun replace(route: Route) {
         if (!allow(route)) return
+        if (route.hasOpenFolder) page = null
         if (stack.size > 1) stack[stack.lastIndex] = route else go(route)
     }
 
     fun back(): Boolean {
+        if (page != null) { closePage(); return true }
         if (!canGoBack) return false
         stack.removeAt(stack.lastIndex)
         return true
@@ -131,14 +168,16 @@ class Navigator(private val allow: (Route) -> Boolean = { true }) {
 
     companion object {
         /** The back stack and the composer, as plain values a saved-state bundle can hold. */
-        fun save(nav: Navigator): List<String> = listOf(nav.composerOpen.toString()) + nav.stack.map(::encodeRoute)
+        fun save(nav: Navigator): List<String> = listOf(nav.composerOpen.toString()) + nav.stack.map(::encodeRoute) + listOfNotNull(nav.page?.let { encodeRoute(Route.Page(it)) })
 
         fun restore(saved: List<*>): Navigator? {
             val nav = Navigator()
             val routes = saved.drop(1).mapNotNull { (it as? String)?.let(::decodeRoute) }
             if (routes.firstOrNull() != Route.Canvas) return nav
             nav.stack.clear()
-            nav.stack.addAll(routes)
+            // The open page is saved last; an older save had it in the stack. Either way it comes back as the page.
+            nav.stack.addAll(routes.filter { it !is Route.Page })
+            nav.page = routes.lastOrNull { it is Route.Page }?.let { (it as Route.Page).id }
             nav.composerOpen = saved.firstOrNull() == "true"
             return nav
         }

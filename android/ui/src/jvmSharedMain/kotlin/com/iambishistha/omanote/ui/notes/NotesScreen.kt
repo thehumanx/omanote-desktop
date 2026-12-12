@@ -57,7 +57,7 @@ import com.iambishistha.omanote.ui.folders.FolderGallery
 import com.iambishistha.omanote.ui.folders.FolderGalleryCard
 import com.iambishistha.omanote.ui.folders.FolderMenuEntry
 import com.iambishistha.omanote.ui.folders.GallerySort
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.shell.ToastQueue
 import com.iambishistha.omanote.ui.theme.Omanote
 import com.iambishistha.omanote.ui.todo.MenuItem
@@ -133,9 +133,9 @@ private fun menuFor(model: NotesModel, row: NoteFolderRow, onEdit: (NoteFolderEd
     val folder = row.folder ?: return emptyList()
     val pinned = folder.pinned == true
     return buildList {
-        add(FolderMenuEntry(Lucide.Pencil, "Edit") { onEdit(NoteFolderEdit.Rename(row)) })
-        if (pin) add(FolderMenuEntry(if (pinned) Lucide.PinOff else Lucide.Pin, if (pinned) "Unpin this folder" else "Pin this folder") { model.setPinned(folder.id, !pinned) })
-        add(FolderMenuEntry(Lucide.Trash2, "Delete folder", destructive = true) { onEdit(NoteFolderEdit.Delete(row)) })
+        add(FolderMenuEntry(Phosphor.PencilSimple, "Edit") { onEdit(NoteFolderEdit.Rename(row)) })
+        if (pin) add(FolderMenuEntry(if (pinned) Phosphor.PushPinSlash else Phosphor.PushPin, if (pinned) "Unpin this folder" else "Pin this folder") { model.setPinned(folder.id, !pinned) })
+        add(FolderMenuEntry(Phosphor.Trash, "Delete folder", destructive = true) { onEdit(NoteFolderEdit.Delete(row)) })
     }
 }
 

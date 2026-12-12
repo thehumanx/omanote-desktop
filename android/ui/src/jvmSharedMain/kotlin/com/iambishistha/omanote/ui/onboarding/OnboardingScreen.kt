@@ -40,7 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.iambishistha.omanote.data.prefs.UserSettingsStore
 import com.iambishistha.omanote.ui.components.OButton
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Omanote
 
 /** Welcome, Name, Make it yours (the web's passphrase and connect steps don't apply here). */

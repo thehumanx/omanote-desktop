@@ -46,7 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.iambishistha.omanote.ui.components.FolderGlyph
 import com.iambishistha.omanote.ui.components.folderColorStyle
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.LocalBaseColors
 import com.iambishistha.omanote.ui.theme.Motion
 import com.iambishistha.omanote.ui.theme.Omanote
@@ -79,7 +79,7 @@ fun ComposerFolderTab(choice: FolderChoice, picking: Boolean, fixed: Boolean, on
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         val ink = style?.ink ?: base.inkMuted
-        if (fixed) Icon(Lucide.Clock, contentDescription = null, tint = ink, modifier = Modifier.size(14.dp))
+        if (fixed) Icon(Phosphor.Clock, contentDescription = null, tint = ink, modifier = Modifier.size(14.dp))
         else FolderGlyph(choice.icon, choice.color, size = 16.dp, open = true)
         Text(choice.label, Modifier.weight(1f, fill = false), color = ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         choice.count?.let { Text("$it", Modifier.clip(CircleShape).background(base.surface.fade(0.6f)).padding(horizontal = 6.dp), color = ink, fontSize = 11.sp) }
@@ -200,7 +200,7 @@ private fun CreateRow(text: String, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(Lucide.FolderPlus, contentDescription = null, tint = c.inkMuted, modifier = Modifier.size(16.dp))
+        Icon(Phosphor.FolderPlus, contentDescription = null, tint = c.inkMuted, modifier = Modifier.size(16.dp))
         Text(text, color = c.inkMuted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

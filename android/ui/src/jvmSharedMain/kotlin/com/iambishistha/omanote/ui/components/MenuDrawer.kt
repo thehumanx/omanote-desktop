@@ -109,7 +109,7 @@ fun SectionedMenuDrawer(label: String, sections: List<DrawerSection>, onDismiss:
                     section.items.forEachIndexed { i, item ->
                         if (i > 0) DottedRule()
                         DrawerRow(item.icon, item.label, destructive = item.destructive, selected = item.selected, onClick = { onDismiss(); item.onClick() }) {
-                            if (item.selected) Icon(com.iambishistha.omanote.ui.icons.Lucide.Check, contentDescription = null, tint = Omanote.colors.ink, modifier = Modifier.size(20.dp))
+                            if (item.selected) Icon(com.iambishistha.omanote.ui.icons.Phosphor.Check, contentDescription = null, tint = Omanote.colors.ink, modifier = Modifier.size(20.dp))
                         }
                     }
                 }
@@ -129,7 +129,7 @@ private fun DesktopMenu(label: String, sections: List<DrawerSection>, onDismiss:
             for (item in section.items) {
                 Box(Modifier.padding(horizontal = 6.dp)) {
                     DrawerRow(item.icon, item.label, destructive = item.destructive, selected = item.selected, onClick = { onDismiss(); item.onClick() }) {
-                        if (item.selected) Icon(com.iambishistha.omanote.ui.icons.Lucide.Check, contentDescription = null, tint = Omanote.colors.ink, modifier = Modifier.size(16.dp))
+                        if (item.selected) Icon(com.iambishistha.omanote.ui.icons.Phosphor.Check, contentDescription = null, tint = Omanote.colors.ink, modifier = Modifier.size(16.dp))
                     }
                 }
             }

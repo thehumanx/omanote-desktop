@@ -41,7 +41,7 @@ fun EventRow(event: EventEntry) {
     Column(Modifier.fillMaxWidth().testTag("event-row").padding(vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         // The icon sits where a todo's checkmark does, on the label's first line.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            com.iambishistha.omanote.ui.todo.RowGlyph(com.iambishistha.omanote.ui.icons.Lucide.Clock, onFirstLine(16.sp))
+            com.iambishistha.omanote.ui.todo.RowGlyph(com.iambishistha.omanote.ui.icons.Phosphor.Clock, onFirstLine(16.sp))
             Text(hashtagAnnotated(event.label), Modifier.weight(1f).alignBy(androidx.compose.ui.layout.FirstBaseline), color = c.ink, fontSize = 16.sp, lineHeight = 24.sp)
             Text(formatTimeLabel(hhmm(event.loggedAt, LocalClock.current.zone)), Modifier.alignBy(androidx.compose.ui.layout.FirstBaseline).padding(start = 8.dp), color = c.inkFaint, fontSize = 12.sp)
         }

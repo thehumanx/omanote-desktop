@@ -69,7 +69,7 @@ import androidx.compose.ui.window.PopupProperties
 import com.iambishistha.omanote.ui.components.pillEdgeFade
 import com.iambishistha.omanote.ui.components.scrollEdgeFade
 import com.iambishistha.omanote.ui.components.folderColorStyle
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Omanote
 import com.iambishistha.omanote.ui.theme.fade
 import com.iambishistha.omanote.ui.theme.Radius
@@ -282,7 +282,7 @@ private fun <T> OpenFolderPane(item: T, menu: List<FolderMenuEntry>, onClose: ()
             Box(Modifier.weight(1f)) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalOpenFolder provides OpenFolderSlot(true, null, onClose, 0.dp)) { row(item) }
             }
-            RowAction(Lucide.X, "Close folder", onClose)
+            RowAction(Phosphor.X, "Close folder", onClose)
         }
         if (menu.isNotEmpty()) FolderActionButtons(menu, base.surfaceMuted, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp))
         androidx.compose.runtime.CompositionLocalProvider(LocalLiftedListEnd provides 24.dp) { expanded(item, Modifier.fillMaxWidth().weight(1f)) }
@@ -329,7 +329,7 @@ private fun FolderToolbar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Icon(Lucide.Search, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(14.dp))
+                Icon(Phosphor.MagnifyingGlass, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(14.dp))
                 Box(Modifier.weight(1f)) {
                     BasicTextField(
                         value = search.orEmpty(),
@@ -364,7 +364,7 @@ private fun FolderControls(sort: GallerySort, viewMode: FolderViewMode, onViewMo
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(40.dp).border(1.dp, c.line, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(Lucide.SlidersHorizontal, contentDescription = null, tint = c.inkMuted, modifier = Modifier.size(18.dp))
+            Icon(Phosphor.SlidersHorizontal, contentDescription = null, tint = c.inkMuted, modifier = Modifier.size(18.dp))
         }
     }
     if (open) {
@@ -372,8 +372,8 @@ private fun FolderControls(sort: GallerySort, viewMode: FolderViewMode, onViewMo
             "View and sort",
             listOf(
                 com.iambishistha.omanote.ui.components.DrawerSection("View", listOf(
-                    com.iambishistha.omanote.ui.components.DrawerItem("List", Lucide.LayoutList, selected = viewMode == FolderViewMode.List) { onViewMode(FolderViewMode.List) },
-                    com.iambishistha.omanote.ui.components.DrawerItem("Gallery", Lucide.LayoutGrid, selected = viewMode == FolderViewMode.Gallery) { onViewMode(FolderViewMode.Gallery) },
+                    com.iambishistha.omanote.ui.components.DrawerItem("List", Phosphor.Rows, selected = viewMode == FolderViewMode.List) { onViewMode(FolderViewMode.List) },
+                    com.iambishistha.omanote.ui.components.DrawerItem("Gallery", Phosphor.SquaresFour, selected = viewMode == FolderViewMode.Gallery) { onViewMode(FolderViewMode.Gallery) },
                 )),
                 com.iambishistha.omanote.ui.components.DrawerSection("Sort", sort.options.mapIndexed { i, label ->
                     com.iambishistha.omanote.ui.components.DrawerItem(label, sort.icons.getOrNull(i), selected = label == sort.label) { sort.onPick(i) }
@@ -538,7 +538,7 @@ private fun FolderMenuButton(name: String, menu: List<FolderMenuEntry>, solid: B
             .clip(CircleShape)
             .background(if (menuOpen) base.surfaceMuted else if (solid) cardBody(base) else androidx.compose.ui.graphics.Color.Transparent),
     ) {
-        RowAction(Lucide.Ellipsis, if (name.isEmpty()) "Folder actions" else "Folder actions for $name") { menuOpen = true }
+        RowAction(Phosphor.DotsThree, if (name.isEmpty()) "Folder actions" else "Folder actions for $name") { menuOpen = true }
         if (menuOpen) {
             com.iambishistha.omanote.ui.components.MenuDrawer(
                 name.ifEmpty { "Folder actions" },

@@ -22,6 +22,6 @@ Pick the kind at the top of the composer before you type.
 <!-- /phone -->
 <!-- desktop -->
 - **The walkthrough** shows you the basics on a practice page. Start it again any time from your name at the top of the sidebar: choose **Start walkthrough**. If you hid that row, it's under **Learn more**.
-- **Keyboard:** Ctrl+N writes something new, Ctrl+K searches, Ctrl+, opens Settings, and Ctrl+1 to Ctrl+6 open Today, Todos, Notes, Pages, Bookmarks and Events.
+- **Keyboard:** Ctrl+N writes something new, Ctrl+K searches, Ctrl+, opens Settings, and Ctrl+1 to Ctrl+6 open Today, Todos, Notes, Bookmarks, Events and Pages.
 <!-- /desktop -->
 - **Get started** is a short list on today's canvas. Each item ticks itself when you do it, like adding a todo or writing a note. The × hides it.

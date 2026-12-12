@@ -94,8 +94,8 @@ fun AvatarButton() {
                 .semantics { contentDescription = "Your sections and settings"; role = Role.Button },
             contentAlignment = androidx.compose.ui.Alignment.Center,
         ) { com.iambishistha.omanote.ui.profile.UserAvatar(Modifier.size(40.dp)) }
-        // Direct sync's mark, on the avatar's corner.
+        // Direct sync's mark on the avatar's corner: the dot sits on the 40dp photo's edge, 3dp inside the 48dp target.
         val sync = com.iambishistha.omanote.ui.sync.LocalSyncMark.current
-        Box(Modifier.align(androidx.compose.ui.Alignment.BottomEnd)) { com.iambishistha.omanote.ui.sync.SyncMark(sync.status, sync.hasPeers) }
+        Box(Modifier.align(androidx.compose.ui.Alignment.BottomEnd)) { com.iambishistha.omanote.ui.sync.SyncMark(sync.status, sync.hasPeers, sync.connected, dotOffset = (-3).dp) }
     }
 }

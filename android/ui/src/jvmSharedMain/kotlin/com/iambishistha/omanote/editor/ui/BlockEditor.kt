@@ -46,7 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import com.iambishistha.omanote.ui.bookmarks.BookmarkCard
 import androidx.compose.ui.Alignment
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.domain.normalizeLinkUrl
 import com.iambishistha.omanote.platform.RemoteImage
 import androidx.compose.ui.layout.ContentScale
@@ -351,7 +351,7 @@ private fun ChecklistBox(checked: Boolean, enabled: Boolean, onToggle: () -> Uni
             .clickable(enabled = enabled, onClick = onToggle),
         contentAlignment = Alignment.Center,
     ) {
-        if (checked) Icon(Lucide.Check, contentDescription = null, tint = MaterialTheme.colorScheme.surface, modifier = Modifier.size(14.dp))
+        if (checked) Icon(Phosphor.Check, contentDescription = null, tint = MaterialTheme.colorScheme.surface, modifier = Modifier.size(14.dp))
     }
 }
 
@@ -378,7 +378,7 @@ private fun LinkCard(modifier: Modifier, block: Block.BookmarkBlock, host: PageB
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(Lucide.Link2, contentDescription = null, tint = ink.copy(alpha = 0.6f), modifier = Modifier.size(16.dp))
+        Icon(Phosphor.LinkSimple, contentDescription = null, tint = ink.copy(alpha = 0.6f), modifier = Modifier.size(16.dp))
         Column(Modifier.weight(1f)) {
             if (title != null) Text(title, color = ink, fontSize = 14.sp, maxLines = 1)
             Text(hostnameOf(block.url), color = ink.copy(alpha = 0.6f), fontSize = 14.sp, maxLines = 1)
@@ -426,7 +426,7 @@ private fun PageImage(
                             .clickable(onClickLabel = "Delete image", onClick = onDelete)
                             .semantics { contentDescription = "Delete image" },
                         contentAlignment = Alignment.Center,
-                    ) { Icon(Lucide.Trash2, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp)) }
+                    ) { Icon(Phosphor.Trash, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp)) }
                     Box(
                         Modifier.align(Alignment.BottomEnd).padding(6.dp).size(28.dp)
                             .semantics { contentDescription = "Resize image" }
@@ -453,12 +453,12 @@ private fun PageImage(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Lucide.ImageOff, contentDescription = null, tint = ink.copy(alpha = 0.5f), modifier = Modifier.size(16.dp))
+            Icon(Phosphor.ImageBroken, contentDescription = null, tint = ink.copy(alpha = 0.5f), modifier = Modifier.size(16.dp))
             Text("This image couldn’t be loaded", color = ink.copy(alpha = 0.5f), fontSize = 14.sp)
             Box(
                 Modifier.size(32.dp).clip(CircleShape).clickable(onClickLabel = "Delete image", onClick = onDelete).semantics { contentDescription = "Delete image" },
                 contentAlignment = Alignment.Center,
-            ) { Icon(Lucide.Trash2, contentDescription = null, tint = ink.copy(alpha = 0.5f), modifier = Modifier.size(16.dp)) }
+            ) { Icon(Phosphor.Trash, contentDescription = null, tint = ink.copy(alpha = 0.5f), modifier = Modifier.size(16.dp)) }
         }
     }
 }

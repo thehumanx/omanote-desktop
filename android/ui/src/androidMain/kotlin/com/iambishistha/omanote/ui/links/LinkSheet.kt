@@ -78,8 +78,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
-import com.iambishistha.omanote.ui.components.letInsetsThrough
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.LocalBaseColors
 import com.iambishistha.omanote.ui.theme.Motion
 import com.iambishistha.omanote.ui.theme.Omanote
@@ -149,7 +148,7 @@ fun LinkSheet(state: LinkSheetState) {
     com.iambishistha.omanote.ui.hints.PauseTips()
     Dialog(onDismissRequest = { state.close() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnBackPress = false)) {
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
-        SideEffect { window?.let { letInsetsThrough(it); it.setDimAmount(0f) } }
+        SideEffect { window?.setDimAmount(0f) }
         SheetBody(url, open = target != null, onClose = { state.close() }, onGone = { shown = null })
     }
 }
@@ -223,13 +222,13 @@ private fun SheetBody(url: String, open: Boolean, onClose: () -> Unit, onGone: (
             ) {
                 Box(Modifier.size(width = 32.dp, height = 4.dp).clip(CircleShape).background(c.lineStrong))
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    BarButton(Lucide.X, "Close", onClose)
+                    BarButton(Phosphor.X, "Close", onClose)
                     Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                         Text(title.ifBlank { hostOf(current) }, color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(if (copied) "Link copied" else hostOf(current), color = c.inkFaint, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    BarButton(Lucide.Copy, "Copy link") { clipboard.setText(androidx.compose.ui.text.AnnotatedString(current)); copied = true }
-                    BarButton(Lucide.ExternalLink, "Open in browser") { openOutside(context, Uri.parse(current)); onClose() }
+                    BarButton(Phosphor.Copy, "Copy link") { clipboard.setText(androidx.compose.ui.text.AnnotatedString(current)); copied = true }
+                    BarButton(Phosphor.ArrowSquareOut, "Open in browser") { openOutside(context, Uri.parse(current)); onClose() }
                 }
             }
             // A hairline that fills while the page loads.
@@ -297,7 +296,7 @@ private fun SheetBody(url: String, open: Boolean, onClose: () -> Unit, onGone: (
                 Box(Modifier.fillMaxSize().background(base.canvas)) {
                     AndroidView(factory = { child }, modifier = Modifier.fillMaxSize())
                     Box(Modifier.align(Alignment.TopEnd).padding(8.dp).clip(CircleShape).background(base.surfaceRaised)) {
-                        BarButton(Lucide.X, "Close") { child.destroy(); popup = null }
+                        BarButton(Phosphor.X, "Close") { child.destroy(); popup = null }
                     }
                 }
             }

@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.sp
 import com.iambishistha.omanote.ui.components.ButtonVariant
 import com.iambishistha.omanote.ui.components.ODialog
 import com.iambishistha.omanote.ui.components.OButton
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Omanote
 import kotlinx.coroutines.flow.StateFlow
 
@@ -79,7 +79,7 @@ fun UpdateLine(full: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = if (full) Arrangement.Start else Arrangement.Center,
     ) {
-        Icon(Lucide.Download, contentDescription = if (full) null else label, tint = c.ink, modifier = Modifier.size(18.dp))
+        Icon(Phosphor.DownloadSimple, contentDescription = if (full) null else label, tint = c.ink, modifier = Modifier.size(18.dp))
         if (full) {
             Spacer(Modifier.width(12.dp))
             Text(label, color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)

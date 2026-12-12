@@ -47,7 +47,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Omanote
 import com.iambishistha.omanote.ui.theme.Motion
 
@@ -91,7 +91,7 @@ private fun CloseNavContent(label: String, modifier: Modifier = Modifier, onClos
                 .clickable(onClick = onClose)
                 .semantics { contentDescription = label; role = Role.Button },
             contentAlignment = Alignment.Center,
-        ) { Icon(Lucide.X, contentDescription = null, tint = c.ink, modifier = Modifier.size(18.dp)) }
+        ) { Icon(Phosphor.X, contentDescription = null, tint = c.ink, modifier = Modifier.size(18.dp)) }
     }
 }
 
@@ -146,33 +146,33 @@ private fun AvatarSheetContent(counts: SectionCounts, themeMode: String, onTheme
                 .drawerPanel(),
         ) {
             if (learnMore) {
-                MenuItem(Lucide.ChevronLeft, "Learn more", { learnMore = false })
+                MenuItem(Phosphor.CaretLeft, "Learn more", { learnMore = false })
                 Divider()
-                MenuItem(Lucide.BookOpen, "Guide", { onOpen(Route.Guide()) })
-                MenuItem(Lucide.Sparkles, "What's new", { onOpen(Route.Updates) })
-                if (onStartTour != null && tourHidden) MenuItem(Lucide.Signpost, "Start walkthrough", { onDismiss(); onStartTour() })
+                MenuItem(Phosphor.BookOpen, "Guide", { onOpen(Route.Guide()) })
+                MenuItem(Phosphor.Sparkle, "What's new", { onOpen(Route.Updates) })
+                if (onStartTour != null && tourHidden) MenuItem(Phosphor.Signpost, "Start walkthrough", { onDismiss(); onStartTour() })
                 Divider()
-                MenuItem(Lucide.Shield, "Privacy policy", { onDismiss(); uri.openUri("$SITE/privacy") }) { Icon(Lucide.ExternalLink, null, tint = c.inkFaint, modifier = Modifier.size(16.dp)) }
-                MenuItem(Lucide.ScrollText, "Terms of service", { onDismiss(); uri.openUri("$SITE/terms") }) { Icon(Lucide.ExternalLink, null, tint = c.inkFaint, modifier = Modifier.size(16.dp)) }
+                MenuItem(Phosphor.Shield, "Privacy policy", { onDismiss(); uri.openUri("$SITE/privacy") }) { Icon(Phosphor.ArrowSquareOut, null, tint = c.inkFaint, modifier = Modifier.size(16.dp)) }
+                MenuItem(Phosphor.Scroll, "Terms of service", { onDismiss(); uri.openUri("$SITE/terms") }) { Icon(Phosphor.ArrowSquareOut, null, tint = c.inkFaint, modifier = Modifier.size(16.dp)) }
             } else {
                 // Every section, each with a quiet count (left out when there is nothing).
-                MenuItem(Lucide.CheckSquare, "Todos", { onOpen(Route.Todos()) }) { CountText(counts.openTodos, "open") }
-                MenuItem(Lucide.FileText, "Notes", { onOpen(Route.Notes()) }) { CountText(counts.notes) }
-                MenuItem(Lucide.Newspaper, "Pages", { onOpen(Route.Pages) }) { CountText(counts.pages) }
-                MenuItem(Lucide.Bookmark, "Bookmarks", { onOpen(Route.Bookmarks()) }) { CountText(counts.bookmarks) }
-                MenuItem(Lucide.CalendarDays, "Events", { onOpen(Route.Events) }) { CountText(counts.eventsThisWeek, "this week") }
-                MenuItem(Lucide.Hash, "Tags", { onOpen(Route.Explore()) })
+                MenuItem(Phosphor.CheckSquare, "Todos", { onOpen(Route.Todos()) }) { CountText(counts.openTodos, "open") }
+                MenuItem(Phosphor.FileText, "Notes", { onOpen(Route.Notes()) }) { CountText(counts.notes) }
+                MenuItem(Phosphor.BookmarkSimple, "Bookmarks", { onOpen(Route.Bookmarks()) }) { CountText(counts.bookmarks) }
+                MenuItem(Phosphor.CalendarDots, "Events", { onOpen(Route.Events) }) { CountText(counts.eventsThisWeek, "this week") }
+                MenuItem(Phosphor.Newspaper, "Pages", { onOpen(Route.Pages) }) { CountText(counts.pages) }
+                MenuItem(Phosphor.Hash, "Tags", { onOpen(Route.Explore()) })
                 Divider()
                 // On the main list so people see it; Hide (a word: an × in a menu reads as "close") moves it into Learn more.
-                if (onStartTour != null && !tourHidden) MenuItem(Lucide.Signpost, "Start walkthrough", { onDismiss(); onStartTour() }) {
+                if (onStartTour != null && !tourHidden) MenuItem(Phosphor.Signpost, "Start walkthrough", { onDismiss(); onStartTour() }) {
                     Text("Hide", Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).clickable(onClick = onHideTour).padding(horizontal = 6.dp, vertical = 4.dp), color = c.inkFaint, fontSize = 13.sp)
                 }
-                MenuItem(Lucide.Trash2, "Trash", { onOpen(Route.Trash) })
-                MenuItem(Lucide.Settings, "Settings", { onOpen(Route.Settings) })
-                MenuItem(Lucide.Info, "Learn more", { learnMore = true }) { Icon(Lucide.ChevronRight, null, tint = c.inkFaint, modifier = Modifier.size(18.dp)) }
+                MenuItem(Phosphor.Trash, "Trash", { onOpen(Route.Trash) })
+                MenuItem(Phosphor.GearSix, "Settings", { onOpen(Route.Settings) })
+                MenuItem(Phosphor.Info, "Learn more", { learnMore = true }) { Icon(Phosphor.CaretRight, null, tint = c.inkFaint, modifier = Modifier.size(18.dp)) }
                 Divider()
                 // Appearance, one tap away instead of in Settings: rows like the others, the control at the right.
-                SettingRow(Lucide.Palette, "Theme") {
+                SettingRow(Phosphor.Palette, "Theme") {
                     com.iambishistha.omanote.ui.components.ChromeSegmented(
                         items = THEME_OPTIONS.map { com.iambishistha.omanote.ui.components.ChromeSegment(it.mode, icon = it.icon, description = it.description) },
                         activeKey = themeMode,
@@ -183,7 +183,7 @@ private fun AvatarSheetContent(counts: SectionCounts, themeMode: String, onTheme
                 }
                 if (scene != null) {
                     // The swatches (as on the site's footer) scroll when they don't all fit, opening on the chosen one.
-                    SettingRow(Lucide.Image, "Background") {
+                    SettingRow(Phosphor.Image, "Background") {
                         val scroll = androidx.compose.foundation.rememberScrollState()
                         val step = with(androidx.compose.ui.platform.LocalDensity.current) { 44.dp.roundToPx() }
                         val index = (listOf("none") + com.iambishistha.omanote.ui.scene.SCENES.map { it.id }).indexOf(scene).coerceAtLeast(0)
@@ -225,14 +225,14 @@ private fun DesktopProfileMenu(
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
     Column(Modifier.padding(horizontal = 6.dp)) {
         if (!sectionsInSidebar) {
-            MenuItem(Lucide.CheckSquare, "Todos", { onOpen(Route.Todos()) }) { CountText(counts.openTodos, "open") }
-            MenuItem(Lucide.FileText, "Notes", { onOpen(Route.Notes()) }) { CountText(counts.notes) }
-            MenuItem(Lucide.Newspaper, "Pages", { onOpen(Route.Pages) }) { CountText(counts.pages) }
-            MenuItem(Lucide.Bookmark, "Bookmarks", { onOpen(Route.Bookmarks()) }) { CountText(counts.bookmarks) }
-            MenuItem(Lucide.CalendarDays, "Events", { onOpen(Route.Events) }) { CountText(counts.eventsThisWeek, "this week") }
-            MenuItem(Lucide.Hash, "Tags", { onOpen(Route.Explore()) })
-            MenuItem(Lucide.Trash2, "Trash", { onOpen(Route.Trash) })
-            MenuItem(Lucide.Settings, "Settings", { onOpen(Route.Settings) })
+            MenuItem(Phosphor.CheckSquare, "Todos", { onOpen(Route.Todos()) }) { CountText(counts.openTodos, "open") }
+            MenuItem(Phosphor.FileText, "Notes", { onOpen(Route.Notes()) }) { CountText(counts.notes) }
+            MenuItem(Phosphor.BookmarkSimple, "Bookmarks", { onOpen(Route.Bookmarks()) }) { CountText(counts.bookmarks) }
+            MenuItem(Phosphor.CalendarDots, "Events", { onOpen(Route.Events) }) { CountText(counts.eventsThisWeek, "this week") }
+            MenuItem(Phosphor.Newspaper, "Pages", { onOpen(Route.Pages) }) { CountText(counts.pages) }
+            MenuItem(Phosphor.Hash, "Tags", { onOpen(Route.Explore()) })
+            MenuItem(Phosphor.Trash, "Trash", { onOpen(Route.Trash) })
+            MenuItem(Phosphor.GearSix, "Settings", { onOpen(Route.Settings) })
             Divider()
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -254,12 +254,12 @@ private fun DesktopProfileMenu(
             }
         }
         Divider()
-        MenuItem(Lucide.BookOpen, "Guide", { onOpen(Route.Guide()) })
-        MenuItem(Lucide.Sparkles, "What's new", { onOpen(Route.Updates) })
-        if (onStartTour != null) MenuItem(Lucide.Signpost, "Start walkthrough", { onDismiss(); onStartTour() })
+        MenuItem(Phosphor.BookOpen, "Guide", { onOpen(Route.Guide()) })
+        MenuItem(Phosphor.Sparkle, "What's new", { onOpen(Route.Updates) })
+        if (onStartTour != null) MenuItem(Phosphor.Signpost, "Start walkthrough", { onDismiss(); onStartTour() })
         Divider()
-        MenuItem(Lucide.Shield, "Privacy policy", { onDismiss(); uri.openUri("$SITE/privacy") }) { Icon(Lucide.ExternalLink, null, tint = c.inkFaint, modifier = Modifier.size(14.dp)) }
-        MenuItem(Lucide.ScrollText, "Terms of service", { onDismiss(); uri.openUri("$SITE/terms") }) { Icon(Lucide.ExternalLink, null, tint = c.inkFaint, modifier = Modifier.size(14.dp)) }
+        MenuItem(Phosphor.Shield, "Privacy policy", { onDismiss(); uri.openUri("$SITE/privacy") }) { Icon(Phosphor.ArrowSquareOut, null, tint = c.inkFaint, modifier = Modifier.size(14.dp)) }
+        MenuItem(Phosphor.Scroll, "Terms of service", { onDismiss(); uri.openUri("$SITE/terms") }) { Icon(Phosphor.ArrowSquareOut, null, tint = c.inkFaint, modifier = Modifier.size(14.dp)) }
         if (version.isNotEmpty()) {
             Text(
                 "omanote " + (if (version.startsWith("v")) version else "v$version"),
@@ -284,9 +284,9 @@ private fun Divider() {
 private data class ThemeOption(val mode: String, val label: String, val description: String, val icon: ImageVector)
 
 private val THEME_OPTIONS = listOf(
-    ThemeOption("system", "Auto", com.iambishistha.omanote.platform.forDevice("Follow your phone's theme", "Follow your computer's theme"), Lucide.Monitor),
-    ThemeOption("light", "Light", "Use light theme", Lucide.Sun),
-    ThemeOption("dark", "Dark", "Use dark theme", Lucide.Moon),
+    ThemeOption("system", "Auto", com.iambishistha.omanote.platform.forDevice("Follow your phone's theme", "Follow your computer's theme"), Phosphor.Monitor),
+    ThemeOption("light", "Light", "Use light theme", Phosphor.Sun),
+    ThemeOption("dark", "Dark", "Use dark theme", Phosphor.Moon),
 )
 
 /** A drawer row that holds a control instead of opening something: icon and label, the control after. */

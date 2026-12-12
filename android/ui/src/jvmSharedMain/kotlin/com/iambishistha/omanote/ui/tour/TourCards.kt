@@ -43,17 +43,19 @@ private val Settle = CubicBezierEasing(0.22f, 0.61f, 0.36f, 1f)
 /**
  * A full-screen card over the practice canvas, its words and buttons at the bottom, in thumb reach.
  * A screen of its own: the app's background scene, with none of the canvas showing through, the
- * way the Welcome stands on it. It eases in: the backdrop fades up, then the
- * words rise into place a beat later (still, under reduced motion).
+ * way the Welcome stands on it. It eases in: the backdrop fades up ([fadeIn]; the intro's is there
+ * from the start), then the words rise into place a beat later (still, under reduced motion).
  */
 @Composable
-private fun TourCard(content: @Composable () -> Unit) {
+private fun TourCard(fadeIn: Boolean = true, content: @Composable () -> Unit) {
     val still = reducedMotion()
-    val backdrop = remember { Animatable(if (still) 1f else 0f) }
+    // The intro follows onboarding on the same scene: its backdrop is there from the first frame, or
+    // the practice canvas beneath would flash through it.
+    val backdrop = remember { Animatable(if (still || !fadeIn) 1f else 0f) }
     val words = remember { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(Unit) {
         if (still) return@LaunchedEffect
-        launch { backdrop.animateTo(1f, tween(280, easing = Settle)) }
+        if (fadeIn) launch { backdrop.animateTo(1f, tween(280, easing = Settle)) }
         delay(90)
         words.animateTo(1f, tween(380, easing = Settle))
     }
@@ -84,7 +86,7 @@ private fun Headline(text: String) =
 
 /** The intro: what omanote is for, then Show me how or Skip. */
 @Composable
-fun IntroCard(onBegin: () -> Unit, onSkip: () -> Unit) = TourCard {
+fun IntroCard(onBegin: () -> Unit, onSkip: () -> Unit) = TourCard(fadeIn = false) {
     DefaultAvatar(Modifier.padding(bottom = 20.dp).size(44.dp))
     Headline("For the thoughts that show up mid-day. Jot one down in a second, before it's gone.")
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -108,4 +110,26 @@ fun EndCard(onDone: () -> Unit) = TourCard {
         color = c.inkMuted, fontSize = 14.sp, lineHeight = 20.sp,
     )
     OButton("Done", onDone, Modifier.fillMaxWidth(), large = true)
+}
+
+/**
+ * Leaving the tour from its intro or end card (Skip, Done): the card's backdrop stays over the real
+ * canvas for a frame and fades away, so the canvas eases in rather than cutting in. [pending] while
+ * that's owed; [onDone] once it's over.
+ */
+@Composable
+fun TourCardExit(pending: Boolean, onDone: () -> Unit) {
+    if (!pending) return
+    val still = reducedMotion()
+    val shown = remember { Animatable(if (still) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        if (!still) shown.animateTo(0f, tween(360, easing = Settle))
+        onDone()
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = shown.value }
+            .background(LocalBaseColors.current.canvas.copy(alpha = 1f)),
+    ) { LocalTourBackdrop.current() }
 }

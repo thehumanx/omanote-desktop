@@ -49,13 +49,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** A stored icon worth drawing: one of the named line icons or an emoji; anything else (a stray word) is no icon. */
-fun usableIcon(value: String?): String? = value?.trim()?.takeIf { it.isNotEmpty() && (it in FOLDER_LUCIDE_ICONS || isEmojiIcon(it)) }
+fun usableIcon(value: String?): String? = value?.trim()?.takeIf { it.isNotEmpty() && (it in FOLDER_ICONS || isEmojiIcon(it)) }
 
 /** An icon value drawn at [size]: a named line icon in [ink], an emoji, or [fallback] when there's none. */
 @Composable
 fun IconValue(value: String?, fallback: ImageVector, size: Dp, ink: androidx.compose.ui.graphics.Color) {
     val icon = usableIcon(value)
-    val named = icon?.let { FOLDER_LUCIDE_ICONS[it] }
+    val named = icon?.let { FOLDER_ICONS[it] }
     when {
         named != null -> Icon(named, contentDescription = null, tint = ink, modifier = Modifier.size(size))
         icon != null -> Text(icon, fontSize = (size.value * 0.95f).sp, lineHeight = (size.value * 1.1f).sp)
@@ -90,7 +90,7 @@ fun IconPickerSheet(
 ) {
     var icon by remember { mutableStateOf(usableIcon(initialIcon)) }
     var color by remember { mutableStateOf(initialColor) }
-    var tab by remember { mutableStateOf(if (icon in FOLDER_LUCIDE_ICONS) "icons" else "emoji") }
+    var tab by remember { mutableStateOf(if (icon in FOLDER_ICONS) "icons" else "emoji") }
     var query by remember { mutableStateOf("") }
     Sheet(
         label = "Change icon",
@@ -153,8 +153,8 @@ fun IconPickerSheet(
                     Text(text.uppercase(), Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp), color = c.inkFaint, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
                 }
                 if (tab == "icons") {
-                    items(FOLDER_LUCIDE_ICONS.keys.size, key = { "icon-$it" }) { i ->
-                        val name = FOLDER_LUCIDE_ICONS.keys.elementAt(i)
+                    items(FOLDER_ICONS.keys.size, key = { "icon-$it" }) { i ->
+                        val name = FOLDER_ICONS.keys.elementAt(i)
                         Cell(name == icon, name, color) { icon = name }
                     }
                 } else if (query.isNotBlank()) {
@@ -189,7 +189,7 @@ private fun Cell(selected: Boolean, value: String, color: String?, onClick: () -
             .clickable(onClick = onClick)
             .semantics { contentDescription = value; this.selected = selected },
         contentAlignment = Alignment.Center,
-    ) { IconValue(value, com.iambishistha.omanote.ui.icons.Lucide.Folder, 24.dp, style?.ink ?: c.inkMuted) }
+    ) { IconValue(value, com.iambishistha.omanote.ui.icons.Phosphor.Folder, 24.dp, style?.ink ?: c.inkMuted) }
 }
 
 /** A colour swatch; null is "no colour", crossed through. */
@@ -208,7 +208,7 @@ private fun ColorDot(key: String?, selected: Boolean, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         // The chosen colour carries a check in its own ink, not a ring.
-        if (selected) Icon(com.iambishistha.omanote.ui.icons.Lucide.Check, contentDescription = null, tint = style?.ink ?: c.inkMuted, modifier = Modifier.size(16.dp))
+        if (selected) Icon(com.iambishistha.omanote.ui.icons.Phosphor.Check, contentDescription = null, tint = style?.ink ?: c.inkMuted, modifier = Modifier.size(16.dp))
         else if (key == null) Box(Modifier.size(width = 2.dp, height = 18.dp).graphicsLayer { rotationZ = 45f }.background(c.dangerInk.copy(alpha = 0.7f)))
     }
 }

@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.asComposeShader
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
@@ -126,6 +127,6 @@ internal actual fun AuroraCurtains(dark: Boolean, modifier: Modifier, topFractio
         builder.uniform("base", paintingY(hemFraction, size.width, size.height))
         builder.uniform("t", seconds.floatValue)
         builder.uniform("strength", if (dark) 0.75f else 0.55f)
-        drawRect(androidx.compose.ui.graphics.ShaderBrush(builder.makeShader()))
+        drawRect(androidx.compose.ui.graphics.ShaderBrush(builder.makeShader().asComposeShader()))
     }
 }

@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-enum class BookmarkSortKey(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) { Alphabetical("Alphabetically", com.iambishistha.omanote.ui.icons.Lucide.ArrowDownAZ), LastUpdated("Last updated", com.iambishistha.omanote.ui.icons.Lucide.History), TotalBookmarks("Total bookmarks", com.iambishistha.omanote.ui.icons.Lucide.ArrowDownWideNarrow) }
+enum class BookmarkSortKey(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) { Alphabetical("Alphabetically", com.iambishistha.omanote.ui.icons.Phosphor.SortAscending), LastUpdated("Last updated", com.iambishistha.omanote.ui.icons.Phosphor.ClockCounterClockwise), TotalBookmarks("Total bookmarks", com.iambishistha.omanote.ui.icons.Phosphor.SortDescending) }
 
 data class BookmarkSort(val key: BookmarkSortKey = BookmarkSortKey.LastUpdated, val descending: Boolean = true)
 

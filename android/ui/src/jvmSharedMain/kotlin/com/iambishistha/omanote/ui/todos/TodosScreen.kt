@@ -76,7 +76,7 @@ import com.iambishistha.omanote.ui.folders.FolderGallery
 import com.iambishistha.omanote.ui.folders.FolderGalleryCard
 import com.iambishistha.omanote.ui.folders.FolderMenuEntry
 import com.iambishistha.omanote.ui.folders.GallerySort
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.shell.ToastQueue
 import com.iambishistha.omanote.ui.theme.Omanote
 import com.iambishistha.omanote.ui.theme.fade
@@ -208,9 +208,9 @@ private fun todoFolderMenu(model: TodosModel, card: FolderCard, onEdit: (FolderE
     val folder = card.folder
     val pinned = folder.pinned == true
     return buildList {
-        add(FolderMenuEntry(Lucide.Pencil, "Edit") { onEdit(FolderEdit.Rename(card)) })
-        if (pin) add(FolderMenuEntry(if (pinned) Lucide.PinOff else Lucide.Pin, if (pinned) "Unpin this folder" else "Pin this folder") { model.setPinned(folder.id, !pinned) })
-        if (folder.id != TodosModel.OTHERS_PLACEHOLDER_ID) add(FolderMenuEntry(Lucide.Trash2, "Delete folder", destructive = true) { onEdit(FolderEdit.Delete(card)) })
+        add(FolderMenuEntry(Phosphor.PencilSimple, "Edit") { onEdit(FolderEdit.Rename(card)) })
+        if (pin) add(FolderMenuEntry(if (pinned) Phosphor.PushPinSlash else Phosphor.PushPin, if (pinned) "Unpin this folder" else "Pin this folder") { model.setPinned(folder.id, !pinned) })
+        if (folder.id != TodosModel.OTHERS_PLACEHOLDER_ID) add(FolderMenuEntry(Phosphor.Trash, "Delete folder", destructive = true) { onEdit(FolderEdit.Delete(card)) })
     }
 }
 

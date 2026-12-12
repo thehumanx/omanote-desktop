@@ -56,7 +56,7 @@ import androidx.compose.ui.unit.sp
 import com.iambishistha.omanote.domain.TodoFolder
 import com.iambishistha.omanote.ui.components.FolderIconView
 import com.iambishistha.omanote.ui.components.Sheet
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Omanote
 import androidx.compose.foundation.clickable
 import com.iambishistha.omanote.editor.ui.BlockEditor
@@ -331,7 +331,7 @@ fun ComposerSheet(
             val recurrence = activeLine.text.trim().takeIf { it.isNotEmpty() }?.let { model.parsed(activeLine).recurrence }
             if (recurrence != null) {
                 Row(Modifier.padding(start = 38.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Lucide.Repeat, contentDescription = null, tint = c.inkMuted, modifier = Modifier.size(12.dp))
+                    Icon(Phosphor.Repeat, contentDescription = null, tint = c.inkMuted, modifier = Modifier.size(12.dp))
                     Text(recurrence.description, color = c.inkMuted, fontSize = 12.sp)
                 }
             }
@@ -359,10 +359,10 @@ private fun ModeSwitcher(mode: DraftMode, onPick: (DraftMode) -> Unit) {
                 option.name,
                 label = option.label.replaceFirstChar { it.uppercase() },
                 icon = when (option) {
-                    DraftMode.NOTE -> Lucide.FileText
-                    DraftMode.TODO -> Lucide.CheckSquare
-                    DraftMode.EVENT -> Lucide.CalendarDays
-                    DraftMode.BOOKMARK -> Lucide.Bookmark
+                    DraftMode.NOTE -> Phosphor.FileText
+                    DraftMode.TODO -> Phosphor.CheckSquare
+                    DraftMode.EVENT -> Phosphor.CalendarDots
+                    DraftMode.BOOKMARK -> Phosphor.BookmarkSimple
                 },
                 description = "Switch to ${option.label}",
             )

@@ -55,7 +55,7 @@ import com.iambishistha.omanote.domain.Todo
 import com.iambishistha.omanote.ui.components.LocalClock
 import com.iambishistha.omanote.ui.components.OButton
 import com.iambishistha.omanote.ui.components.RichTextPreview
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.shell.ToastQueue
 import com.iambishistha.omanote.ui.theme.Omanote
 import com.iambishistha.omanote.ui.components.GestureRow
@@ -77,8 +77,8 @@ fun EventsScreen(model: EventsModel, toasts: ToastQueue, onAddEvent: () -> Unit)
     val viewSwitch: @Composable () -> Unit = {
         com.iambishistha.omanote.ui.components.ChromeSegmented(
             items = listOf(
-                com.iambishistha.omanote.ui.components.ChromeSegment(EventView.AGENDA.name, icon = Lucide.CalendarDays, description = "Calendar view"),
-                com.iambishistha.omanote.ui.components.ChromeSegment(EventView.TIMELINE.name, icon = Lucide.List, description = "Timeline view"),
+                com.iambishistha.omanote.ui.components.ChromeSegment(EventView.AGENDA.name, icon = Phosphor.CalendarDots, description = "Calendar view"),
+                com.iambishistha.omanote.ui.components.ChromeSegment(EventView.TIMELINE.name, icon = Phosphor.List, description = "Timeline view"),
             ),
             activeKey = view.name,
             onChange = { model.view.value = EventView.valueOf(it) },
@@ -183,10 +183,10 @@ private fun TimelineDay(day: String, todayKey: String, events: List<EventEntry>,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Box(Modifier.size(36.dp).clip(CircleShape).background(c.surface), contentAlignment = Alignment.Center) {
-                    Icon(Lucide.CalendarDays, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(16.dp))
+                    Icon(Phosphor.CalendarDots, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(16.dp))
                 }
                 Text("No events today.", color = c.inkFaint, fontSize = 14.sp)
-                OButton("Add an event", onLogEvent, icon = Lucide.Plus)
+                OButton("Add an event", onLogEvent, icon = Phosphor.Plus)
             }
         }
         if (events.isNotEmpty()) {
@@ -205,14 +205,14 @@ private fun TimelineDay(day: String, todayKey: String, events: List<EventEntry>,
                     ) {
                         Box(Modifier.padding(vertical = 6.dp).width(21.dp), contentAlignment = Alignment.Center) {
                             Box(Modifier.size(20.dp).clip(CircleShape).background(c.surfaceMuted), contentAlignment = Alignment.Center) {
-                                Icon(if (readOnly) Lucide.CheckCheck else Lucide.Clock3, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(12.dp))
+                                Icon(if (readOnly) Phosphor.Checks else Phosphor.ClockAfternoon, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(12.dp))
                             }
                         }
                         GestureRow(
                             onDelete = if (readOnly) null else ({ onDelete(e) }),
                             menu = if (readOnly) emptyList() else listOf(
-                                RowMenuEntry("Edit", Lucide.Pencil) { onEdit(e) },
-                                RowMenuEntry("Delete", Lucide.Trash2, destructive = true) { onDelete(e) },
+                                RowMenuEntry("Edit", Phosphor.PencilSimple) { onEdit(e) },
+                                RowMenuEntry("Delete", Phosphor.Trash, destructive = true) { onDelete(e) },
                             ),
                             modifier = Modifier.weight(1f),
                             onClick = { onEdit(e) },

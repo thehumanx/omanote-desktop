@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.iambishistha.omanote.domain.isFolderColor
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Omanote
 import com.iambishistha.omanote.ui.theme.OmanoteColors
 
@@ -37,20 +37,24 @@ fun folderColorStyle(colors: OmanoteColors, key: String?): FolderColorStyle? {
     }
 }
 
-/** LUCIDE_CATEGORY_ICONS (src/lib/bookmark-category-icon.tsx): the named icons a folder can carry instead of an emoji. */
-val FOLDER_LUCIDE_ICONS: Map<String, ImageVector> by lazy {
+/**
+ * The named icons a folder can carry instead of an emoji. The keys are the names folders store
+ * and sync (the web app's LUCIDE_CATEGORY_ICONS in src/lib/bookmark-category-icon.tsx), so they
+ * never change; the app draws each as its Phosphor counterpart.
+ */
+val FOLDER_ICONS: Map<String, ImageVector> by lazy {
     mapOf(
-        "Folder" to Lucide.Folder, "Star" to Lucide.Star, "Heart" to Lucide.Heart, "Bookmark" to Lucide.Bookmark,
-        "Tag" to Lucide.Tag, "Globe" to Lucide.Globe, "ShoppingBag" to Lucide.ShoppingBag, "Briefcase" to Lucide.Briefcase,
-        "Code2" to Lucide.Code2, "BookOpen" to Lucide.BookOpen, "Music" to Lucide.Music, "Camera" to Lucide.Camera,
-        "Film" to Lucide.Film, "Gamepad2" to Lucide.Gamepad2, "Palette" to Lucide.Palette, "Cpu" to Lucide.Cpu,
-        "Newspaper" to Lucide.Newspaper, "Rocket" to Lucide.Rocket, "Building2" to Lucide.Building2, "Home" to Lucide.Home,
+        "Folder" to Phosphor.Folder, "Star" to Phosphor.Star, "Heart" to Phosphor.Heart, "Bookmark" to Phosphor.BookmarkSimple,
+        "Tag" to Phosphor.Tag, "Globe" to Phosphor.Globe, "ShoppingBag" to Phosphor.ShoppingBag, "Briefcase" to Phosphor.Briefcase,
+        "Code2" to Phosphor.Code, "BookOpen" to Phosphor.BookOpen, "Music" to Phosphor.MusicNotes, "Camera" to Phosphor.Camera,
+        "Film" to Phosphor.FilmStrip, "Gamepad2" to Phosphor.GameController, "Palette" to Phosphor.Palette, "Cpu" to Phosphor.Cpu,
+        "Newspaper" to Phosphor.Newspaper, "Rocket" to Phosphor.Rocket, "Building2" to Phosphor.Buildings, "Home" to Phosphor.House,
     )
 }
 
 /** isEmojiString: the value holds an emoji (and isn't one of the named icons). */
 fun isEmojiIcon(value: String): Boolean =
-    value !in FOLDER_LUCIDE_ICONS && value.codePoints().anyMatch { com.iambishistha.omanote.platform.isEmojiCodePoint(it) && it > 0x7F }
+    value !in FOLDER_ICONS && value.codePoints().anyMatch { com.iambishistha.omanote.platform.isEmojiCodePoint(it) && it > 0x7F }
 
 /**
  * CategoryIconView: a folder's glyph with no chip behind it. A named icon is drawn in the folder
@@ -60,13 +64,13 @@ fun isEmojiIcon(value: String): Boolean =
 fun FolderGlyph(icon: String?, color: String?, size: Dp = 16.dp, open: Boolean = false, tint: Color? = null) {
     val c = Omanote.colors
     val ink = folderColorStyle(c, color)?.ink ?: tint ?: c.inkMuted
-    val named = icon?.let { FOLDER_LUCIDE_ICONS[it] }
+    val named = icon?.let { FOLDER_ICONS[it] }
     when {
-        named != null && named != Lucide.Folder -> Icon(named, contentDescription = null, tint = ink, modifier = Modifier.size(size))
+        named != null && named != Phosphor.Folder -> Icon(named, contentDescription = null, tint = ink, modifier = Modifier.size(size))
         icon != null && named == null && isEmojiIcon(icon) -> Text(icon, fontSize = (size.value * 1f).sp, lineHeight = (size.value * 1f).sp)
         // The plain folder opens as its folder does.
         else -> androidx.compose.animation.Crossfade(open, animationSpec = androidx.compose.animation.core.tween(com.iambishistha.omanote.ui.theme.Motion.BASE), label = "folder-glyph") { isOpen ->
-            Icon(if (isOpen) Lucide.FolderOpen else Lucide.Folder, contentDescription = null, tint = ink, modifier = Modifier.size(size))
+            Icon(if (isOpen) Phosphor.FolderOpen else Phosphor.Folder, contentDescription = null, tint = ink, modifier = Modifier.size(size))
         }
     }
 }

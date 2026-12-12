@@ -40,19 +40,16 @@ actual fun edgeToEdgeDialogProperties(): DialogProperties = DialogProperties(use
 
 @Composable
 actual fun EdgeToEdgeDialogWindow(dimBehind: Float?) {
-    // Compose 1.7 leaves the dialog window fitting the system bars and keyboard itself, so those
-    // insets never reach imePadding/navigationBarsPadding and the keyboard covers the sheet. Set
-    // the window up edge-to-edge the way Compose 1.9's DialogWrapper does.
+    // Compose's dialog already lays the window out edge to edge with decorFitsSystemWindows =
+    // false (bars and keyboard insets reach imePadding/navigationBarsPadding); this only adds the
+    // window's own dim. It covers the whole screen at once, where a dim drawn inside this window
+    // slid in from under the status bar while the window grew.
+    if (dimBehind == null) return
     val window = (LocalView.current.parent as? DialogWindowProvider)?.window
     SideEffect {
         window?.let {
-            com.iambishistha.omanote.ui.components.letInsetsThrough(it)
-            if (dimBehind != null) {
-                // The window's own dim covers the whole screen at once, where a dim drawn inside
-                // this window slid in from under the status bar while the window grew.
-                it.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-                it.setDimAmount(dimBehind)
-            }
+            it.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            it.setDimAmount(dimBehind)
         }
     }
 }
@@ -154,3 +151,5 @@ actual fun AnchoredMenu(label: String, onDismiss: () -> Unit, width: androidx.co
 actual fun WindowLayer(onDismissRequest: () -> Unit, content: @Composable () -> Unit) = Unit
 
 actual fun sidewaysButton(event: androidx.compose.ui.input.pointer.PointerEvent): Int = 0
+
+actual fun androidx.compose.ui.Modifier.resizeCursor(): androidx.compose.ui.Modifier = this

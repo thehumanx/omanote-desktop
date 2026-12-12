@@ -63,7 +63,7 @@ fun ConfirmDialog(title: String, message: String, actions: List<DialogAction>, o
                         .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onDismiss)
                         .semantics { contentDescription = "Close" },
                     contentAlignment = androidx.compose.ui.Alignment.Center,
-                ) { androidx.compose.material3.Icon(com.iambishistha.omanote.ui.icons.Lucide.X, null, tint = c.inkFaint, modifier = Modifier.size(16.dp)) }
+                ) { androidx.compose.material3.Icon(com.iambishistha.omanote.ui.icons.Phosphor.X, null, tint = c.inkFaint, modifier = Modifier.size(16.dp)) }
             }
             if (message.isNotEmpty()) Text(message, Modifier.padding(top = 4.dp), color = c.inkMuted, fontSize = 14.sp)
             content?.let { androidx.compose.foundation.layout.Box(Modifier.padding(top = 16.dp)) { it() } }

@@ -54,7 +54,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Omanote
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -144,7 +144,7 @@ fun GestureRow(
                         .clip(CircleShape)
                         .background(fill),
                     contentAlignment = Alignment.Center,
-                ) { Icon(Lucide.Trash2, contentDescription = null, tint = ink, modifier = Modifier.size(16.dp)) }
+                ) { Icon(Phosphor.Trash, contentDescription = null, tint = ink, modifier = Modifier.size(16.dp)) }
             }
         }
         // While its menu is open, the row it belongs to is marked: a soft wash with a hairline

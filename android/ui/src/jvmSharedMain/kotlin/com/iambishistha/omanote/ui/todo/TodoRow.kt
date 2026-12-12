@@ -51,7 +51,7 @@ import com.iambishistha.omanote.domain.formatShortDate
 import com.iambishistha.omanote.domain.isFutureDateKey
 import com.iambishistha.omanote.ui.components.richTextAnnotated
 import com.iambishistha.omanote.ui.components.AttachmentLinkPreview
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Omanote
 import com.iambishistha.omanote.ui.theme.Radius
 import com.iambishistha.omanote.ui.components.LocalClock
@@ -101,12 +101,12 @@ fun TodoRow(
 
     val completeOnRowClick = LocalCompleteTodoOnRowClick.current && !isFuture
     val menu = buildList {
-        add(RowMenuEntry("Edit", Lucide.Pencil) { onOpenEditor(todo) })
+        add(RowMenuEntry("Edit", Phosphor.PencilSimple) { onOpenEditor(todo) })
         if (onReschedule != null) {
-            add(RowMenuEntry("Move to today", Lucide.Sunrise) { onReschedule(todo, RescheduleTarget.Today) })
-            add(RowMenuEntry("Move to next week", Lucide.CalendarDays) { onReschedule(todo, RescheduleTarget.NextWeek) })
+            add(RowMenuEntry("Move to today", Phosphor.SunHorizon) { onReschedule(todo, RescheduleTarget.Today) })
+            add(RowMenuEntry("Move to next week", Phosphor.CalendarDots) { onReschedule(todo, RescheduleTarget.NextWeek) })
         }
-        add(RowMenuEntry("Delete", Lucide.Trash2, destructive = true) { onDelete(todo) })
+        add(RowMenuEntry("Delete", Phosphor.Trash, destructive = true) { onDelete(todo) })
     }
     // On the practice canvas, a seeded todo is a step's target (swipe it, hold it, tick its circle).
     val tourTarget = com.iambishistha.omanote.ui.tour.LocalTourItemTargets.current[todo.id]
@@ -141,13 +141,13 @@ fun TodoRow(
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                         .semantics { contentDescription = todo.recurrence?.let { "Repeats ${describeRecurrenceRule(it)}" } ?: "recurring" },
                 ) {
-                    Icon(Lucide.Repeat, contentDescription = null, tint = if (missed) c.warningInk else c.inkFaint, modifier = Modifier.size(12.dp))
+                    Icon(Phosphor.Repeat, contentDescription = null, tint = if (missed) c.warningInk else c.inkFaint, modifier = Modifier.size(12.dp))
                     if (missed) Text("missed", Modifier.padding(start = 4.dp), color = c.warningInk, fontSize = 11.sp, lineHeight = 12.sp)
                 }
             }
             if (completedLabel.isNotEmpty()) {
                 Row(Modifier.align(Alignment.CenterVertically), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Lucide.CircleCheckBig, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(12.dp))
+                    Icon(Phosphor.CheckCircle, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(12.dp))
                     Text(completedLabel, color = c.inkFaint, fontSize = 12.sp)
                 }
             }

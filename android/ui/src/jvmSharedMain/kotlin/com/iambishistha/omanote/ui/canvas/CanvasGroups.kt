@@ -38,7 +38,7 @@ import com.iambishistha.omanote.domain.FolderTarget
 import com.iambishistha.omanote.ui.folders.LocalFolderAnchors
 import com.iambishistha.omanote.ui.folders.folderAnchor
 import com.iambishistha.omanote.ui.components.folderColorStyle
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Omanote
 import com.iambishistha.omanote.ui.theme.Radius
 

@@ -1,5 +1,7 @@
 package com.iambishistha.omanote.ui.theme
 
+import androidx.compose.ui.graphics.drawscope.clipRect
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -84,7 +86,8 @@ fun Modifier.frosted(radius: Dp = 28.dp): Modifier {
             blurred.renderEffect = BlurEffect(radius.toPx(), radius.toPx(), TileMode.Clamp)
             blurred.record { translate(-o.x, -o.y) { drawLayer(source.layer) } }
             drawRect(floor)
-            drawLayer(blurred)
+            // A blur spreads past what it blurs: kept inside this surface, or it smears over its neighbour.
+            clipRect { drawLayer(blurred) }
         }
 }
 

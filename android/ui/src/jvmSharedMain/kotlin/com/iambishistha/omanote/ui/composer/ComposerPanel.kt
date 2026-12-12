@@ -32,6 +32,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
@@ -55,7 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import com.iambishistha.omanote.ui.components.ODialog
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Motion
 import com.iambishistha.omanote.ui.tour.tourAnchor
 import com.iambishistha.omanote.ui.hints.hintAnchor
@@ -147,7 +153,18 @@ fun ComposerPanel(
                             .testTag("composer-panel")
                             .semantics { paneTitle = title },
                     ) {
-                        Column(Modifier.fillMaxWidth().padding(bottom = 64.dp)) {
+                        val latestCanSave by androidx.compose.runtime.rememberUpdatedState(canSave)
+                        val latestSave by androidx.compose.runtime.rememberUpdatedState(onSave)
+                        Column(
+                            Modifier.fillMaxWidth().padding(bottom = 64.dp).onPreviewKeyEvent { e ->
+                                // Ctrl+Enter (Cmd+Enter on a Mac) saves from any field, as Save does; in a
+                                // note, where Enter makes a new line, it's the keyboard's only way to save.
+                                val save = e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown &&
+                                    e.key == androidx.compose.ui.input.key.Key.Enter && (e.isCtrlPressed || e.isMetaPressed)
+                                if (save && latestCanSave) latestSave()
+                                save
+                            },
+                        ) {
                             // The handle: drag down to close.
                             Box(
                                 Modifier
@@ -192,7 +209,7 @@ private fun SaveButton(enabled: Boolean, onSave: () -> Unit, modifier: Modifier)
             .then(if (enabled) Modifier.clickable(onClick = onSave) else Modifier)
             .semantics { contentDescription = "Save"; role = Role.Button; if (!enabled) disabled() },
         contentAlignment = Alignment.Center,
-    ) { Icon(Lucide.Check, contentDescription = null, tint = if (enabled) c.actionPrimaryInk else c.inkFaint, modifier = Modifier.size(18.dp)) }
+    ) { Icon(Phosphor.Check, contentDescription = null, tint = if (enabled) c.actionPrimaryInk else c.inkFaint, modifier = Modifier.size(18.dp)) }
 }
 
 @Composable
@@ -210,7 +227,7 @@ private fun NewPagePill(onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(Lucide.FileText, contentDescription = null, tint = c.inkMuted, modifier = Modifier.size(14.dp))
+        Icon(Phosphor.FileText, contentDescription = null, tint = c.inkMuted, modifier = Modifier.size(14.dp))
         Text("New page", color = c.ink, fontSize = 13.sp)
     }
 }

@@ -53,7 +53,7 @@ import com.iambishistha.omanote.ui.components.ButtonVariant
 import com.iambishistha.omanote.ui.components.LocalClock
 import com.iambishistha.omanote.ui.components.OButton
 import com.iambishistha.omanote.ui.components.folderColorStyle
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.shell.ToastQueue
 import com.iambishistha.omanote.ui.theme.Omanote
 import com.iambishistha.omanote.ui.theme.Radius
@@ -84,7 +84,14 @@ fun pageMetadataLine(page: Page, stats: PageDocStats, zone: ZoneId): String {
  * the document. Closing, Back and the app going to the background all save first.
  */
 @Composable
-fun PageScreen(model: PageModel, toasts: ToastQueue, onClose: () -> Unit, host: PageBlockHost? = null) {
+fun PageScreen(
+    model: PageModel,
+    toasts: ToastQueue,
+    onClose: () -> Unit,
+    host: PageBlockHost? = null,
+    /** Beside the app (desktop, spec 2026-12-11-page-beside-design): a card on the window's frame (spec 2026-12-11-zen-shell-design), the canvas's colour as the screen's card, no fill or margin around it. */
+    beside: Boolean = false,
+) {
     val c = Omanote.colors
     val scope = rememberCoroutineScope()
     val loaded by model.loaded.collectAsState()
@@ -115,14 +122,15 @@ fun PageScreen(model: PageModel, toasts: ToastQueue, onClose: () -> Unit, host: 
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val barFocus = focus?.takeIf { f -> loaded && page != null && editor.blocks.any { it.id == f.blockId } }
 
-    Box(Modifier.fillMaxSize().background(c.canvas).safeDrawingPadding()) {
-        Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = if (barFocus != null) 16.dp + 49.dp else 16.dp).clip(RoundedCornerShape(com.iambishistha.omanote.ui.theme.SurfaceRadius)).background(c.surfaceRaised)) {
+    val card = if (beside) c.canvas else c.surfaceRaised
+    Box(if (beside) Modifier.fillMaxSize() else Modifier.fillMaxSize().background(c.canvas).safeDrawingPadding()) {
+        Column(Modifier.fillMaxSize().then(if (beside) Modifier.padding(bottom = if (barFocus != null) 49.dp else 0.dp) else Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = if (barFocus != null) 16.dp + 49.dp else 16.dp)).clip(RoundedCornerShape(com.iambishistha.omanote.ui.theme.SurfaceRadius)).background(card)) {
             if (!loaded) return@Column
             val current = page
             if (current == null) {
                 Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
                     Text(com.iambishistha.omanote.platform.forDevice("This page isn't on this phone.", "This page isn't on this computer."), color = c.inkMuted, fontSize = 14.sp)
-                    OButton("Back to canvas", onClose, variant = ButtonVariant.Ghost)
+                    OButton("Close", onClose, variant = ButtonVariant.Ghost)
                 }
                 return@Column
             }
@@ -133,15 +141,16 @@ fun PageScreen(model: PageModel, toasts: ToastQueue, onClose: () -> Unit, host: 
                         .semantics { contentDescription = "Change page icon" }.clickable { picker = true },
                     contentAlignment = Alignment.Center,
                 ) {
-                    com.iambishistha.omanote.ui.components.IconValue(icon, Lucide.FileText, 20.dp, style?.ink ?: c.inkMuted)
+                    com.iambishistha.omanote.ui.components.IconValue(icon, Phosphor.FileText, 20.dp, style?.ink ?: c.inkMuted)
                 }
                 Box(Modifier.weight(1f))
                 val pinned = current.pinned == true
-                HeaderAction(Lucide.Pin, if (pinned) "Unpin" else "Pin", tint = if (pinned) c.ink else c.inkMuted, on = pinned) { model.togglePin() }
-                HeaderAction(Lucide.Trash2, "Delete", tint = c.dangerInk) {
+                HeaderAction(Phosphor.PushPin, if (pinned) "Unpin" else "Pin", tint = if (pinned) c.ink else c.inkMuted, on = pinned) { model.togglePin() }
+                HeaderAction(Phosphor.Trash, "Delete", tint = c.dangerInk) {
                     model.delete { t, undo -> toasts.showDeleted("page", t, undo) }
                     onClose()
                 }
+                HeaderAction(Phosphor.X, "Close page", tint = c.inkMuted) { close() }
             }
             val pageScroll = rememberScrollState()
             Column(Modifier.weight(1f).imePadding().scrollEdgeFade(pageScroll, top = 32.dp).verticalScroll(pageScroll).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 128.dp)) {
@@ -186,7 +195,7 @@ fun PageScreen(model: PageModel, toasts: ToastQueue, onClose: () -> Unit, host: 
         }
     }
     if (picker) {
-        com.iambishistha.omanote.ui.components.IconPickerSheet(title.trim().ifEmpty { "Untitled page" }, icon, color, Lucide.FileText, onSave = { i, col ->
+        com.iambishistha.omanote.ui.components.IconPickerSheet(title.trim().ifEmpty { "Untitled page" }, icon, color, Phosphor.FileText, onSave = { i, col ->
             model.setIcon(i)
             model.setColor(col)
             picker = false
@@ -202,7 +211,7 @@ private fun HeaderAction(icon: ImageVector, label: String, tint: Color, on: Bool
             .semantics { contentDescription = label }.clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+        Icon(if (on) com.iambishistha.omanote.ui.icons.Phosphor.fill(icon) else icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
     }
 }
 

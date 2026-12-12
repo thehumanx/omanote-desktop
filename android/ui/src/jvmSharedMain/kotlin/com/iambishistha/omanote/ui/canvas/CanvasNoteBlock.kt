@@ -22,7 +22,7 @@ import com.iambishistha.omanote.domain.normalizeLegacyNoteBodyForTiptap
 import com.iambishistha.omanote.editor.ui.BlockEditor
 import com.iambishistha.omanote.ui.components.RichTextPreview
 import androidx.compose.foundation.verticalScroll
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.notes.noteEditorState
 import com.iambishistha.omanote.ui.notes.noteMarkdown
 import com.iambishistha.omanote.ui.theme.Radius
@@ -40,8 +40,8 @@ fun CanvasNoteBlock(note: Note, onSave: (Note, String) -> Unit, onDelete: (Note)
     GestureRow(
         onDelete = { onDelete(note) },
         menu = listOf(
-            RowMenuEntry("Edit", Lucide.Pencil) { editing = true; onEditingChange(true) },
-            RowMenuEntry("Delete", Lucide.Trash2, destructive = true) { onDelete(note) },
+            RowMenuEntry("Edit", Phosphor.PencilSimple) { editing = true; onEditingChange(true) },
+            RowMenuEntry("Delete", Phosphor.Trash, destructive = true) { onDelete(note) },
         ),
         modifier = Modifier.fillMaxWidth(),
     ) {

@@ -1,7 +1,12 @@
 package com.iambishistha.omanote.platform
 
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.geometry.isSpecified
@@ -49,7 +54,9 @@ private fun load(model: Any): ImageBitmap? {
     val bytes = when (model) {
         is File -> model.takeIf { it.isFile }?.readBytes()
         is String -> if (model.startsWith("http://") || model.startsWith("https://")) {
-            client.newCall(Request.Builder().url(model).build()).execute().use { r -> if (r.isSuccessful) r.body?.bytes() else null }
+            val fetch = { client.newCall(Request.Builder().url(model).build()).execute().use { r -> if (r.isSuccessful) r.body?.bytes() else null } }
+            // On disk, so a link's picture isn't downloaded again every time omanote starts.
+            RemoteImages.cache?.get(model, fetch) ?: if (RemoteImages.cache == null) fetch() else null
         } else File(model).takeIf { it.isFile }?.readBytes()
         else -> null
     } ?: return null
@@ -151,15 +158,30 @@ actual val isDesktop: Boolean = true
  * One overlay drawn by [MenuHost]: a dialog layer or a menu. It stays after its caller lets it go
  * ([shown] false) for as long as its closing animation runs, then leaves.
  */
-private class Overlay(val id: Long, val menu: Boolean) {
+internal class Overlay(val id: Long, val menu: Boolean) {
     var shown by androidx.compose.runtime.mutableStateOf(true)
     var locals by androidx.compose.runtime.mutableStateOf<androidx.compose.runtime.CompositionLocalContext?>(null)
     var content by androidx.compose.runtime.mutableStateOf<@Composable () -> Unit>({})
     var onDismiss: () -> Unit = {}
 }
 
-private val overlays = androidx.compose.runtime.mutableStateListOf<Overlay>()
-private var nextOverlay = 0L
+/**
+ * One pane's overlays (dialogs, sheets, menus), drawn by its [MenuHost]. Each [OverlayArea] has its
+ * own, so an overlay only ever shows in the pane it was opened in (never in another window or an
+ * offscreen scene's).
+ */
+class OverlayStack {
+    internal val overlays = androidx.compose.runtime.mutableStateListOf<Overlay>()
+
+    /** Whether a dialog, sheet or menu is open here. */
+    fun layerOpen(): Boolean = overlays.any { it.shown }
+}
+
+/** The overlays of the pane being composed; a scene without an [OverlayArea] shares this default one. */
+private val defaultOverlays = OverlayStack()
+val LocalOverlayStack = androidx.compose.runtime.staticCompositionLocalOf { defaultOverlays }
+
+private val nextOverlay = java.util.concurrent.atomic.AtomicLong()
 
 /**
  * Keeps an overlay in [MenuHost] while its caller shows it, with the theme and settings of where it
@@ -168,29 +190,67 @@ private var nextOverlay = 0L
 @Composable
 private fun rememberOverlay(menu: Boolean, onDismiss: () -> Unit, content: @Composable () -> Unit) {
     val locals = androidx.compose.runtime.currentCompositionLocalContext
-    val overlay = remember { Overlay(nextOverlay++, menu) }
+    val stack = LocalOverlayStack.current
+    val overlay = remember { Overlay(nextOverlay.getAndIncrement(), menu) }
     overlay.locals = locals
     overlay.content = content
     overlay.onDismiss = onDismiss
     androidx.compose.runtime.DisposableEffect(overlay) {
-        overlays += overlay
+        stack.overlays += overlay
         onDispose { overlay.shown = false }
+    }
+}
+
+/** Whether omanote has a layer open in [stack] (a dialog, sheet or menu), or the composer: Escape closes it before an open link. */
+fun layerOpen(stack: OverlayStack): Boolean = OpenLayers.composer || stack.layerOpen()
+
+/** The part of the window omanote's overlays may use, in window pixels; null means the whole window. */
+val LocalOverlayArea = androidx.compose.runtime.compositionLocalOf<androidx.compose.ui.unit.IntRect?> { null }
+
+/**
+ * omanote's own pane: [content], then its overlays (dialogs, menus) drawn inside it, clipped to it.
+ * With a page open beside omanote, nothing omanote draws crosses onto the page.
+ */
+@Composable
+fun OverlayArea(stack: OverlayStack = remember { OverlayStack() }, content: @Composable () -> Unit) {
+    var area by remember { androidx.compose.runtime.mutableStateOf<androidx.compose.ui.unit.IntRect?>(null) }
+    androidx.compose.foundation.layout.Box(
+        Modifier.fillMaxSize().clipToBounds().onGloballyPositioned { c ->
+            val b = c.boundsInWindow()
+            area = androidx.compose.ui.unit.IntRect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
+        }.pointerInput(Unit) {
+            // Every press, seen first and left for whatever it lands on: a menu it opens starts here.
+            awaitPointerEventScope {
+                while (true) {
+                    val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                    if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Press) {
+                        val origin = area?.let { androidx.compose.ui.geometry.Offset(it.left.toFloat(), it.top.toFloat()) } ?: androidx.compose.ui.geometry.Offset.Zero
+                        e.changes.firstOrNull()?.let { PointerAnchor.at = origin + it.position }
+                    }
+                }
+            }
+        },
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalOverlayArea provides area, LocalOverlayStack provides stack) {
+            content()
+            MenuHost()
+        }
     }
 }
 
 /** Draws the window's overlays (dialogs, then menus) over everything; the desktop window puts this at its root. */
 @Composable
 fun MenuHost() {
+    val overlays = LocalOverlayStack.current.overlays
     for (overlay in overlays.toList()) androidx.compose.runtime.key(overlay.id) {
         val state = remember { androidx.compose.animation.core.MutableTransitionState(false) }
         state.targetState = overlay.shown
         androidx.compose.animation.AnimatedVisibility(
             state,
             enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(if (overlay.menu) 120 else 180)),
-            // Closing: it fades and drops a little (a menu just fades), as the phone's windows leave.
-            exit = if (overlay.menu) androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(110))
-            else androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)) +
-                androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(220)) { it / 8 },
+            // Closing: it fades where it is. The layer holds the dim as well as the card, so a drop
+            // here slid the whole dimmed window down with it.
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(if (overlay.menu) 110 else 150)),
         ) {
             val locals = overlay.locals
             val body: @Composable () -> Unit = {
@@ -216,13 +276,16 @@ actual fun AnchoredMenu(label: String, onDismiss: () -> Unit, width: androidx.co
 @Composable
 private fun MenuPopup(label: String, at: androidx.compose.ui.geometry.Offset, onDismiss: () -> Unit, width: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) {
     val density = androidx.compose.ui.platform.LocalDensity.current
+    val pane = LocalOverlayArea.current
     val position = object : androidx.compose.ui.window.PopupPositionProvider {
         override fun calculatePosition(anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize, layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize): androidx.compose.ui.unit.IntOffset {
-            // At the click, kept inside the window: flipped left or up where it would run off.
-            val x0 = if (at.isSpecified) at.x.toInt() else (windowSize.width - popupContentSize.width) / 2
-            val y0 = if (at.isSpecified) at.y.toInt() else (windowSize.height - popupContentSize.height) / 2
-            val x = if (x0 + popupContentSize.width > windowSize.width) (x0 - popupContentSize.width).coerceAtLeast(0) else x0
-            val y = if (y0 + popupContentSize.height > windowSize.height) (windowSize.height - popupContentSize.height).coerceAtLeast(0) else y0
+            // At the click, kept inside omanote's pane (the window, when no page is open beside it):
+            // flipped left or up where it would run off.
+            val area = pane ?: androidx.compose.ui.unit.IntRect(0, 0, windowSize.width, windowSize.height)
+            val x0 = if (at.isSpecified) at.x.toInt() else area.left + (area.width - popupContentSize.width) / 2
+            val y0 = if (at.isSpecified) at.y.toInt() else area.top + (area.height - popupContentSize.height) / 2
+            val x = if (x0 + popupContentSize.width > area.right) (x0 - popupContentSize.width).coerceAtLeast(area.left) else x0
+            val y = if (y0 + popupContentSize.height > area.bottom) (area.bottom - popupContentSize.height).coerceAtLeast(area.top) else y0
             return androidx.compose.ui.unit.IntOffset(x, y)
         }
     }
@@ -256,3 +319,6 @@ actual fun sidewaysButton(event: androidx.compose.ui.input.pointer.PointerEvent)
     event.button == androidx.compose.ui.input.pointer.PointerButton.Forward -> 1
     else -> 0
 }
+
+actual fun androidx.compose.ui.Modifier.resizeCursor(): androidx.compose.ui.Modifier =
+    pointerHoverIcon(androidx.compose.ui.input.pointer.PointerIcon(java.awt.Cursor(java.awt.Cursor.E_RESIZE_CURSOR)))

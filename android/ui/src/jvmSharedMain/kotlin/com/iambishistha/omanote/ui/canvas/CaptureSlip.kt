@@ -34,7 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.iambishistha.omanote.ui.composer.DraftMode
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.OverlayColors
 import com.iambishistha.omanote.ui.theme.Omanote
 
@@ -103,7 +103,7 @@ fun CaptureSlip(prompt: String, onOpen: (DraftMode?) -> Unit, modifier: Modifier
             Text(prompt, color = c.inkMuted, fontSize = 15.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
         Box(Modifier.padding(start = 8.dp).size(36.dp).chromeBead(CircleShape, elevation = 2.dp), contentAlignment = Alignment.Center) {
-            Icon(Lucide.Plus, contentDescription = null, tint = c.navActiveInk, modifier = Modifier.size(18.dp))
+            Icon(Phosphor.Plus, contentDescription = null, tint = c.navActiveInk, modifier = Modifier.size(18.dp))
         }
     }
 }

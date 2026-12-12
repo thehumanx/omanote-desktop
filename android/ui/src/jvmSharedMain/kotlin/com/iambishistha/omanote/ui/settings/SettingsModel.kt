@@ -45,6 +45,7 @@ class SettingsModel(
     fun setOpenLinksInApp(on: Boolean) = store.update { it.copy(openLinksInApp = on) }
     fun setLinkStyle(style: String) = store.update { it.copy(linkStyle = style) }
     fun setEdgeBlur(on: Boolean) = store.update { it.copy(edgeBlur = on) }
+    fun setSidebarStyle(style: String) = store.update { it.copy(sidebarStyle = style) }
     fun setSceneGrain(grain: String) = store.update { it.copy(sceneGrain = grain) }
     fun setTexture(texture: String) = store.update { it.copy(texture = texture) }
 

@@ -51,7 +51,7 @@ import androidx.compose.ui.unit.sp
 import com.iambishistha.omanote.domain.fromDateKey
 import com.iambishistha.omanote.domain.toDateKey
 import com.iambishistha.omanote.ui.components.Sheet
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Motion
 import com.iambishistha.omanote.ui.theme.Omanote
 import kotlinx.coroutines.launch
@@ -119,15 +119,15 @@ fun DayJumpSheet(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(if (months) "${month.year}" else month.format(MONTH_LABEL), color = c.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Icon(Lucide.ChevronDown, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = chevron })
+                    Icon(Phosphor.CaretDown, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = chevron })
                 }
                 Box(Modifier.weight(1f))
                 fun step(by: Int) {
                     if (months) { month = month.plusYears(by.toLong()).let { if (it > last) last else if (it < first) first else it }; return }
                     scope.launch { slideMonth(slide, by) { month = month.plusMonths(by.toLong()) } }
                 }
-                MonthStep(if (months) "Previous year" else "Previous month", Lucide.ChevronLeft, canPrev) { step(-1) }
-                MonthStep(if (months) "Next year" else "Next month", Lucide.ChevronRight, canNext) { step(1) }
+                MonthStep(if (months) "Previous year" else "Previous month", Phosphor.CaretLeft, canPrev) { step(-1) }
+                MonthStep(if (months) "Next year" else "Next month", Phosphor.CaretRight, canNext) { step(1) }
             }
             if (months) {
                 MonthGrid(month, first, last, activity) { month = it; months = false }

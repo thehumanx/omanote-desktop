@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,7 +42,8 @@ import com.iambishistha.omanote.ui.components.ButtonVariant
 import com.iambishistha.omanote.ui.components.ConfirmDialog
 import com.iambishistha.omanote.ui.components.DialogAction
 import com.iambishistha.omanote.ui.components.OButton
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
+import com.iambishistha.omanote.ui.theme.Motion
 import com.iambishistha.omanote.ui.theme.Omanote
 import com.iambishistha.omanote.ui.scene.reducedMotion
 
@@ -87,7 +89,7 @@ fun SyncSection(state: SyncSettingsState, onPair: () -> Unit, onUnpair: (String)
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(Lucide.Monitor, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(18.dp))
+            Icon(Phosphor.Monitor, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(18.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(d.name, color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 val last = d.lastSyncedAt?.let { formatLastSynced(it, state.now) }
@@ -125,7 +127,7 @@ fun SyncSection(state: SyncSettingsState, onPair: () -> Unit, onUnpair: (String)
         if (state.devices.isEmpty()) {
             Text("${com.iambishistha.omanote.platform.forDevice("Pair your computer or another phone", "Pair your phone or another computer")} once; then, whenever both have omanote open on the same Wi-Fi, what you write on one shows up on the other.", color = c.inkFaint, fontSize = 13.sp, lineHeight = 18.sp)
         }
-        OButton("Pair a device", onPair, variant = ButtonVariant.Soft, icon = Lucide.Plus)
+        OButton("Pair a device", onPair, variant = ButtonVariant.Soft, icon = Phosphor.Plus)
     }
     unpairing?.let { d ->
         ConfirmDialog(
@@ -141,11 +143,24 @@ fun SyncSection(state: SyncSettingsState, onPair: () -> Unit, onUnpair: (String)
 }
 
 /**
- * On the avatar's corner: a turning mark while a sync runs, then a tick ("Synced" to a screen
- * reader) for a moment; nothing when no device is paired or nothing is happening.
+ * On the avatar's corner, once a device is paired: a dot, green while a paired device is connected
+ * (same Wi-Fi, omanote open on both) and grey when none is. While a sync runs a turning mark takes
+ * its place, then a tick ("Synced" to a screen reader) for a moment. Nothing when no device is paired.
+ *
+ * [ring] is the colour behind the avatar, cut around the dot so it reads apart from the photo;
+ * [dotOffset] and [badgeOffset] move each from the caller's bottom-end corner (positive: outward).
  */
 @Composable
-fun SyncMark(status: SyncStatus, hasPeers: Boolean) {
+fun SyncMark(
+    status: SyncStatus,
+    hasPeers: Boolean,
+    connected: Boolean = false,
+    ring: androidx.compose.ui.graphics.Color = Omanote.colors.canvas,
+    dotSize: androidx.compose.ui.unit.Dp = 10.dp,
+    dotOffset: androidx.compose.ui.unit.Dp = 0.dp,
+    badgeSize: androidx.compose.ui.unit.Dp = 20.dp,
+    badgeOffset: androidx.compose.ui.unit.Dp = 0.dp,
+) {
     if (!hasPeers) return
     val c = Omanote.colors
     var showSynced by remember { mutableStateOf(false) }
@@ -153,23 +168,30 @@ fun SyncMark(status: SyncStatus, hasPeers: Boolean) {
         if (status is SyncStatus.Synced) { showSynced = true; kotlinx.coroutines.delay(2_000); showSynced = false }
     }
     val syncing = status == SyncStatus.Syncing
-    if (!syncing && !showSynced) return
     val badge = androidx.compose.foundation.shape.CircleShape
+    if (!syncing && !showSynced) {
+        val fill by androidx.compose.animation.animateColorAsState(if (connected) c.successSolid else c.inkFaint, tween(Motion.SLOW, easing = Motion.EaseOut), label = "sync-dot")
+        androidx.compose.foundation.layout.Box(
+            Modifier.offset(dotOffset, dotOffset).size(dotSize + 4.dp).clip(badge).background(ring).padding(2.dp).clip(badge).background(fill).testTag("sync-dot")
+                .semantics { contentDescription = if (connected) "Connected to a paired device" else "No paired device connected" },
+        )
+        return
+    }
     androidx.compose.foundation.layout.Box(
-        Modifier.size(20.dp).clip(badge).background(c.surfaceRaised).border(1.dp, c.line, badge).testTag("sync-mark")
+        Modifier.offset(badgeOffset, badgeOffset).size(badgeSize).clip(badge).background(c.surfaceRaised).border(1.dp, c.line, badge).testTag("sync-mark")
             .semantics { contentDescription = if (syncing) "Syncing" else "Synced" },
         contentAlignment = Alignment.Center,
     ) {
         if (syncing) {
             val turn = if (reducedMotion()) 0f else rememberInfiniteTransition(label = "sync").animateFloat(0f, -360f, infiniteRepeatable(tween(1_200, easing = LinearEasing), RepeatMode.Restart), label = "turn").value
-            Icon(Lucide.RotateCcw, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(12.dp).rotate(turn))
+            Icon(Phosphor.ArrowCounterClockwise, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(badgeSize * 0.6f).rotate(turn))
         } else {
-            Icon(Lucide.Check, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(12.dp))
+            Icon(Phosphor.Check, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(badgeSize * 0.6f))
         }
     }
 }
 
-/** Sync's state for the avatar's mark: provided by the activity, empty in tests and the walkthrough. */
-data class SyncMarkState(val status: SyncStatus = SyncStatus.Idle, val hasPeers: Boolean = false)
+/** Sync's state for the avatar's mark: provided by the activity, empty in tests and the walkthrough. [connected]: a paired device is connected now. */
+data class SyncMarkState(val status: SyncStatus = SyncStatus.Idle, val hasPeers: Boolean = false, val connected: Boolean = false)
 
 val LocalSyncMark = androidx.compose.runtime.compositionLocalOf { SyncMarkState() }

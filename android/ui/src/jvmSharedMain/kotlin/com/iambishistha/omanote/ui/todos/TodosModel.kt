@@ -24,7 +24,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-enum class FolderSortKey(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) { Alphabetical("Alphabetically", com.iambishistha.omanote.ui.icons.Lucide.ArrowDownAZ), LastUpdated("Last updated", com.iambishistha.omanote.ui.icons.Lucide.History), TotalTodos("Most todos", com.iambishistha.omanote.ui.icons.Lucide.ArrowDownWideNarrow) }
+enum class FolderSortKey(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) { Alphabetical("Alphabetically", com.iambishistha.omanote.ui.icons.Phosphor.SortAscending), LastUpdated("Last updated", com.iambishistha.omanote.ui.icons.Phosphor.ClockCounterClockwise), TotalTodos("Most todos", com.iambishistha.omanote.ui.icons.Phosphor.SortDescending) }
 
 data class FolderSort(val key: FolderSortKey = FolderSortKey.LastUpdated, val descending: Boolean = true)
 

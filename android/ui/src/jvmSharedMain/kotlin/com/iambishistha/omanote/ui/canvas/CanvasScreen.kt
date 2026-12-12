@@ -60,7 +60,7 @@ import androidx.compose.ui.unit.sp
 import com.iambishistha.omanote.domain.FeedItem
 import com.iambishistha.omanote.domain.Todo
 import com.iambishistha.omanote.domain.TodoFolder
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.shell.Notice
 import com.iambishistha.omanote.ui.shell.SystemNotice
 import com.iambishistha.omanote.ui.shell.ToastQueue
@@ -372,7 +372,7 @@ fun OverdueSection(
                 contentAlignment = Alignment.Center,
             ) { Text("${overdue.size}", color = c.inkMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
             Box(Modifier.weight(1f).height(1.dp).background(c.line))
-            Icon(Lucide.ChevronDown, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(16.dp).rotate(rotation))
+            Icon(Phosphor.CaretDown, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(16.dp).rotate(rotation))
         }
         if (!collapsed) {
             if (daysAway > 1) Text("You were away $daysAway days. These are still open.", color = c.inkMuted, fontSize = 14.sp)
@@ -447,9 +447,9 @@ private fun OverdueSheet(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (overdue.any { it.recurrence == null }) {
-                    com.iambishistha.omanote.ui.components.OButton("Move all to today", { onMoveAllToToday(overdue) }, Modifier.testTag("overdue-move-all"), variant = com.iambishistha.omanote.ui.components.ButtonVariant.Soft, icon = Lucide.Sunrise)
+                    com.iambishistha.omanote.ui.components.OButton("Move all to today", { onMoveAllToToday(overdue) }, Modifier.testTag("overdue-move-all"), variant = com.iambishistha.omanote.ui.components.ButtonVariant.Soft, icon = Phosphor.SunHorizon)
                 }
-                com.iambishistha.omanote.ui.components.OButton("Tick all", { confirmingTick = true }, Modifier.testTag("overdue-tick-all"), variant = com.iambishistha.omanote.ui.components.ButtonVariant.Soft, icon = Lucide.CheckCheck)
+                com.iambishistha.omanote.ui.components.OButton("Tick all", { confirmingTick = true }, Modifier.testTag("overdue-tick-all"), variant = com.iambishistha.omanote.ui.components.ButtonVariant.Soft, icon = Phosphor.Checks)
             }
         }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp)) {

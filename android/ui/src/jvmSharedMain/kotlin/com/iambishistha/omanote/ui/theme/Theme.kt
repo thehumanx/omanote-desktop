@@ -136,7 +136,7 @@ fun OmanoteTheme(dark: Boolean = isSystemInDarkTheme(), scene: Boolean = false, 
             surfaceTint = colors.surface,
         )
     }
-    CompositionLocalProvider(LocalOmanoteColors provides colors, LocalBaseColors provides base, LocalSceneOn provides scene, LocalDarkTheme provides dark, LocalPowerSave provides rememberPowerSave()) {
+    CompositionLocalProvider(LocalOmanoteColors provides colors, LocalBaseColors provides base, LocalSceneOn provides scene, LocalSceneId provides (if (scene) sceneId else "none"), LocalDarkTheme provides dark, LocalPowerSave provides rememberPowerSave()) {
         MaterialTheme(colorScheme = scheme, typography = if (fontFamily == "sans") OmanoteTypography else omanoteTypography(fontFamily)) {
             // Rounded press wash everywhere, in place of Material's square ripple.
             CompositionLocalProvider(LocalIndication provides RoundedPress, LocalTitleFont provides titleFont(fontFamily), content = content)

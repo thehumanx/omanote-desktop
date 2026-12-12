@@ -20,6 +20,9 @@ Open **Settings** from the bottom of the sidebar, or press Ctrl+,.
 - In dark mode, sheets and menus take on the painting's colour.
 - **Texture strength:** under Background, when a texture is on.
 - **Blur at the edges:** lists blur as they fade out at the top and bottom.
+<!-- desktop -->
+- **Sidebar:** List shows the sections by name; Tiles puts them in a grid at the top of the sidebar, with more room below for open pages and pinned links.
+<!-- /desktop -->
 
 ## Todos and links
 
@@ -29,6 +32,7 @@ Open **Settings** from the bottom of the sidebar, or press Ctrl+,.
 <!-- /phone -->
 <!-- desktop -->
 - **Click anywhere on a todo to tick it:** when off, only the circle ticks a todo.
+- **Open links in app:** links open in a panel beside omanote. When off, they open in your browser.
 <!-- /desktop -->
 - **Link style:** Link, Compact or Card, for how saved links look everywhere.
 

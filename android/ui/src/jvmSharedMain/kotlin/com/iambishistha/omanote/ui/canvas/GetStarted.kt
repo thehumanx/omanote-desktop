@@ -36,7 +36,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.iambishistha.omanote.ui.composer.DraftMode
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.scene.reducedMotion
 import com.iambishistha.omanote.ui.theme.Omanote
 import com.iambishistha.omanote.ui.theme.SurfaceRadius
@@ -147,7 +147,7 @@ fun GetStartedSection(state: GetStartedState, onOpen: (DraftMode) -> Unit, onDis
                 if (!state.allDone) Box(
                     Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onDismiss).semantics { contentDescription = "Hide Get started" },
                     contentAlignment = Alignment.Center,
-                ) { Icon(Lucide.X, null, tint = c.inkFaint, modifier = Modifier.size(14.dp)) }
+                ) { Icon(Phosphor.X, null, tint = c.inkFaint, modifier = Modifier.size(14.dp)) }
             }
             val shape = RoundedCornerShape(SurfaceRadius)
             Column(Modifier.fillMaxWidth().clip(shape).background(c.surface).border(1.dp, c.line, shape)) {

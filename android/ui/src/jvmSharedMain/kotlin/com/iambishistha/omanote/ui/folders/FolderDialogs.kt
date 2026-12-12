@@ -103,7 +103,7 @@ fun FolderDialog(
         }
     }
     if (picking) {
-        com.iambishistha.omanote.ui.components.IconPickerSheet(name.trim().ifEmpty { "New folder" }, icon, color, com.iambishistha.omanote.ui.icons.Lucide.Folder, onSave = { i, col ->
+        com.iambishistha.omanote.ui.components.IconPickerSheet(name.trim().ifEmpty { "New folder" }, icon, color, com.iambishistha.omanote.ui.icons.Phosphor.Folder, onSave = { i, col ->
             icon = i.orEmpty()
             color = col
             picking = false

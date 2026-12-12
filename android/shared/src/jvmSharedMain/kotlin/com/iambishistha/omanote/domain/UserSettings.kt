@@ -19,6 +19,8 @@ data class UserSettings(
     val linkStyle: String = "card",
     /** Scrolling content blurs as it fades at the top and bottom edges (on), or only fades (off). Phone only. */
     val edgeBlur: Boolean = true,
+    /** The desktop sidebar's sections: "list" (rows) or "tiles" (a grid at the top). Desktop only. */
+    val sidebarStyle: String = "list",
     val reminderLeadMinutes: Int = 0,
     val defaultSnoozeMinutes: Int = 10,
     val onboardingCompleted: Boolean = false,
@@ -27,6 +29,7 @@ data class UserSettings(
 
 val THEME_MODES = listOf("system", "light", "dark")
 val LINK_STYLES = listOf("link", "compact", "card")
+val SIDEBAR_STYLES = listOf("list", "tiles")
 
 /** The longest name kept: a first name, not a paragraph. */
 const val MAX_NAME_LENGTH = 40

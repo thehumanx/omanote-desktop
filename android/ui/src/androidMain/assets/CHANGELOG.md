@@ -14,7 +14,7 @@ What changed in omanote for Android and desktop, newest first.
 - **Write it the way you'd say it.** "Pay rent on the 1st" or "gym every Monday at 7" gets its date, its repeat and its reminder.
 - **Notes and pages.** A line, a list, or a full page with headings, checklists, links and pictures. Pin the ones you keep coming back to.
 - **Links with previews.** Paste a link, or share it from another app on your phone (Android), and it keeps the page's title and picture. Choose Link, Compact or Card.
-- **Sync on your Wi-Fi.** Pair your phone and computer once by scanning a code. Whenever both are open on the same Wi-Fi, what you write on one shows up on the other within seconds, with no account and no server. A page or note changed on both keeps both copies.
-- **On your computer.** omanote for Windows, Mac and Linux, with a sidebar, menus where you click, keyboard shortcuts, and updates that install themselves (desktop).
+- **Sync on your Wi-Fi.** Pair your phone and computer once by scanning a code. Whenever both are open on the same Wi-Fi, what you write on one shows up on the other within seconds, with no account and no server, and a dot on your picture shows when the other one is connected. A page or note changed on both keeps both copies.
+- **On your computer.** omanote for Windows, Mac and Linux. Links and pages open beside what you're doing, in panels you drag to the width you like; pin a link or keep a page as a tab in the sidebar. Menus where you click, keyboard shortcuts (Ctrl+Enter saves), and updates that install themselves (desktop).
 - **Tags, search and insights.** Type #trip anywhere and see which tags go together; search everything, pages included; see your streak and the hours you tend to write.
 - **Yours to keep.** Everything stays on your devices. Export saves it all to one file you can read without omanote, and Trash keeps deleted things for 30 days.

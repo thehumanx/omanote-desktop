@@ -26,6 +26,7 @@ When a note runs long, choose **New page**: what you wrote moves into a new page
 <!-- /phone -->
 <!-- desktop -->
 - **Pages** is in the sidebar.
+- A page opens beside the screen you're on, and gets a tab under **Open pages** in the sidebar until you close it.
 <!-- /desktop -->
 - Pictures over 800 KB are made smaller to save space.
 

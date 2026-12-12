@@ -55,6 +55,9 @@ expect fun currentWindowKey(): Any
 /** Whether a surface can blur what's behind it (Android 12+; the desktop always). */
 expect val canBlurBehind: Boolean
 
+/** The sideways-resize pointer over a divider (the desktop); nothing where there's no pointer. */
+expect fun androidx.compose.ui.Modifier.resizeCursor(): androidx.compose.ui.Modifier
+
 /**
  * Opens the system's photo picker. [onPicked] gets the picked image's bytes and type, or null when
  * it couldn't be read (over [maxBytes], or unreadable); a cancelled pick calls nothing.
@@ -89,6 +92,11 @@ fun forDevice(phone: String, desktop: String): String = if (isDesktop) desktop e
 /** Where the pointer last went down, in the window (desktop): a menu opens there. */
 object PointerAnchor {
     var at by androidx.compose.runtime.mutableStateOf(androidx.compose.ui.geometry.Offset.Unspecified)
+}
+
+/** Layers of the app's own open right now, for the desktop window's Escape (which closes them before an open link). */
+object OpenLayers {
+    @Volatile var composer: Boolean = false
 }
 
 /**

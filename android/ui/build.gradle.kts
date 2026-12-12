@@ -76,7 +76,8 @@ kotlin {
 
 android {
     namespace = "com.iambishistha.omanote.ui"
-    compileSdk = 36
+    compileSdk = 37
+    compileSdkMinor = 1
     defaultConfig { minSdk = 26 }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

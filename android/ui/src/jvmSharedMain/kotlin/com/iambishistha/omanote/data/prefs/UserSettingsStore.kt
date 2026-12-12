@@ -33,6 +33,7 @@ class UserSettingsStore(private val prefs: SharedPreferences) {
             .putBoolean("openLinksInApp", next.openLinksInApp)
             .putString("linkStyle", next.linkStyle)
             .putBoolean("edgeBlur", next.edgeBlur)
+            .putString("sidebarStyle", next.sidebarStyle)
             .putInt("reminderLeadMinutes", next.reminderLeadMinutes)
             .putInt("defaultSnoozeMinutes", next.defaultSnoozeMinutes)
             .putBoolean("onboardingCompleted", next.onboardingCompleted)
@@ -57,6 +58,7 @@ class UserSettingsStore(private val prefs: SharedPreferences) {
             openLinksInApp = prefs.getBoolean("openLinksInApp", d.openLinksInApp),
             linkStyle = str("linkStyle", com.iambishistha.omanote.domain.LINK_STYLES, d.linkStyle),
             edgeBlur = prefs.getBoolean("edgeBlur", d.edgeBlur),
+            sidebarStyle = str("sidebarStyle", com.iambishistha.omanote.domain.SIDEBAR_STYLES, d.sidebarStyle),
             reminderLeadMinutes = int("reminderLeadMinutes", REMINDER_LEAD_MINUTES, d.reminderLeadMinutes),
             defaultSnoozeMinutes = int("defaultSnoozeMinutes", DEFAULT_SNOOZE_MINUTES, d.defaultSnoozeMinutes),
             onboardingCompleted = prefs.getBoolean("onboardingCompleted", d.onboardingCompleted),

@@ -20,7 +20,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.DangerPress
 import com.iambishistha.omanote.ui.theme.Omanote
 
@@ -76,5 +76,5 @@ private fun DeleteButton(onDelete: () -> Unit) {
             .clickable(interactionSource = null, indication = DangerPress, onClick = onDelete)
             .semantics { contentDescription = "Delete"; role = Role.Button },
         contentAlignment = Alignment.Center,
-    ) { Icon(Lucide.Trash2, contentDescription = null, tint = c.dangerInk, modifier = Modifier.size(18.dp)) }
+    ) { Icon(Phosphor.Trash, contentDescription = null, tint = c.dangerInk, modifier = Modifier.size(18.dp)) }
 }

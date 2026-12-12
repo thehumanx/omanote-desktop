@@ -34,7 +34,7 @@ import com.iambishistha.omanote.platform.RemoteImage
 import com.iambishistha.omanote.domain.Bookmark
 import com.iambishistha.omanote.domain.LinkPreview
 import com.iambishistha.omanote.domain.extractAllPreviewableUrls
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Omanote
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -82,13 +82,13 @@ fun LinkPreviewCard(preview: LinkPreview, modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.size(80.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, c.line, RoundedCornerShape(8.dp)).background(c.surfaceMuted), contentAlignment = Alignment.Center) {
-            Icon(Lucide.Bookmark, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(24.dp))
+            Icon(Phosphor.BookmarkSimple, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(24.dp))
             preview.thumbnailUrl?.let { RemoteImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(80.dp)) }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.size(16.dp).clip(RoundedCornerShape(3.dp)).background(c.surfaceMuted), contentAlignment = Alignment.Center) {
-                    Icon(Lucide.Bookmark, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(12.dp))
+                    Icon(Phosphor.BookmarkSimple, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(12.dp))
                     preview.faviconUrl?.let { RemoteImage(model = it, contentDescription = null, modifier = Modifier.size(16.dp)) }
                 }
                 Text(preview.siteName ?: preview.url, color = c.inkFaint, fontSize = 12.sp, fontWeight = FontWeight.Medium, textDecoration = TextDecoration.Underline, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -70,7 +70,7 @@ import com.iambishistha.omanote.domain.hashtagColor
 import com.iambishistha.omanote.ui.canvas.CanvasEventBlock
 import com.iambishistha.omanote.ui.canvas.CanvasModel
 import com.iambishistha.omanote.ui.canvas.CanvasNoteBlock
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.shell.BottomNavClearance
 import com.iambishistha.omanote.ui.shell.ToastQueue
 import com.iambishistha.omanote.ui.theme.LocalDarkTheme
@@ -113,7 +113,7 @@ fun ExploreScreen(model: ExploreModel, canvas: CanvasModel, toasts: ToastQueue) 
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(24.dp).clip(CircleShape).clickable { infoOpen = true }.semantics { contentDescription = "About Tags"; role = Role.Button }, contentAlignment = Alignment.Center) {
-                    Icon(Lucide.Info, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(16.dp))
+                    Icon(Phosphor.Info, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(16.dp))
                 }
                 if (state.tags.isNotEmpty()) ComboTrigger(state.tags, filter, onOpen = { comboOpen = !comboOpen }, onClear = { model.filter.value = emptyList() })
             }
@@ -299,8 +299,8 @@ private fun ComboTrigger(tags: List<HashtagCount>, selected: List<String>, onOpe
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(label, color = c.inkMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-        if (selected.isNotEmpty()) Icon(Lucide.X, contentDescription = "Clear selection", tint = c.inkFaint, modifier = Modifier.size(12.dp).clickable(onClick = onClear))
-        Icon(Lucide.ChevronDown, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(12.dp))
+        if (selected.isNotEmpty()) Icon(Phosphor.X, contentDescription = "Clear selection", tint = c.inkFaint, modifier = Modifier.size(12.dp).clickable(onClick = onClear))
+        Icon(Phosphor.CaretDown, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(12.dp))
     }
 }
 
@@ -324,7 +324,7 @@ private fun ComboDropdownContent(tags: List<HashtagCount>, selected: List<String
                 .clickable(remember { MutableInteractionSource() }, indication = null) {},
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Lucide.Search, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(14.dp))
+                Icon(Phosphor.MagnifyingGlass, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(14.dp))
                 Box(Modifier.weight(1f)) {
                     BasicTextField(query, { query = it }, singleLine = true, textStyle = TextStyle(color = c.ink, fontSize = 12.sp, fontFamily = androidx.compose.material3.MaterialTheme.typography.bodyLarge.fontFamily), cursorBrush = SolidColor(c.ink), modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Search hashtags" })
                     if (query.isEmpty()) Text("Search tags", color = c.inkFaint, fontSize = 12.sp)
@@ -352,7 +352,7 @@ private fun ComboDropdownContent(tags: List<HashtagCount>, selected: List<String
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Box(Modifier.size(14.dp).clip(RoundedCornerShape(4.dp)).background(if (checked) hex(color.lightText) else c.surfaceMuted).border(1.dp, c.line, RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
-                            if (checked) Icon(Lucide.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(10.dp))
+                            if (checked) Icon(Phosphor.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(10.dp))
                         }
                         Text("#${t.nameLower}", Modifier.weight(1f), color = c.ink, fontSize = 12.sp)
                         Text("${t.count}", color = c.inkFaint, fontSize = 11.sp)
@@ -390,7 +390,7 @@ private fun TaggedSheetContent(tag: String, artifacts: List<TaggedArtifact>, can
                     Text("${artifacts.size} ${if (artifacts.size == 1) "item" else "items"}", color = c.inkFaint, fontSize = 12.sp)
                 }
                 Box(Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onClose).semantics { contentDescription = "Close"; role = Role.Button }, contentAlignment = Alignment.Center) {
-                    Icon(Lucide.X, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(16.dp))
+                    Icon(Phosphor.X, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(16.dp))
                 }
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
@@ -418,7 +418,7 @@ private fun InfoDialogContent(onClose: () -> Unit) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(com.iambishistha.omanote.ui.theme.SurfaceRadius)).background(c.surface).padding(24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Text("Your tags", Modifier.weight(1f), color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Icon(Lucide.X, contentDescription = "Close", tint = c.inkFaint, modifier = Modifier.size(16.dp).clickable(onClick = onClose))
+                Icon(Phosphor.X, contentDescription = "Close", tint = c.inkFaint, modifier = Modifier.size(16.dp).clickable(onClick = onClose))
             }
             Text("How your hashtags connect.", color = c.inkFaint, fontSize = 12.sp)
             Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {

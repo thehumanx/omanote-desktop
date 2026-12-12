@@ -29,7 +29,7 @@ import com.iambishistha.omanote.domain.Page
 import com.iambishistha.omanote.domain.pageCardMeta
 import com.iambishistha.omanote.ui.components.LocalClock
 import com.iambishistha.omanote.ui.components.folderColorStyle
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Omanote
 import com.iambishistha.omanote.ui.theme.Radius
 import com.iambishistha.omanote.ui.components.GestureRow
@@ -55,7 +55,7 @@ fun PageCard(page: Page, onOpen: () -> Unit, onToggleHidden: (() -> Unit)?, onTo
         ) {
             // Inside the card's corner and 12dp padding: a smaller corner, so the two don't meet as a seam.
             Box(Modifier.size(36.dp).clip(RoundedCornerShape(Radius.appField)).background(style?.surface ?: c.surfaceMuted), contentAlignment = Alignment.Center) {
-                com.iambishistha.omanote.ui.components.IconValue(page.icon, Lucide.FileText, 16.dp, style?.ink ?: c.inkFaint)
+                com.iambishistha.omanote.ui.components.IconValue(page.icon, Phosphor.FileText, 16.dp, style?.ink ?: c.inkFaint)
             }
             Text(page.title?.trim()?.takeIf { it.isNotEmpty() } ?: "Untitled page", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(pageCardMeta(page, LocalClock.current.now(), LocalClock.current.zone), color = c.inkFaint, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -65,9 +65,9 @@ fun PageCard(page: Page, onOpen: () -> Unit, onToggleHidden: (() -> Unit)?, onTo
 
 /** A page's long-press menu: pin, hide from Continue, delete — whichever the surface offers. */
 fun pageMenu(page: Page, onToggleHidden: (() -> Unit)?, onTogglePin: (() -> Unit)?, onDelete: (() -> Unit)?): List<RowMenuEntry> = buildList {
-    onTogglePin?.let { add(RowMenuEntry(if (page.pinned == true) "Unpin" else "Pin", Lucide.Pin, onClick = it)) }
-    onToggleHidden?.let { add(RowMenuEntry(if (page.hidden == true) "Show in Continue" else "Hide from Continue", Lucide.EyeOff, onClick = it)) }
-    onDelete?.let { add(RowMenuEntry("Delete", Lucide.Trash2, destructive = true, onClick = it)) }
+    onTogglePin?.let { add(RowMenuEntry(if (page.pinned == true) "Unpin" else "Pin", Phosphor.PushPin, onClick = it)) }
+    onToggleHidden?.let { add(RowMenuEntry(if (page.hidden == true) "Show in Continue" else "Hide from Continue", Phosphor.EyeSlash, onClick = it)) }
+    onDelete?.let { add(RowMenuEntry("Delete", Phosphor.Trash, destructive = true, onClick = it)) }
 }
 
 /**
@@ -81,8 +81,8 @@ fun ContinueLine(pages: List<Page>, onOpen: (Page) -> Unit, onToggleHidden: (Pag
     val recent = pages.firstOrNull { it.pinned != true }
     if (pinned.isEmpty() && recent == null) return
     androidx.compose.foundation.layout.Column {
-        for (page in pinned) PageLine(page, Lucide.Pin, null, "pinned-page", onOpen, onToggleHidden, onTogglePin)
-        recent?.let { PageLine(it, Lucide.RotateCcw, "Continue", "continue-line", onOpen, onToggleHidden, onTogglePin) }
+        for (page in pinned) PageLine(page, Phosphor.PushPin, null, "pinned-page", onOpen, onToggleHidden, onTogglePin)
+        recent?.let { PageLine(it, Phosphor.ArrowCounterClockwise, "Continue", "continue-line", onOpen, onToggleHidden, onTogglePin) }
     }
 }
 

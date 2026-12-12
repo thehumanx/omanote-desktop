@@ -49,7 +49,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Motion
 import com.iambishistha.omanote.ui.theme.Omanote
 import com.iambishistha.omanote.ui.theme.Radius
@@ -131,9 +131,9 @@ fun Sheet(
                 ) {
                     // [handle]: no pill drawn (it read as a grip); the row still drags the sheet closed.
                     if (!handle) {
-                        RoundIconButton(Lucide.X, "Cancel", onClick = onDismiss)
+                        RoundIconButton(Phosphor.X, "Cancel", onClick = onDismiss)
                         Box(Modifier.weight(1f))
-                        if (onSave != null) RoundIconButton(Lucide.Check, "Save", enabled = canSave, onClick = onSave)
+                        if (onSave != null) RoundIconButton(Phosphor.Check, "Save", enabled = canSave, onClick = onSave)
                     }
                 }
                 content()

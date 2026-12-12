@@ -27,7 +27,7 @@ import com.iambishistha.omanote.ui.theme.Motion
  * lifted folder and the composer do, and sinks back the same way when it closes.
  */
 @Composable
-fun PageLayer(page: Route.Page?, beneath: @Composable () -> Unit = {}, content: @Composable (Route.Page) -> Unit) {
+fun PageLayer(page: Route.Page?, beneath: @Composable () -> Unit = {}, backdrop: @Composable () -> Unit = {}, content: @Composable (Route.Page) -> Unit) {
     var shown by remember { mutableStateOf(page) }
     if (page != null && page != shown) shown = page
     // 1 = away (just below and clear), 0 = settled.
@@ -43,6 +43,8 @@ fun PageLayer(page: Route.Page?, beneath: @Composable () -> Unit = {}, content: 
         // Out of a screen reader's way while a page covers it.
         Box(Modifier.fillMaxSize().then(if (shown != null) Modifier.clearAndSetSemantics {} else Modifier)) { beneath() }
         val route = shown ?: return@Box
+        // The page's background stays still and only fades in: the page's content rises over it.
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = composerRiseAlpha(away.value) }) { backdrop() }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val room = constraints.maxHeight
             Box(

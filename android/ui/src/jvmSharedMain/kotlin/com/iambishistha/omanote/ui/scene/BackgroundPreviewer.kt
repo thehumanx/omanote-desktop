@@ -48,7 +48,7 @@ import androidx.compose.ui.unit.sp
 import com.iambishistha.omanote.ui.components.ChromeSegment
 import com.iambishistha.omanote.ui.components.ChromeSegmented
 import com.iambishistha.omanote.ui.components.OButton
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.LocalBaseColors
 import com.iambishistha.omanote.ui.theme.LocalDarkTheme
 import com.iambishistha.omanote.ui.theme.Omanote
@@ -79,7 +79,7 @@ private fun labelsFit(labels: List<String>, width: androidx.compose.ui.unit.Dp, 
     return labels.all { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width <= room }
 }
 
-private val THEME_ICONS = mapOf("system" to Lucide.Monitor, "light" to Lucide.Sun, "dark" to Lucide.Moon)
+private val THEME_ICONS = mapOf("system" to Phosphor.Monitor, "light" to Phosphor.Sun, "dark" to Phosphor.Moon)
 
 /** The option's page; a retired or unknown scene opens on Off. */
 fun previewIndexOf(scene: String): Int = PREVIEW_OPTIONS.indexOfFirst { it.first == scene }.coerceAtLeast(0)
@@ -157,7 +157,7 @@ fun BackgroundPreviewer(
                         .clickable(onClick = onClose)
                         .semantics { contentDescription = "Close"; role = Role.Button },
                     contentAlignment = Alignment.Center,
-                ) { Icon(Lucide.X, contentDescription = null, tint = c.ink, modifier = Modifier.size(18.dp)) }
+                ) { Icon(Phosphor.X, contentDescription = null, tint = c.ink, modifier = Modifier.size(18.dp)) }
             }
             // Where the words don't fit (large font sizes), the switch shows its icons, and TalkBack
             // still reads Auto, Light and Dark.
@@ -176,7 +176,7 @@ fun BackgroundPreviewer(
         // Bottom: the name, dots, texture and the button.
         // A computer has no swipe: arrows at the sides step through the backgrounds.
         if (com.iambishistha.omanote.platform.isDesktop) {
-            for ((step, icon) in listOf(-1 to com.iambishistha.omanote.ui.icons.Lucide.ChevronLeft, 1 to com.iambishistha.omanote.ui.icons.Lucide.ChevronRight)) {
+            for ((step, icon) in listOf(-1 to com.iambishistha.omanote.ui.icons.Phosphor.CaretLeft, 1 to com.iambishistha.omanote.ui.icons.Phosphor.CaretRight)) {
                 val target = pager.currentPage + step
                 if (target in 0 until PREVIEW_OPTIONS.size) {
                     Box(

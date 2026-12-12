@@ -26,6 +26,9 @@ dependencies {
     implementation(libs.zxing.core)
     // The update check and download (update/).
     implementation(libs.okhttp)
+    // The link panel: Nucleus's window and its web view (WebKitGTK, WebView2, WKWebView).
+    implementation(libs.nucleus.webview)
+    implementation(libs.nucleus.application)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

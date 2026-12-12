@@ -57,21 +57,15 @@ val NAV_SECTIONS: List<Pair<String, Route>> = listOf(
     "Today" to Route.Canvas,
     "Todos" to Route.Todos(),
     "Notes" to Route.Notes(),
-    "Pages" to Route.Pages,
     "Bookmarks" to Route.Bookmarks(),
     "Events" to Route.Events,
+    "Pages" to Route.Pages,
 )
 
 /** Where [route] sits in the row, or null where the pull doesn't work (an open folder, a page, settings…). */
 fun navIndex(route: Route): Int? = when {
     route.hasOpenFolder -> null
-    route == Route.Canvas -> 0
-    route is Route.Todos -> 1
-    route is Route.Notes -> 2
-    route == Route.Pages -> 3
-    route is Route.Bookmarks -> 4
-    route == Route.Events -> 5
-    else -> null
+    else -> NAV_SECTIONS.indexOfFirst { (_, r) -> r::class == route::class }.takeIf { it >= 0 }
 }
 
 /** The section [delta] steps from [route] along the row, or null past either end. */
@@ -295,6 +289,8 @@ fun NavRow(current: Int, reveal: Float, onSelect: (Int) -> Unit, modifier: Modif
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
                 softWrap = false,
+                // Drawn past its 40dp line, so the tails of g, p and y aren't cut off.
+                overflow = androidx.compose.ui.text.style.TextOverflow.Visible,
             )
         }
         // Room after the last name, just enough for "Events" to slide into the heading's place and

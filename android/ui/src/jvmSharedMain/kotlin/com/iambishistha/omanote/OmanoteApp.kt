@@ -70,9 +70,9 @@ interface AppHost {
  * page. The phone's MainActivity and the desktop's window both show this.
  */
 @Composable
-fun OmanoteApp(graph: AppGraph, host: AppHost, openTodo: String? = null, onOpenTodoHandled: () -> Unit = {}, startRoute: Route? = null, startComposerOpen: Boolean = false) = host.Locals {
+fun OmanoteApp(graph: AppGraph, host: AppHost, openTodo: String? = null, onOpenTodoHandled: () -> Unit = {}, startRoute: Route? = null, startComposerOpen: Boolean = false, startPage: String? = null) = host.Locals {
             val hashtagUsages = graph.exploreModel.state.collectAsState().value.allUsages
-            CompositionLocalProvider(androidx.compose.ui.platform.LocalUriHandler provides host.uriHandler, LocalClock provides graph.container.clock, com.iambishistha.omanote.ui.folders.LocalFolderViewModes provides graph.folderViewModes, LocalLinkPreviews provides graph.linkPreviews, com.iambishistha.omanote.ui.components.LocalHashtagUsages provides hashtagUsages, com.iambishistha.omanote.ui.todo.LocalCompleteTodoOnRowClick provides graph.userSettings.settings.collectAsState().value.completeTodoOnRowClick, com.iambishistha.omanote.ui.components.LocalEdgeBlur provides graph.userSettings.settings.collectAsState().value.edgeBlur, com.iambishistha.omanote.ui.bookmarks.LocalLinkStyle provides graph.userSettings.settings.collectAsState().value.linkStyle, com.iambishistha.omanote.ui.sync.LocalSyncMark provides com.iambishistha.omanote.ui.sync.SyncMarkState(graph.sync.status.collectAsState().value, graph.sync.peers.collectAsState(initial = emptyList()).value.isNotEmpty())) {
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalUriHandler provides host.uriHandler, LocalClock provides graph.container.clock, com.iambishistha.omanote.ui.folders.LocalFolderViewModes provides graph.folderViewModes, LocalLinkPreviews provides graph.linkPreviews, com.iambishistha.omanote.ui.components.LocalHashtagUsages provides hashtagUsages, com.iambishistha.omanote.ui.todo.LocalCompleteTodoOnRowClick provides graph.userSettings.settings.collectAsState().value.completeTodoOnRowClick, com.iambishistha.omanote.ui.components.LocalEdgeBlur provides graph.userSettings.settings.collectAsState().value.edgeBlur, com.iambishistha.omanote.ui.bookmarks.LocalLinkStyle provides graph.userSettings.settings.collectAsState().value.linkStyle, com.iambishistha.omanote.ui.shell.LocalSidebarStyle provides graph.userSettings.settings.collectAsState().value.sidebarStyle, com.iambishistha.omanote.ui.sync.LocalSyncMark provides com.iambishistha.omanote.ui.sync.SyncMarkState(graph.sync.status.collectAsState().value, graph.sync.peers.collectAsState(initial = emptyList()).value.isNotEmpty(), graph.sync.connected.collectAsState().value.isNotEmpty())) {
                 val settings by graph.userSettings.settings.collectAsState()
                 OmanoteTheme(dark = when (settings.themeMode) { "dark" -> true; "light" -> false; else -> androidx.compose.foundation.isSystemInDarkTheme() }, scene = settings.backgroundScene != "none", fontFamily = settings.fontFamily, textured = settings.sceneGrain != "off" && settings.texture != "plain", sceneId = settings.backgroundScene) {
                 // Status and navigation bar icons follow omanote's theme, not the phone's: a light app on a
@@ -92,7 +92,8 @@ fun OmanoteApp(graph: AppGraph, host: AppHost, openTodo: String? = null, onOpenT
                     val folders by graph.repos.todoFolders.observeLive().collectAsState(emptyList())
                     val noteFolders by graph.repos.noteFolders.observeLive().collectAsState(emptyList())
                     val navigator = androidx.compose.runtime.saveable.rememberSaveable(saver = Navigator.Saver) { Navigator() }
-                    remember(startRoute) { startRoute?.let { navigator.go(it) }; if (startComposerOpen) navigator.composerOpen = true }
+                    remember(startRoute) { startRoute?.let { navigator.go(it) }; if (startComposerOpen) navigator.composerOpen = true; startPage?.let { navigator.openPage(it) } }
+                    androidx.compose.runtime.SideEffect { com.iambishistha.omanote.platform.OpenLayers.composer = navigator.composerOpen }
                     // Settings' full-screen background previewer; kept open across a rotation.
                     var backgroundOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
                     // Raised to close the previewer from outside, putting the old choice back (a reminder opening its todo).
@@ -141,9 +142,13 @@ fun OmanoteApp(graph: AppGraph, host: AppHost, openTodo: String? = null, onOpenT
                     val canvasAnchors = remember { com.iambishistha.omanote.ui.folders.FolderAnchors() }
                     if (navigator.screen != Route.Canvas && canvasFolder != null) canvasFolder = null
                     val version = graph.platform.version
+                    // The window's tabs (desktop): the pages open in it and the links pinned to its sidebar.
+                    val tabsState = com.iambishistha.omanote.ui.shell.LocalSideTabs.current
+                    val sideTabs = tabsState?.let { sideTabsContent(graph, navigator, it) }
                     // While Settings' background previewer covers it, TalkBack can't reach the app beneath.
                     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().coveredByBackgroundLayer(backgroundOpen)) {
                     AppShell(
+                        sideTabs = sideTabs,
                         profileName = settings.displayName,
                         // From a section, search opens on that section's kind.
                         onSearch = {
@@ -176,7 +181,7 @@ fun OmanoteApp(graph: AppGraph, host: AppHost, openTodo: String? = null, onOpenT
                                     open(DraftMode.BOOKMARK) { graph.composerModel.bookmarkCategoryText = route.category?.let { key -> graph.bookmarksModel.state.value.row(key)?.category?.name }.orEmpty() }
                                 }
                                 Route.Events -> "Add an event" to { open(DraftMode.EVENT) }
-                                Route.Pages -> "New page" to { graph.pagesModel.create { navigator.push(Route.Page(it)) } }
+                                Route.Pages -> "New page" to { graph.pagesModel.create { navigator.openPage(it) } }
                                 // A folder open over the canvas: the pill adds into it.
                                 Route.Canvas -> canvasFolder?.let { target ->
                                     when (target.kind) {
@@ -197,6 +202,8 @@ fun OmanoteApp(graph: AppGraph, host: AppHost, openTodo: String? = null, onOpenT
                         counts = graph.sectionCounts.counts.collectAsState().value,
                         overlayOpen = searchOpen,
                         onCloseOverlay = { searchOpen = false; graph.searchModel.reset() },
+                        // The open page: beside the screen with the sidebar showing, over everything without.
+                        pageContent = { id, beside -> OpenPage(graph, id, beside, onClose = navigator::closePage) },
                         overlay = {
                             com.iambishistha.omanote.ui.search.GlobalSearch(
                                 visible = searchOpen,
@@ -205,7 +212,7 @@ fun OmanoteApp(graph: AppGraph, host: AppHost, openTodo: String? = null, onOpenT
                                     searchOpen = false
                                     graph.searchModel.reset()
                                     when (hit.kind) {
-                                        com.iambishistha.omanote.ui.search.SearchKind.PAGES -> navigator.push(Route.Page(hit.id))
+                                        com.iambishistha.omanote.ui.search.SearchKind.PAGES -> navigator.openPage(hit.id)
                                         else -> {
                                             // Everything else opens on its day's canvas; a todo opens its editor there too.
                                             // It scrolls into view and glows there; a todo that isn't on that day opens its editor.
@@ -228,21 +235,12 @@ fun OmanoteApp(graph: AppGraph, host: AppHost, openTodo: String? = null, onOpenT
                         screen = { route ->
                             when (route) {
                                 Route.Canvas -> androidx.compose.runtime.CompositionLocalProvider(com.iambishistha.omanote.ui.folders.LocalFolderAnchors provides canvasAnchors) {
-                                    val sideNav = com.iambishistha.omanote.ui.shell.LocalSideNavMode.current
                                     CanvasScreen(
                                     graph.canvasModel, graph.toasts, folders, host.reminderNotices(),
                                     name = settings.displayName,
-                                    // With the sidebar showing, a folder opens in its section, beside the list.
-                                    onOpenFolder = { target ->
-                                        if (sideNav != com.iambishistha.omanote.ui.shell.SideNavMode.NONE) navigator.push(
-                                            when (target.kind) {
-                                                "todo" -> Route.Todos(target.folderKey)
-                                                "note" -> Route.Notes(target.folderKey)
-                                                else -> Route.Bookmarks(target.folderKey)
-                                            },
-                                        ) else canvasFolder = target
-                                    },
-                                    onOpenPage = { navigator.push(Route.Page(it)) },
+                                    // A folder opens where it was tapped: lifted over the canvas.
+                                    onOpenFolder = { target -> canvasFolder = target },
+                                    onOpenPage = { navigator.openPage(it) },
                                     onOpenInsights = { navigator.push(Route.Insights) },
                                     onOpenComposer = { mode ->
                                         mode?.let { graph.composerModel.openIn(it) }
@@ -309,7 +307,7 @@ fun OmanoteApp(graph: AppGraph, host: AppHost, openTodo: String? = null, onOpenT
                                     onCategoryChanged = { key -> if (key == null) navigator.back() else navigator.replace(Route.Bookmarks(key)) },
                                     onCloseCategory = { navigator.back() },
                                 )
-                                Route.Pages -> com.iambishistha.omanote.ui.pages.PagesScreen(graph.pagesModel, graph.toasts, onOpenPage = { navigator.push(Route.Page(it)) })
+                                Route.Pages -> com.iambishistha.omanote.ui.pages.PagesScreen(graph.pagesModel, graph.toasts, onOpenPage = { navigator.openPage(it) })
                                 Route.Events -> EventsScreen(graph.eventsModel, graph.toasts, onAddEvent = { graph.composerModel.openIn(DraftMode.EVENT); navigator.composerOpen = true })
                                 is Route.Explore -> {
                                     LaunchedEffect(route.hashtag) { route.hashtag?.let { graph.exploreModel.filter.value = listOf(it) } }
@@ -362,7 +360,7 @@ fun OmanoteApp(graph: AppGraph, host: AppHost, openTodo: String? = null, onOpenT
                             ComposerSheet(
                                 graph.composerModel, folders, if (navigator.screen == Route.Canvas) graph.canvasModel.state.collectAsState().value.dateKey else todayKey, { graph.composerModel.persistDraft(); onClose() },
                                 noteFolders = noteFolders,
-                                onOpenPage = { navigator.push(Route.Page(it)) },
+                                onOpenPage = { navigator.openPage(it) },
                                 choices = { mode ->
                                     when (mode) {
                                         DraftMode.TODO -> todoCards.cards.map { com.iambishistha.omanote.ui.composer.FolderChoice(it.folder.name, it.folder.name, it.folder.icon, it.folder.color, it.folder.pinned == true, it.items.size) }
@@ -383,19 +381,9 @@ fun OmanoteApp(graph: AppGraph, host: AppHost, openTodo: String? = null, onOpenT
                         onDone = { backgroundOpen = false },
                         closeRequests = backgroundCloseRequests,
                     )
-                    // A page opens over the screen it came from (which stays as it was beneath it),
-                    // rising like a lifted folder.
-                    com.iambishistha.omanote.ui.shell.PageLayer(navigator.current as? Route.Page) { route ->
-                        scene()
-                        val (pageModel, pageScope) = remember(route.id) { graph.openPage(route.id) }
-                        // However the page is left (back, close, a notification opening something else), its last edit is saved before its scope ends.
-                        DisposableEffect(route.id) { onDispose { pageModel.flushDetached().invokeOnCompletion { pageScope.cancel() } } }
-                        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
-                            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.widthIn(max = com.iambishistha.omanote.ui.shell.LocalContentMaxWidth.current).fillMaxSize()) {
-                                PageScreen(pageModel, graph.toasts, onClose = { navigator.back() })
-                            }
-                        }
-                        ToastHost(graph.toasts)
+                    // Skip or Done on the tour's intro or end card: that card's scene fades off the canvas.
+                    CompositionLocalProvider(com.iambishistha.omanote.ui.tour.LocalTourBackdrop provides scene) {
+                        com.iambishistha.omanote.ui.tour.TourCardExit(graph.cardExitPending, onDone = { graph.cardExitPending = false })
                     }
                 }
                 }
@@ -438,5 +426,52 @@ internal fun PracticeShell(graph: AppGraph, practice: com.iambishistha.omanote.d
         }
         }
     }
+}
+
+/** The open page [id]: its model for as long as it's open, saved before its scope ends however it's left. */
+@Composable
+private fun OpenPage(graph: AppGraph, id: String, beside: Boolean, onClose: () -> Unit) {
+    val (pageModel, pageScope) = remember(id) { graph.openPage(id) }
+    // However the page is left (back, close, another page, a notification opening something else), its last edit is saved before its scope ends.
+    DisposableEffect(id) { onDispose { pageModel.flushDetached().invokeOnCompletion { pageScope.cancel() } } }
+    if (beside) PageScreen(pageModel, graph.toasts, onClose = onClose, beside = true)
+    else androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.widthIn(max = com.iambishistha.omanote.ui.shell.LocalContentMaxWidth.current).fillMaxSize()) {
+            PageScreen(pageModel, graph.toasts, onClose = onClose)
+        }
+    }
+}
+
+/**
+ * The sidebar's tabs from [tabs]: each open page by its title and each pinned bookmark by its title
+ * and site icon. Opening a page gives it a tab; closing it closes the tab; a page or bookmark that's
+ * gone (deleted here or on another device) loses its tab.
+ */
+@Composable
+private fun sideTabsContent(graph: AppGraph, navigator: Navigator, tabs: com.iambishistha.omanote.ui.shell.SideTabs): com.iambishistha.omanote.ui.shell.SideTabsContent {
+    val pages by remember(graph) { graph.repos.pages.observeLive() }.collectAsState(initial = null)
+    val links by remember(graph) { graph.repos.bookmarks.observeLive() }.collectAsState(initial = null)
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    androidx.compose.runtime.LaunchedEffect(navigator.page) { navigator.page?.let(tabs::openPage) }
+    DisposableEffect(navigator, tabs) {
+        navigator.onPageClosed = tabs::closePage
+        onDispose { navigator.onPageClosed = null }
+    }
+    androidx.compose.runtime.LaunchedEffect(pages, links) { tabs.keepOnly(pages?.map { it.id }?.toSet(), links?.map { it.id }?.toSet()) }
+    return com.iambishistha.omanote.ui.shell.SideTabsContent(
+        pages = tabs.pages.mapNotNull { id -> pages?.find { it.id == id }?.let { com.iambishistha.omanote.ui.shell.SideTab(id, it.title?.trim()?.ifEmpty { null } ?: "Untitled page") } },
+        shownPage = navigator.page,
+        onOpenPage = navigator::openPage,
+        onClosePage = { id -> if (navigator.page == id) navigator.closePage() else tabs.closePage(id) },
+        onNewPage = { graph.pagesModel.create { navigator.openPage(it) } },
+        links = tabs.links.mapNotNull { id ->
+            links?.find { it.id == id }?.let { b ->
+                val host = runCatching { com.iambishistha.omanote.domain.prettyHostname(b.url) }.getOrNull().orEmpty()
+                com.iambishistha.omanote.ui.shell.SideTab(id, b.title.trim().ifEmpty { host.ifEmpty { b.url } }, b.faviconUrl?.trim()?.ifEmpty { null })
+            }
+        },
+        onOpenLink = { id -> links?.find { it.id == id }?.url?.takeIf { it.startsWith("http") }?.let { runCatching { uri.openUri(it) } } },
+        onUnpin = tabs::unpin,
+    )
 }
 

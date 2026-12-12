@@ -43,7 +43,7 @@ import com.iambishistha.omanote.ui.components.DialogAction
 import com.iambishistha.omanote.ui.components.DrawerItem
 import com.iambishistha.omanote.ui.components.LocalClock
 import com.iambishistha.omanote.ui.components.MenuDrawer
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.shell.BottomNavClearance
 import com.iambishistha.omanote.ui.shell.HeadingActions
 import com.iambishistha.omanote.ui.shell.ToastQueue
@@ -156,11 +156,11 @@ fun TrashScreen(model: TrashModel, toasts: ToastQueue) {
         MenuDrawer(
             e.title,
             listOf(
-                DrawerItem("Restore", Lucide.RotateCcw) {
+                DrawerItem("Restore", Phosphor.ArrowCounterClockwise) {
                     picked = null
                     run("Restored", e.title) { model.restore(e) }
                 },
-                DrawerItem("Delete forever", Lucide.Trash2, destructive = true) { picked = null; confirm = Confirm.Erase(e) },
+                DrawerItem("Delete forever", Phosphor.Trash, destructive = true) { picked = null; confirm = Confirm.Erase(e) },
             ),
             onDismiss = { picked = null },
         )
@@ -190,12 +190,12 @@ fun TrashScreen(model: TrashModel, toasts: ToastQueue) {
 private fun TrashRow(e: TrashEntry, now: Long, zone: java.time.ZoneId, onClick: () -> Unit) {
     val c = Omanote.colors
     val icon = when (e.kind) {
-        TrashKind.TODO -> Lucide.CheckSquare
-        TrashKind.NOTE -> Lucide.FileText
-        TrashKind.BOOKMARK -> Lucide.Bookmark
-        TrashKind.EVENT -> Lucide.Clock3
-        TrashKind.PAGE -> Lucide.ScrollText
-        TrashKind.TODO_FOLDER, TrashKind.NOTE_FOLDER, TrashKind.BOOKMARK_CATEGORY -> Lucide.Folder
+        TrashKind.TODO -> Phosphor.CheckSquare
+        TrashKind.NOTE -> Phosphor.FileText
+        TrashKind.BOOKMARK -> Phosphor.BookmarkSimple
+        TrashKind.EVENT -> Phosphor.ClockAfternoon
+        TrashKind.PAGE -> Phosphor.Scroll
+        TrashKind.TODO_FOLDER, TrashKind.NOTE_FOLDER, TrashKind.BOOKMARK_CATEGORY -> Phosphor.Folder
     }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClickLabel = "Restore or delete", role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),

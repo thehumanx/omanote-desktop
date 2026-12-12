@@ -36,7 +36,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.iambishistha.omanote.domain.randomId
-import com.iambishistha.omanote.ui.icons.Lucide
+import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Omanote
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -145,7 +145,7 @@ private fun ToastHostContent(queue: ToastQueue, modifier: Modifier = Modifier) {
                     }
                     Spacer(Modifier.size(4.dp))
                     Icon(
-                        Lucide.X,
+                        Phosphor.X,
                         contentDescription = "Dismiss",
                         tint = c.inkMuted,
                         modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { queue.remove(toast.id) }.padding(8.dp).size(16.dp),
