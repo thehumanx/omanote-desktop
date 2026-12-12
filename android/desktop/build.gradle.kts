@@ -102,6 +102,13 @@ tasks.withType<JavaExec>().configureEach {
     environment("_JAVA_AWT_WM_NONREPARENTING", "1")
 }
 
+// On Linux, packageDistributionForCurrentOS makes the app folder (packageAppImage) and the .deb,
+// which jpackage builds from that same folder. Gradle 9 refuses the pair unless their order is
+// declared, so the .deb (and .rpm) come after the folder.
+tasks.matching { it.name == "packageDeb" || it.name == "packageRpm" }.configureEach {
+    mustRunAfter("packageAppImage")
+}
+
 // For any Linux (Arch included): the app with its own Java runtime, an install script and a menu
 // entry, as omanote-<version>-linux-x64.tar.gz in build/compose/binaries.
 val packageLinuxTarGz by tasks.registering(Tar::class) {
