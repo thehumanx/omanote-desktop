@@ -6,6 +6,10 @@ What changed in omanote for Android and desktop, newest first.
 
 ## Versions
 
+### v1.0.1 [December 2026]
+
+- **Opens on Linux again.** omanote could close itself a few seconds after opening on some Linux computers. It now stays open (desktop).
+
 ### v1.0.0 [December 2026]
 
 > omanote 1.0: a canvas for your thoughts on your phone and your computer, kept in sync over your Wi-Fi.

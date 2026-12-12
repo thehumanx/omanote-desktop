@@ -54,7 +54,7 @@ compose.desktop {
                 else -> targetFormats(TargetFormat.Deb, TargetFormat.AppImage)
             }
             packageName = "omanote"
-            packageVersion = "1.0.0"
+            packageVersion = "1.0.1"
             description = "A canvas for your thoughts"
             vendor = "omanote"
             // The whole Java runtime: JmDNS, TLS and the database each pull in modules a trimmed one can miss.
@@ -115,7 +115,7 @@ val packageLinuxTarGz by tasks.registering(Tar::class) {
     group = "compose desktop"
     description = "Packs the app, its runtime and an installer script into a .tar.gz."
     dependsOn("createDistributable")
-    val version = "1.0.0"
+    val version = "1.0.1"
     archiveFileName.set("omanote-$version-linux-x64.tar.gz")
     destinationDirectory.set(layout.buildDirectory.dir("compose/binaries/main/tar"))
     compression = Compression.GZIP

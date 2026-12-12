@@ -147,8 +147,8 @@ fun main() {
     val overlays = com.iambishistha.omanote.platform.OverlayStack()
     // Nucleus would end the process itself when the window closes, skipping the shutdown below; and
     // its single-instance lock would stop the updated copy that an install starts (relaunch).
-    // The composer's first opening is as smooth as the rest (WarmUp.kt).
-    warmUpInBackground()
+    // Nothing draws with Skia off the window's thread: a second thread in Skia's first-time setup
+    // while the window starts crashes the whole app (docs/incidents.md, desktop 1.0.0 warm-up).
     nucleusApplication(exitProcessOnExit = false, enableSingleInstance = false) {
         // On the window's own thread, not the updater's.
         if (exitRequested.value) androidx.compose.runtime.LaunchedEffect(Unit) { exitApplication() }
