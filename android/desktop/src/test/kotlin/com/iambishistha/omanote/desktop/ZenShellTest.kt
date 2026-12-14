@@ -85,9 +85,9 @@ class ZenShellTest {
         val link = runBlocking { graph.bookmarkActions.create(NewBookmark(url = "https://example.com/omanote", createdDateKey = today)) }
         val tabs = SideTabs(emptyList(), listOf(link.id)) { _, _ -> }
         show(tabs)
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("PINNED").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Pinned").fetchSemanticsNodes().isNotEmpty() }
         tabs.unpin(link.id)
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("PINNED").fetchSemanticsNodes().isEmpty() }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Pinned").fetchSemanticsNodes().isEmpty() }
     }
 
     @Test fun tilesShowTheSectionsWithoutTheirNames() {

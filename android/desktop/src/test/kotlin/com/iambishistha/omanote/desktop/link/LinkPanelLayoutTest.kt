@@ -57,7 +57,7 @@ class LinkPanelLayoutTest {
         val t = s.run(ms = 50)
         panel.open("https://example.com")
         s.run(from = t)
-        assertEquals(622f, page!!.width, 1f) // 45% of 1400, less the frame's 8 on the window's edge (a card)
+        assertEquals(620f, page!!.width, 1f) // 45% of 1400, less the frame's 8 on the window's edge and the card's 1dp edge each side
         assertEquals(770f, app!!.width, 1f)
         assertTrue(app!!.right <= page!!.left + 0.5f)
         s.close()

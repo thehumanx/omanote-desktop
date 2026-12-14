@@ -25,9 +25,11 @@ fun desktopUpdates(graph: AppGraph, scope: CoroutineScope, exit: (relaunch: List
     val os = System.getProperty("os.name").orEmpty()
     val appImage = System.getenv("APPIMAGE")?.takeIf { it.isNotBlank() }
     val platform = platformKey(os, System.getProperty("os.arch").orEmpty(), appImage)
-    val http = OkHttpClient()
+    // Built on first use, on the updates' own thread: making the client loads the system's
+    // trusted certificates, which cost about 150 ms of the launch on the UI thread.
+    val http by lazy { OkHttpClient() }
     val key = updatePublicKey()
-    val checker = key?.let { UpdateChecker(http, UpdateChecker.RELEASES_BASE, it, graph.platform.version, platform) }
+    val checker by lazy { key?.let { UpdateChecker(http, UpdateChecker.RELEASES_BASE, it, graph.platform.version, platform) } }
     val prefs = graph.platform.preferences("updates")
     val home = File(System.getProperty("user.home").orEmpty())
     return DesktopUpdates(

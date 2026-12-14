@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.font.FontWeight
@@ -96,6 +97,12 @@ class SideTabs(openPages: List<String>, pinnedLinks: List<String>, private val o
     fun pin(id: String) { if (id !in links) { links.add(id); save() } }
     fun unpin(id: String) { if (links.remove(id)) save() }
     fun isPinned(id: String) = id in links
+    /** The link open beside omanote (the desktop's page), so a pinned bookmark at it shows open. */
+    var openLink by androidx.compose.runtime.mutableStateOf<String?>(null)
+    /** The open link's page title, once it has loaded. */
+    var openLinkTitle by androidx.compose.runtime.mutableStateOf<String?>(null)
+    /** Closes the link open beside omanote (the desktop's page panel). */
+    var closeLink: () -> Unit = {}
     /** Drops the tabs whose page or bookmark is gone (deleted here or on another device). */
     fun keepOnly(pageIds: Set<String>?, linkIds: Set<String>?) {
         val p = pageIds?.let { ids -> pages.removeAll { it !in ids } } ?: false
@@ -118,8 +125,13 @@ class SideTabsContent(
     val onClosePage: (String) -> Unit,
     val onNewPage: () -> Unit,
     val links: List<SideTab>,
+    /** The pinned link open beside omanote, if one is. */
+    val shownLink: String? = null,
     val onOpenLink: (String) -> Unit,
     val onUnpin: (String) -> Unit,
+    /** The link open beside omanote when it isn't pinned: a row of its own under Open pages. */
+    val openLink: SideTab? = null,
+    val onCloseLink: () -> Unit = {},
 )
 
 /** The narrowest window that shows the sidebar (as the icon rail). */
@@ -224,6 +236,9 @@ fun SideNav(
     width: Dp = mode.width,
     /** Open pages and pinned links; none in tests and on the phone. */
     tabs: SideTabsContent? = null,
+    /** A past day open on the canvas: the Today row shows it, with a pill back to today. */
+    canvasDay: String? = null,
+    onCanvasToday: () -> Unit = {},
 ) {
     val tiles = LocalSidebarStyle.current == "tiles"
     val c = Omanote.colors
@@ -232,7 +247,7 @@ fun SideNav(
     val full = reveal > 0f
     val labels = ((reveal - 0.4f) / 0.6f).coerceIn(0f, 1f)
     val sections = listOf(
-        SideItem("Today", Phosphor.House, Route.Canvas),
+        SideItem(canvasDay ?: "Today", Phosphor.House, Route.Canvas),
         SideItem("Todos", Phosphor.CheckSquare, Route.Todos(), counts.openTodos),
         SideItem("Notes", Phosphor.FileText, Route.Notes(), counts.notes),
         SideItem("Bookmarks", Phosphor.BookmarkSimple, Route.Bookmarks(), counts.bookmarks),
@@ -282,16 +297,19 @@ fun SideNav(
         // The middle scrolls when there are more tabs than room; the foot stays put.
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (tiles && full) SectionTiles(sections.map { Triple(it, !searching && it.isCurrent(current), it.count) }, onSelect)
-        else for (item in sections) SideRow(item.label, item.icon, !searching && item.isCurrent(current), full, item.count) { onSelect(item.route) }
+        else for (item in sections) SideRow(item.label, item.icon, !searching && item.isCurrent(current), full, item.count, back = if (item.route == Route.Canvas && canvasDay != null) onCanvasToday else null) { onSelect(item.route) }
         Spacer(Modifier.height(14.dp))
         for (item in more) SideRow(item.label, item.icon, !searching && item.isCurrent(current), full, null) { onSelect(item.route) }
         tabs?.let { t ->
             if (t.links.isNotEmpty()) {
                 TabsHeading("Pinned", full)
-                for (link in t.links) SideRow(link.label, Phosphor.Globe, false, full, null, image = link.faviconUrl, closeLabel = "Unpin ${link.label}", onClose = { t.onUnpin(link.id) }) { t.onOpenLink(link.id) }
+                for (link in t.links) SideRow(link.label, Phosphor.Globe, false, full, null, image = link.faviconUrl, closeLabel = "Unpin ${link.label}", onClose = { t.onUnpin(link.id) }, open = link.id == t.shownLink) { t.onOpenLink(link.id) }
             }
             TabsHeading("Open pages", full)
-            for (page in t.pages) SideRow(page.label, Phosphor.FileText, !searching && page.id == t.shownPage, full, null, closeLabel = "Close ${page.label}", onClose = { t.onClosePage(page.id) }) { t.onOpenPage(page.id) }
+            t.openLink?.let { link -> SideRow(link.label, Phosphor.Globe, false, full, null, image = link.faviconUrl, closeLabel = "Close ${link.label}", onClose = t.onCloseLink, open = true) {} }
+            // An open page or link is open beside the screen you're on, not where you are: it has its
+            // own mark (an outline), and the screen keeps the filled chip.
+            for (page in t.pages) SideRow(page.label, Phosphor.FileText, false, full, null, closeLabel = "Close ${page.label}", onClose = { t.onClosePage(page.id) }, open = page.id == t.shownPage) { t.onOpenPage(page.id) }
             SideRow("New page", Phosphor.Plus, false, full, null, faint = true) { t.onNewPage() }
         }
         }
@@ -337,7 +355,7 @@ private fun TabsHeading(text: String, full: Boolean) {
     val nav = com.iambishistha.omanote.ui.theme.rememberNavColors()
     val labels = LocalSideLabels.current
     Spacer(Modifier.height(14.dp))
-    if (full) Text(text.uppercase(), color = nav.inkMuted.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp,
+    if (full) Text(text, color = nav.inkMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold,
         maxLines = 1, modifier = Modifier.padding(start = 12.dp, bottom = 4.dp).graphicsLayer { alpha = labels })
 }
 
@@ -389,10 +407,11 @@ private class BelowTile(private val gap: Int) : androidx.compose.ui.window.Popup
 /**
  * A row of the sidebar: its icon (or [image], a site's icon, falling back to it), the label and
  * count when unfolded. [onClose] adds a ✕ at the end, read as [closeLabel], shown while hovered or
- * selected. [faint]: a quieter row (New page).
+ * selected. [faint]: a quieter row (New page). [open]: a page or link open beside the screen,
+ * outlined rather than filled.
  */
 @Composable
-private fun SideRow(label: String, icon: ImageVector, selected: Boolean, full: Boolean, count: Int?, image: String? = null, closeLabel: String? = null, onClose: (() -> Unit)? = null, faint: Boolean = false, onClick: () -> Unit) {
+private fun SideRow(label: String, icon: ImageVector, selected: Boolean, full: Boolean, count: Int?, image: String? = null, closeLabel: String? = null, onClose: (() -> Unit)? = null, faint: Boolean = false, open: Boolean = false, back: (() -> Unit)? = null, onClick: () -> Unit) {
     val labels = LocalSideLabels.current
     val c = Omanote.colors
     val nav = com.iambishistha.omanote.ui.theme.rememberNavColors()
@@ -407,19 +426,26 @@ private fun SideRow(label: String, icon: ImageVector, selected: Boolean, full: B
             .then(if (selected && nav.activeShadow.alpha > 0f) Modifier.shadow(3.dp, shape, ambientColor = nav.activeShadow, spotColor = nav.activeShadow) else Modifier)
             .clip(shape).navFill(selected, hovered, rest = nav.hover.copy(alpha = 0f))
             .then(if (selected && nav.activeEdge.alpha > 0f) Modifier.border(1.dp, nav.activeEdge, shape) else Modifier)
+            .then(if (open && !selected) Modifier.border(1.dp, nav.inkMuted.copy(alpha = 0.35f), shape) else Modifier)
             .hoverable(hover).clickable(onClick = onClick)
-            .semantics { contentDescription = label }
+            .semantics { contentDescription = label; if (open) stateDescription = "Open" }
             .padding(horizontal = if (full) 12.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = if (full) Arrangement.Start else Arrangement.Center,
     ) {
         var imageFailed by remember(image) { mutableStateOf(false) }
         if (image != null && !imageFailed) com.iambishistha.omanote.platform.RemoteImage(model = image, contentDescription = null, modifier = Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)), onError = { imageFailed = true })
-        else Icon(if (selected) com.iambishistha.omanote.ui.icons.Phosphor.fill(icon) else icon, contentDescription = null, tint = if (selected) nav.activeInk else if (faint) nav.inkMuted.copy(alpha = 0.7f) else nav.inkMuted, modifier = Modifier.size(18.dp))
+        else Icon(if (selected || open) com.iambishistha.omanote.ui.icons.Phosphor.fill(icon) else icon, contentDescription = null, tint = if (selected) nav.activeInk else if (open) nav.ink else if (faint) nav.inkMuted.copy(alpha = 0.7f) else nav.inkMuted, modifier = Modifier.size(18.dp))
         if (full) {
             Spacer(Modifier.width(12.dp))
-            Text(label, color = if (faint) nav.inkMuted else ink, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.weight(1f).graphicsLayer { alpha = labels })
-            if (onClose != null && (hovered || selected)) Box(
+            Text(label, color = if (faint) nav.inkMuted else ink, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp, fontWeight = if (selected) FontWeight.Bold else if (open) FontWeight.Medium else FontWeight.Normal, modifier = Modifier.weight(1f).graphicsLayer { alpha = labels })
+            // A past day's row: the way back to today, always shown (a hover-only way back would hide it).
+            if (back != null) Text(
+                "Today",
+                Modifier.clip(androidx.compose.foundation.shape.CircleShape).background(nav.hover).clickable(onClickLabel = "Go to today", onClick = back).padding(horizontal = 8.dp, vertical = 2.dp),
+                color = nav.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+            )
+            if (onClose != null && (hovered || selected || open)) Box(
                 Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).clickable(onClick = onClose)
                     .semantics { contentDescription = closeLabel ?: "Close"; role = androidx.compose.ui.semantics.Role.Button },
                 contentAlignment = Alignment.Center,

@@ -38,6 +38,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -115,7 +117,8 @@ fun <T> FolderGallery(
     val all = pinned + unpinned
     // On a computer with the sidebar showing, an open folder sits beside the list instead of lifting
     // over it (spec 2026-12-02-desktop-sidebar-design.md, "Folders"); a narrow window keeps the phone's lift.
-    val split = expanded != null && com.iambishistha.omanote.ui.shell.LocalSideNavMode.current != com.iambishistha.omanote.ui.shell.SideNavMode.NONE
+    // Not beside an open page: the screen's card is too narrow for both, so the folder lifts as on a phone.
+    val split = expanded != null && com.iambishistha.omanote.ui.shell.LocalSideNavMode.current != com.iambishistha.omanote.ui.shell.SideNavMode.NONE && !com.iambishistha.omanote.ui.shell.LocalPageBeside.current
     // The open folder lifts out of the list into a layer of its own (spec: folders open in place,
     // revised): its card glides from its slot to just under the heading, its body sized to its
     // contents up to the room above the pill, scrolling inside; the list dims behind it. It stays
@@ -165,6 +168,27 @@ fun <T> FolderGallery(
         // Its empty slot is invisible to screen readers and touch too: the lifted card is the folder.
         Box(Modifier.onGloballyPositioned { anchors[key] = it }.then(if (key == firstKey) Modifier.hintAnchor(com.iambishistha.omanote.ui.hints.HintId.OPEN_FOLDER) else Modifier).graphicsLayer { alpha = if (away) 0f else 1f }.then(if (away) Modifier.clearAndSetSemantics {} else Modifier)) { body() }
     }
+    /**
+     * The gallery's cards: two to a row where there's room and folders open beside the list (on a
+     * phone, or beside an open page, a folder lifts from its slot, so it keeps one column).
+     */
+    @Composable
+    fun Cards(scroll: androidx.compose.foundation.ScrollState, modifier: Modifier) {
+        androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+            val perRow = if (split && maxWidth >= TWO_UP_WIDTH) 2 else 1
+            Column(
+                Modifier.fillMaxSize().pillEdgeFade(scroll).verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(24.dp),
+            ) {
+                for (group in listOf(pinned, unpinned)) if (group.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                    for (row in group.chunked(perRow)) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        for (item in row) Box(Modifier.weight(1f)) { Item(item) { card(item) } }
+                        repeat(perRow - row.size) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+    }
     Box(Modifier.fillMaxSize().onGloballyPositioned { frame = it }) {
     Column(Modifier.fillMaxSize()) {
         // The view switch and sort sit on the section's heading row when there is one.
@@ -173,11 +197,16 @@ fun <T> FolderGallery(
         val scroll = rememberScrollState()
         // The folder showing beside the list: the open one, or the one closing until it has gone.
         val opened = if (split) all.firstOrNull { keyOf(it) == shown } else null
-        if (opened != null && expanded != null) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = SPLIT_BOTTOM)) {
+        if (opened != null && expanded != null) Box(Modifier.weight(1f).fillMaxWidth()) {
+          val gallery = viewMode == FolderViewMode.Gallery
+          // From the gallery, its cards fade out as the list of rows fades in (and back on closing),
+          // so neither view swaps for the other at once.
+          if (gallery && lift.value < 1f) Cards(scroll, Modifier.fillMaxSize().graphicsLayer { alpha = 1f - lift.value }.clearAndSetSemantics {})
+          androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = SPLIT_BOTTOM)) {
             val t = lift.value
             val listWidth = androidx.compose.ui.unit.lerp(maxWidth, SPLIT_LIST, t)
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp * t)) {
-                Column(Modifier.width(listWidth).fillMaxHeight().pillEdgeFade(scroll).verticalScroll(scroll).semantics { contentDescription = "Folders" }) {
+                Column(Modifier.width(listWidth).fillMaxHeight().graphicsLayer { if (gallery) alpha = t }.pillEdgeFade(scroll).verticalScroll(scroll).semantics { contentDescription = "Folders" }) {
                     @Composable
                     fun Pick(item: T) {
                         val here = keyOf(item) == openKey
@@ -194,6 +223,7 @@ fun <T> FolderGallery(
                 // (a crossfade showed the scene through both halves, a flash).
                 if (t > 0f) OpenFolderPane(opened, menuOf(opened), onClose, row, expanded, Modifier.weight(1f).fillMaxSize().graphicsLayer { alpha = t; translationX = (1f - t) * 48.dp.toPx() })
             }
+          }
         } else if (viewMode == FolderViewMode.List) {
             Column(Modifier.weight(1f).fillMaxWidth().pillEdgeFade(scroll).verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 96.dp)) {
                 if (pinned.isNotEmpty()) {
@@ -204,13 +234,7 @@ fun <T> FolderGallery(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { for (item in unpinned) Item(item) { row(item) } }
             }
         } else {
-            Column(
-                Modifier.weight(1f).fillMaxWidth().pillEdgeFade(scroll).verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
-            ) {
-                if (pinned.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(20.dp)) { for (item in pinned) Item(item) { card(item) } }
-                Column(verticalArrangement = Arrangement.spacedBy(20.dp)) { for (item in unpinned) Item(item) { card(item) } }
-            }
+            Cards(scroll, Modifier.weight(1f).fillMaxWidth())
         }
     }
     if (expanded != null && !split) {
@@ -271,7 +295,7 @@ fun <T> FolderGallery(
 
 /**
  * The open folder beside the list (desktop): its row as the header (a click folds it), its actions
- * as buttons, a close button, then its contents filling the rest.
+ * and a close button at the header's end, then its contents filling the rest.
  */
 @Composable
 private fun <T> OpenFolderPane(item: T, menu: List<FolderMenuEntry>, onClose: () -> Unit, row: @Composable (T) -> Unit, expanded: @Composable (T, Modifier) -> Unit, modifier: Modifier) {
@@ -282,31 +306,27 @@ private fun <T> OpenFolderPane(item: T, menu: List<FolderMenuEntry>, onClose: ()
             Box(Modifier.weight(1f)) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalOpenFolder provides OpenFolderSlot(true, null, onClose, 0.dp)) { row(item) }
             }
-            RowAction(Phosphor.X, "Close folder", onClose)
+            for (entry in menu) FolderAction(entry)
+            FolderAction(FolderMenuEntry(Phosphor.X, "Close folder", onClick = onClose))
         }
-        if (menu.isNotEmpty()) FolderActionButtons(menu, base.surfaceMuted, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp))
         androidx.compose.runtime.CompositionLocalProvider(LocalLiftedListEnd provides 24.dp) { expanded(item, Modifier.fillMaxWidth().weight(1f)) }
     }
 }
 
-/** A folder's actions as labelled buttons (desktop: upfront, not behind "⋯"). */
+/** One of an open folder's actions at its header's end: an icon, named in a tip; Delete reddens on hover. */
 @Composable
-private fun FolderActionButtons(menu: List<FolderMenuEntry>, fill: Color, modifier: Modifier = Modifier) {
+private fun FolderAction(entry: FolderMenuEntry) {
     val c = Omanote.colors
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (entry in menu) {
-            Row(
-                Modifier.clip(RoundedCornerShape(10.dp))
-                    .background(fill)
-                    .clickable(onClick = entry.onClick)
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(entry.icon, contentDescription = null, tint = if (entry.destructive) c.dangerInk else c.inkMuted, modifier = Modifier.size(15.dp))
-                Text(entry.label, color = if (entry.destructive) c.dangerInk else c.ink, fontSize = 13.sp)
-            }
-        }
+    val hover = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val hovered by hover.collectIsHoveredAsState()
+    Box(
+        Modifier.size(32.dp).clip(CircleShape).hoverable(hover)
+            .clickable(interactionSource = hover, indication = androidx.compose.foundation.LocalIndication.current, role = androidx.compose.ui.semantics.Role.Button, onClick = entry.onClick)
+            .semantics { contentDescription = entry.label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(entry.icon, contentDescription = null, tint = if (entry.destructive && hovered) c.dangerInk else c.inkMuted, modifier = Modifier.size(16.dp))
+        com.iambishistha.omanote.ui.components.HoverTip(entry.label, hovered)
     }
 }
 
@@ -408,6 +428,8 @@ fun FolderGalleryCard(
     val open = slot?.open == true
     val t = slot?.lift ?: 0f
     val rule = folderRuleFill(base, color)
+    val frost = folderCardFrost(base)
+    val bodyShape = RoundedCornerShape(topEnd = com.iambishistha.omanote.ui.theme.SurfaceRadius, bottomStart = com.iambishistha.omanote.ui.theme.SurfaceRadius, bottomEnd = com.iambishistha.omanote.ui.theme.SurfaceRadius)
     Column {
         Row(verticalAlignment = Alignment.Bottom) {
             Row(
@@ -429,14 +451,15 @@ fun FolderGalleryCard(
             FolderMenuButton(name, menu, solid = slot != null)
         }
         if (slot == null) {
-            // Like the canvas's folders: no card, just a rule in the tab's colour with a soft shade
-            // of the same hue under it, and the rows on the page.
+            // A frosted card under the tab, its top edge a rule in the tab's colour.
             Column(
                 Modifier
                     .fillMaxWidth()
                     .height(CARD_BODY)
+                    .clip(bodyShape)
+                    .background(frost)
                     .folderTopBorder(rule)
-                    .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = onOpen)
+                    .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = com.iambishistha.omanote.ui.theme.FocusRing, onClick = onOpen)
                     .padding(BODY_PADDING),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) { body() }
@@ -453,18 +476,14 @@ fun FolderGalleryCard(
                         ) { body() }
                     }
                 },
-                // Lifting, it gains a card around it (rounded, solid, shadowed) over the dimmed page;
-                // at rest it's exactly the bordered folder in its slot.
+                // Lifting, the frosted card turns solid and gains a shadow over the dimmed page; at
+                // rest it's exactly the card in its slot.
                 modifier = Modifier
                     .fillMaxWidth()
-                    // First, so the card's clip can't cut the shade above it.
-                    .folderTopBorder(rule, shade = 1f - t)
-                    .then(RoundedCornerShape(topEnd = com.iambishistha.omanote.ui.theme.SurfaceRadius * t, bottomStart = com.iambishistha.omanote.ui.theme.SurfaceRadius * t, bottomEnd = com.iambishistha.omanote.ui.theme.SurfaceRadius * t).let { shape ->
-                        Modifier
-                            .shadow(10.dp * t, shape, ambientColor = c.ink.copy(alpha = 0.14f), spotColor = c.ink.copy(alpha = 0.18f))
-                            .clip(shape)
-                            .background(cardBody(base).let { it.copy(alpha = it.alpha * t) })
-                    }),
+                    .shadow(10.dp * t, bodyShape, ambientColor = c.ink.copy(alpha = 0.14f), spotColor = c.ink.copy(alpha = 0.18f))
+                    .clip(bodyShape)
+                    .background(androidx.compose.ui.graphics.lerp(frost, cardBody(base), t))
+                    .folderTopBorder(rule, shade = 1f - t),
             ) { parts, cs ->
                 val loose = cs.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity)
                 val list = parts[0].measure(loose)
@@ -526,7 +545,7 @@ private fun FolderMenuButton(name: String, menu: List<FolderMenuEntry>, solid: B
     if (menu.isEmpty()) return
     // An open folder on a computer: its actions as buttons in the header, not behind "⋯".
     if (solid && com.iambishistha.omanote.platform.isDesktop) {
-        FolderActionButtons(menu, cardBody(com.iambishistha.omanote.ui.theme.LocalBaseColors.current), Modifier.padding(bottom = 4.dp))
+        Row(Modifier.padding(bottom = 4.dp)) { for (entry in menu) FolderAction(entry) }
         return
     }
     var menuOpen by remember { mutableStateOf(false) }
@@ -608,7 +627,18 @@ internal fun folderTabFill(colors: com.iambishistha.omanote.ui.theme.OmanoteColo
 }
 
 /** Rows under a bordered folder: level with its tab, a little below the rule. */
-private val BODY_PADDING = androidx.compose.foundation.layout.PaddingValues(start = 0.dp, end = 0.dp, top = 12.dp, bottom = 4.dp)
+private val BODY_PADDING = androidx.compose.foundation.layout.PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 8.dp)
+
+/**
+ * A gallery folder's card: frosted over a scene (white in light, a lift of the ink in dark, the
+ * picture showing through), a faint wash of the page's own grey without one.
+ */
+@Composable
+internal fun folderCardFrost(base: com.iambishistha.omanote.ui.theme.OmanoteColors): Color = when {
+    !com.iambishistha.omanote.ui.theme.LocalSceneOn.current -> base.surfaceMuted.copy(alpha = 0.6f)
+    com.iambishistha.omanote.ui.theme.LocalDarkTheme.current -> base.ink.copy(alpha = 0.07f)
+    else -> base.surface.copy(alpha = 0.55f)
+}
 
 internal fun cardBody(base: com.iambishistha.omanote.ui.theme.OmanoteColors) =
     androidx.compose.ui.graphics.lerp(base.surfaceRaised, androidx.compose.ui.graphics.Color.Black, CARD_BODY_DIM)
@@ -625,6 +655,9 @@ val LocalOpenFolder = androidx.compose.runtime.compositionLocalOf<OpenFolderSlot
 
 /** Desktop split: the folder list's width, and the room kept clear of the add pill below. */
 private val SPLIT_LIST = 280.dp
+
+/** The gallery's width from which its cards sit two to a row. */
+private val TWO_UP_WIDTH = 600.dp
 private val SPLIT_BOTTOM = 76.dp
 
 /** How long the list takes to make room for an open folder beside it (and give it back). */

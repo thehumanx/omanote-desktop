@@ -35,7 +35,7 @@ import com.iambishistha.omanote.ui.theme.OmanoteColors
 /** The field's edge: red on an error, stronger while typing, else the hairline. */
 fun fieldBorderOf(c: OmanoteColors, focused: Boolean, error: Boolean): Color = when {
     error -> c.dangerSolid
-    focused -> c.lineStrong
+    focused -> c.lineFocus
     else -> c.line
 }
 

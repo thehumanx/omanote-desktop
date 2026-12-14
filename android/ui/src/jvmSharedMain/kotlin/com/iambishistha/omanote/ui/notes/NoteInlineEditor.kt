@@ -48,6 +48,7 @@ fun EditorState.noteMarkdown(): String = NoteMarkdown.toMarkdown(blocks).trim()
  */
 @Composable
 fun NoteInlineEditor(initialBody: String, onAutosave: (String) -> Unit, modifier: Modifier = Modifier, onChange: (String) -> Unit = {}) {
+    com.iambishistha.omanote.platform.RecomposeProbe("NoteInlineEditor")
     var state by remember { mutableStateOf(noteEditorState(initialBody)) }
     // No Save or Cancel: the note saves itself a moment after typing stops, and again when you
     // leave it (back, or a tap outside it).

@@ -303,6 +303,7 @@ private fun FolderContents(model: TodosModel, card: FolderCard, todayKey: String
     val onDelete = { todo: Todo -> model.delete(todo) { title, undo -> toasts.showDeleted("todo", title, undo) }; Unit }
     val stack = if (doneTab) doneStack(card.items.filter { it.id !in exiting }, now, zone) else activeStack(activeView, now, zone)
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    com.iambishistha.omanote.platform.ScrollProbe("todos-folder", list)
     androidx.compose.foundation.lazy.LazyColumn(
         size.scrollEdgeFade(list, top = 24.dp, bottom = 24.dp),
         state = list,

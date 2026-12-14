@@ -74,7 +74,7 @@ import kotlin.math.roundToInt
 /**
  * The composer as its own panel (spec §4): no close button — back, a tap on the dimmed canvas
  * or a drag down on the handle closes it; [header] (the type switcher) centred on top; Save a
- * round ✓ floating bottom-right over the writing area; "New page" a pill floating above. At
+ * round ✓ floating bottom-right over the writing area; "New page" a pill beside the type switch. At
  * least half the space above the keyboard, growing with its content.
  */
 @Composable
@@ -132,7 +132,6 @@ fun ComposerPanel(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (onNewPage != null) NewPagePill(onNewPage)
                     Column(Modifier.fillMaxWidth().tourAnchor(com.iambishistha.omanote.ui.tour.TourTarget.COMPOSER)) {
                     if (tab != null) Box(Modifier.fillMaxWidth()) { tab() }
                     // Under a tab the card's top-left corner is square, as a folder card's is.
@@ -182,7 +181,15 @@ fun ComposerPanel(
                             content()
                         }
                         // The kind switch and Save share the card's foot.
-                        Box(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 12.dp).tourAnchor(com.iambishistha.omanote.ui.tour.TourTarget.KINDS)) { header() }
+                        // "New page" sits beside it: every way to make something is in one row.
+                        Row(
+                            Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(Modifier.tourAnchor(com.iambishistha.omanote.ui.tour.TourTarget.KINDS)) { header() }
+                            if (onNewPage != null) NewPagePill(onNewPage)
+                        }
                         // Save shows only once there's something to save: a faded one still reads as tappable.
                         androidx.compose.animation.AnimatedVisibility(
                             visible = showSave && canSave,
@@ -218,9 +225,8 @@ private fun NewPagePill(onClick: () -> Unit) {
     Row(
         Modifier
             .hintAnchor(com.iambishistha.omanote.ui.hints.HintId.LONG_NOTE)
-            .shadow(6.dp, CircleShape)
             .clip(CircleShape)
-            .background(c.surfaceRaised)
+            .background(c.surfaceMuted)
             .clickable(onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = "Create new page"; role = Role.Button }
             .padding(horizontal = 14.dp, vertical = 8.dp),

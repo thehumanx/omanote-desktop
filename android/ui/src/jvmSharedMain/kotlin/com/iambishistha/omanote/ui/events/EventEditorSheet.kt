@@ -56,7 +56,7 @@ internal fun SheetField(value: String, onChange: (String) -> Unit, placeholder: 
             modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label },
             decorationBox = { inner ->
                 Box {
-                    if (value.isEmpty()) Text(placeholder, color = c.lineStrong, fontSize = if (big) 17.sp else 15.sp, lineHeight = 24.sp)
+                    if (value.isEmpty()) Text(placeholder, color = c.inkFaint, fontSize = if (big) 17.sp else 15.sp, lineHeight = 24.sp)
                     inner()
                 }
             },

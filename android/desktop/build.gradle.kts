@@ -1,3 +1,4 @@
+import org.jetbrains.compose.desktop.application.dsl.AotMode
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
@@ -28,6 +29,8 @@ dependencies {
     implementation(libs.okhttp)
     // The link panel: Nucleus's window and its web view (WebKitGTK, WebView2, WKWebView).
     implementation(libs.nucleus.webview)
+    // libc's setenv, so GTK (started inside this process) gets the desktop's cursor theme: CursorTheme.kt.
+    implementation(libs.jna)
     implementation(libs.nucleus.application)
 
     testImplementation(libs.junit)
@@ -39,6 +42,23 @@ dependencies {
 compose.desktop {
     application {
         mainClass = "com.iambishistha.omanote.desktop.MainKt"
+        // The app ships Java 21, whatever JDK runs Gradle: its class-data sharing archive (below)
+        // needs 21. Measured on Linux: first frame 2.41 s -> 1.23 s (docs/perf-baseline-2026-12-13.md).
+        // Without a JDK 21 installed, Gradle's own JDK, so builds that don't package still configure
+        // (the release build then stops at its archive step, which checks for 21).
+        runCatching {
+            javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) }.get()
+                .metadata.installationPath.asFile.absolutePath
+        }.getOrNull()?.let { javaHome = it }
+        // The release build (createReleaseDistributable, packageReleaseDistributionForCurrentOS) runs
+        // the packaged app once (Main.kt's training run) and keeps the classes it loaded as app.jsa,
+        // which every launch maps instead of loading and verifying them again.
+        buildTypes.release {
+            // ProGuard measured -3% start, -14 MB, -25 MB installed: within noise, and it breaks sync's
+            // certificates (Bouncy Castle's signed jars fail their digest once rewritten). Off.
+            proguard { isEnabled.set(false) }
+            aot { mode = AotMode.AppCdsPrebuild }
+        }
         // Lets the app name its window class (WindowClass.kt), which docks match to its icon. X11 only.
         if (org.gradle.internal.os.OperatingSystem.current().isLinux) {
             jvmArgs += listOf("--add-opens", "java.desktop/sun.awt.X11=ALL-UNNAMED")
@@ -54,7 +74,7 @@ compose.desktop {
                 else -> targetFormats(TargetFormat.Deb, TargetFormat.AppImage)
             }
             packageName = "omanote"
-            packageVersion = "1.0.1"
+            packageVersion = "1.1.0"
             description = "A canvas for your thoughts"
             vendor = "omanote"
             // The whole Java runtime: JmDNS, TLS and the database each pull in modules a trimmed one can miss.
@@ -108,19 +128,22 @@ tasks.withType<JavaExec>().configureEach {
 tasks.matching { it.name == "packageDeb" || it.name == "packageRpm" }.configureEach {
     mustRunAfter("packageAppImage")
 }
+tasks.matching { it.name == "packageReleaseDeb" || it.name == "packageReleaseRpm" }.configureEach {
+    mustRunAfter("packageReleaseAppImage")
+}
 
 // For any Linux (Arch included): the app with its own Java runtime, an install script and a menu
 // entry, as omanote-<version>-linux-x64.tar.gz in build/compose/binaries.
 val packageLinuxTarGz by tasks.registering(Tar::class) {
     group = "compose desktop"
     description = "Packs the app, its runtime and an installer script into a .tar.gz."
-    dependsOn("createDistributable")
-    val version = "1.0.1"
+    dependsOn("createReleaseDistributable")
+    val version = "1.1.0"
     archiveFileName.set("omanote-$version-linux-x64.tar.gz")
-    destinationDirectory.set(layout.buildDirectory.dir("compose/binaries/main/tar"))
+    destinationDirectory.set(layout.buildDirectory.dir("compose/binaries/main-release/tar"))
     compression = Compression.GZIP
     into("omanote-$version") {
-        from(layout.buildDirectory.dir("compose/binaries/main/app/omanote"))
+        from(layout.buildDirectory.dir("compose/binaries/main-release/app/omanote"))
         from("packaging") {
             include("install.sh", "omanote.desktop", "omanote.png", "README.txt")
         }

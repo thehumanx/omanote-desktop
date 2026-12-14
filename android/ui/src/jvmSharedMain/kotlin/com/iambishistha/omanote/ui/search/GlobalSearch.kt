@@ -172,6 +172,8 @@ private fun GlobalSearchContent(model: SearchModel, onOpen: (SearchHit) -> Unit,
                         k.name,
                         label = if (typed && k != SearchKind.ALL) "${k.label} $n" else k.label,
                         description = if (typed) "${k.label}, $n ${if (n == 1) "match" else "matches"}" else k.label,
+                        // No matches: faint, in place, so nothing shifts as you type.
+                        quiet = typed && n == 0,
                     )
                 },
                 activeKey = kind.name,

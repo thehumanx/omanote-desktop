@@ -122,9 +122,10 @@ class AppGraph(val platform: AppPlatform, val container: AppContainer) {
      * the web), so the flag is read and set the moment the canvas is first built.
      */
     val canvasModel: CanvasModel by lazy {
+        com.iambishistha.omanote.platform.PerfProbe.markOnce("canvas-model")
         val firstVisit = !uiPrefs.getBoolean(CANVAS_WELCOME_SEEN, false)
         if (firstVisit) uiPrefs.edit().putBoolean(CANVAS_WELCOME_SEEN, true).apply()
-        CanvasModel(container.repos, todoActions, container.clock, todayTicker.todayKey, uiScope, firstVisit, onError = { toasts.show(it) }, timeTicks = hourlyTicks(container.clock), noteActions = noteActions, pageActions = pageActions, bookmarkActions = bookmarkActions, eventActions = eventActions)
+        CanvasModel(container.repos, todoActions, container.clock, todayTicker.todayKey, uiScope, firstVisit, onError = { toasts.show(it) }, timeTicks = hourlyTicks(container.clock), noteActions = noteActions, pageActions = pageActions, bookmarkActions = bookmarkActions, eventActions = eventActions, work = kotlinx.coroutines.Dispatchers.Default)
     }
 
     /** An open page's model, on a scope of its own: cancel it when the page closes (its saves are flushed first). */
@@ -161,7 +162,7 @@ class AppGraph(val platform: AppPlatform, val container: AppContainer) {
     }
 
     val exploreModel: com.iambishistha.omanote.ui.explore.ExploreModel by lazy {
-        com.iambishistha.omanote.ui.explore.ExploreModel(container.repos, uiScope)
+        com.iambishistha.omanote.ui.explore.ExploreModel(container.repos, uiScope, work = kotlinx.coroutines.Dispatchers.Default)
     }
 
     val insightsModel: com.iambishistha.omanote.ui.insights.InsightsModel by lazy {

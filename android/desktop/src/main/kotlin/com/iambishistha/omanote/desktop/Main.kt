@@ -3,6 +3,8 @@ package com.iambishistha.omanote.desktop
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -97,36 +99,65 @@ private val canNotify: Boolean by lazy {
     com.iambishistha.omanote.desktop.reminders.notificationsAvailable(System.getProperty("os.name").orEmpty(), System.getenv("PATH").orEmpty())
 }
 
+/**
+ * Compose's build-time training run (the release build's AppCdsPrebuild): the packaged app runs
+ * once and the classes it loads become the archive every launch maps. It runs on a throwaway data
+ * folder holding a made-up day, so the canvas's classes are among them, starts no sync or update
+ * check, and closes itself after [TRAINING_RUN_MS].
+ */
+private val trainingRun = System.getProperty("compose.aot.training-run") == "true"
+private const val TRAINING_RUN_MS = 8_000L
+
 fun main() {
     // First of all: the system's C++ library before the database's (NativeLoadOrder.kt).
+    com.iambishistha.omanote.desktop.perf.PerfMonitor.boot("main")
     loadGraphicsBeforeDatabase()
+    com.iambishistha.omanote.desktop.perf.PerfMonitor.boot("native-libs")
     // Before any window: docks and switchers find omanote's icon by this class. The main window is
     // Nucleus's (its web view lives only in a Nucleus window); the file pickers are still Java's.
     nameNucleusWindows(WINDOW_CLASS)
     nameWindowClass(WINDOW_CLASS)
+    com.iambishistha.omanote.desktop.perf.PerfMonitor.boot("window-class")
     // Tiling Wayland compositors: without this the packaged app draws only part of its window.
     if (needsNonReparenting(System.getProperty("os.name").orEmpty(), System.getenv())) markNonReparenting()
-    val dir = defaultDataDir()
+    // The person's cursor theme, looked up while omanote starts and set before GTK opens the display.
+    val useCursorTheme = prepareDesktopCursorTheme()
+    val dir = if (trainingRun) java.nio.file.Files.createTempDirectory("omanote-training").toFile() else defaultDataDir()
     com.iambishistha.omanote.platform.RemoteImages.cache = com.iambishistha.omanote.platform.RemoteImageCache(java.io.File(dir, "image-cache"))
     val graph = desktopGraph(dir)
+    com.iambishistha.omanote.desktop.perf.PerfMonitor.boot("graph")
+    // Debug only (OMANOTE_PERF=1): the performance overlay and its log; and with OMANOTE_PERF_SEED, a heavy made-up day.
+    com.iambishistha.omanote.desktop.perf.PerfMonitor.start(dir)
+    com.iambishistha.omanote.desktop.perf.seedForBenchmark(graph)
+    if (trainingRun) com.iambishistha.omanote.desktop.perf.seedDay(graph, 30)
     // Sync runs while the window is open (spec "Sync runs").
-    graph.sync.start()
+    if (!trainingRun) graph.sync.start()
+    com.iambishistha.omanote.desktop.perf.PerfMonitor.boot("sync-start")
     val scale = extraUiScale()
     // An update that installs closes omanote the normal way (below), so the database closes cleanly.
     val exitRequested = androidx.compose.runtime.mutableStateOf(false)
     // What to start after this copy has fully shut down (the updated omanote), never alongside it.
     var relaunch: List<String>? = null
+    // A kill or Ctrl+C closes the window the same way, never exiting under GTK (ProcessExit.kt).
+    val stopSignals = StopSignals(onStop = { exitRequested.value = true }, onForce = ::exitNow)
+    stopSignals.install()
     val updates = com.iambishistha.omanote.desktop.update.desktopUpdates(graph, graph.container.scope) { command ->
         relaunch = command
         exitRequested.value = true
     }
-    updates.start()
+    if (!trainingRun) updates.start()
+    com.iambishistha.omanote.desktop.perf.PerfMonitor.boot("updates-start")
     // The page's width as last dragged, kept across links and restarts.
     val windowPrefs = graph.platform.preferences("omanote.desktop")
     val panel = com.iambishistha.omanote.desktop.link.LinkPanelState(
         share = windowPrefs.getFloat("linkPanelShare", com.iambishistha.omanote.desktop.link.PANEL_SHARE),
         onShare = { windowPrefs.edit().putFloat("linkPanelShare", it).apply() },
     )
+    // Debug only: the overlay's F6 opens a local page in the link panel (no network).
+    if (com.iambishistha.omanote.desktop.perf.PerfMonitor.enabled) {
+        val page = File(dir, "perf-link.html").apply { writeText("<!doctype html><title>bench</title><body style='font:16px sans-serif;padding:40px'>" + "<p>Benchmark link page.</p>".repeat(40)) }
+        com.iambishistha.omanote.platform.PerfProbe.actions["open-link"] = { panel.open(page.toURI().toString()) }
+    }
     // The sidebar as last folded or unfolded, kept across restarts.
     val sideCollapse = com.iambishistha.omanote.ui.shell.SideNavCollapse(windowPrefs.getBoolean("sideNavCollapsed", false)) {
         windowPrefs.edit().putBoolean("sideNavCollapsed", it).apply()
@@ -149,21 +180,35 @@ fun main() {
     val overlays = com.iambishistha.omanote.platform.OverlayStack()
     // Nucleus would end the process itself when the window closes, skipping the shutdown below; and
     // its single-instance lock would stop the updated copy that an install starts (relaunch).
+    useCursorTheme()
+    com.iambishistha.omanote.desktop.perf.PerfMonitor.boot("before-window")
     nucleusApplication(exitProcessOnExit = false, enableSingleInstance = false) {
-        // On the window's own thread, not the updater's.
-        if (exitRequested.value) androidx.compose.runtime.LaunchedEffect(Unit) { exitApplication() }
+        remember { com.iambishistha.omanote.desktop.perf.PerfMonitor.boot("app-composing"); 0 }
+        // Closing lets go of the link's web view first, then the window: GTK destroying the window
+        // with the web view's own native window still in it can fail with an X error, on which GDK
+        // ends the process before the database closes. A few frames, at most half a second.
+        var quitting by remember { androidx.compose.runtime.mutableStateOf(false) }
+        if (quitting) androidx.compose.runtime.LaunchedEffect(Unit) {
+            kotlinx.coroutines.withTimeoutOrNull(500) { repeat(3) { androidx.compose.runtime.withFrameNanos { } } }
+            exitApplication()
+        }
+        // On the window's own thread, not the updater's (or the signal's).
+        if (exitRequested.value) androidx.compose.runtime.LaunchedEffect(Unit) { quitting = true }
+        if (trainingRun) androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(TRAINING_RUN_MS); exitRequested.value = true }
         val back = remember { DesktopBackDispatcher() }
         Window(
-            onCloseRequest = ::exitApplication,
+            onCloseRequest = { quitting = true },
             title = "omanote",
             icon = androidx.compose.ui.res.painterResource("omanote-icon.png"),
             state = rememberWindowState(size = DpSize(1100.dp * scale, 900.dp * scale)),
             // Escape is the phone's back gesture: it closes the innermost sheet, page or menu, then the open link.
             onPreviewKeyEvent = { e ->
+                com.iambishistha.omanote.desktop.perf.PerfMonitor.onKey(e) ||
                 (e.type == KeyEventType.KeyDown && e.key == Key.Escape && com.iambishistha.omanote.desktop.link.escape(back, panel) { com.iambishistha.omanote.platform.layerOpen(overlays) }) ||
                     com.iambishistha.omanote.platform.KeyShortcuts.handler?.invoke(e) == true
             },
         ) {
+            remember { com.iambishistha.omanote.desktop.perf.PerfMonitor.boot("window-composing"); 0 }
             val density = LocalDensity.current
             CompositionLocalProvider(
                 LocalDensity provides Density(density.density * scale, density.fontScale),
@@ -174,9 +219,16 @@ fun main() {
                 com.iambishistha.omanote.ui.shell.LocalSideTabs provides sideTabs,
                 com.iambishistha.omanote.ui.shell.LocalPageSplit provides pageSplit,
             ) {
+                // The sidebar marks the link open beside omanote. Watched, not read in a SideEffect: an
+                // effect's reads don't recompose, so a new link went unseen until something else did.
+                androidx.compose.runtime.LaunchedEffect(panel, sideTabs) {
+                    sideTabs.closeLink = panel::close
+                    androidx.compose.runtime.snapshotFlow { panel.url to panel.title }.collect { (u, t) -> sideTabs.openLink = u; sideTabs.openLinkTitle = t }
+                }
                 // The page's bar and the line beside it in omanote's light or dark (the scene stays omanote's own).
                 val themeMode = graph.userSettings.settings.collectAsState().value.themeMode
                 com.iambishistha.omanote.ui.theme.OmanoteTheme(dark = when (themeMode) { "dark" -> true; "light" -> false; else -> androidx.compose.foundation.isSystemInDarkTheme() }) {
+                com.iambishistha.omanote.desktop.perf.PerfOverlay {
                 com.iambishistha.omanote.desktop.link.DesktopWindowContent(
                     panel,
                     app = {
@@ -185,13 +237,17 @@ fun main() {
                             OmanoteApp(graph, remember(graph) { DesktopHost(graph, updates, panel) })
                         }
                     },
-                    page = { url, m -> com.iambishistha.omanote.desktop.link.LinkPanel(panel, url, ::openWithSystem, m, pinning = linkPinning) },
+                    page = { url, m -> if (!quitting) com.iambishistha.omanote.desktop.link.LinkPanel(panel, url, ::openWithSystem, m, pinning = linkPinning) },
                 )
+                }
                 }
             }
         }
     }
     // Closing the window stops sync before the database closes (no background process left).
     kotlinx.coroutines.runBlocking { shutdown(graph) }
+    if (trainingRun) dir.deleteRecursively()
     relaunch?.let { runCatching { com.iambishistha.omanote.desktop.update.launchDetached(it) } }
+    // Closed by a signal: report it, as the JVM would have (ProcessExit.kt).
+    if (stopSignals.exitCode != 0) kotlin.system.exitProcess(stopSignals.exitCode)
 }

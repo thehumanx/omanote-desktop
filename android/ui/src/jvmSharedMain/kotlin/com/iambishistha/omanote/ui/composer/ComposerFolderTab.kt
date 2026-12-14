@@ -82,7 +82,7 @@ fun ComposerFolderTab(choice: FolderChoice, picking: Boolean, fixed: Boolean, on
         if (fixed) Icon(Phosphor.Clock, contentDescription = null, tint = ink, modifier = Modifier.size(14.dp))
         else FolderGlyph(choice.icon, choice.color, size = 16.dp, open = true)
         Text(choice.label, Modifier.weight(1f, fill = false), color = ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        choice.count?.let { Text("$it", Modifier.clip(CircleShape).background(base.surface.fade(0.6f)).padding(horizontal = 6.dp), color = ink, fontSize = 11.sp) }
+        // No count here: while writing it's noise. The folder list below still shows each count.
     }
 }
 

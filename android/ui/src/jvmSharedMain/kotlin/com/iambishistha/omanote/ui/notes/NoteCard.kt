@@ -27,6 +27,7 @@ import com.iambishistha.omanote.ui.components.RowMenuEntry
 /** cards.tsx's NoteCard, surface="list": the rich body, tap to edit, a delete button in the corner. */
 @Composable
 fun NoteCard(note: Note, onEdit: (Note) -> Unit, onDelete: ((Note) -> Unit)?, modifier: Modifier = Modifier) {
+    com.iambishistha.omanote.platform.RecomposeProbe("NoteCard")
     GestureRow(
         onDelete = onDelete?.let { { it(note) } },
         menu = buildList {

@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
@@ -48,6 +49,20 @@ fun Modifier.edgeDissolve(top: Dp, bottom: Dp, bottomInset: Dp = 0.dp, topReach:
         val end = h - bottomInset.toPx().coerceIn(0f, h / 3f)
         val t = (top.toPx() * topReach().coerceIn(0f, 1f)).coerceAtMost(h / 3f)
         val b = (bottom.toPx() * bottomReach().coerceIn(0f, 1f)).coerceAtMost(h / 3f)
+        if (!blurs) {
+            // The fade alone: the content once into one layer, and the bands cut from it by two
+            // gradients (the same linear fade as [band] draws with one copy), instead of the
+            // content replayed three times through three layers.
+            drawIntoCanvas { canvas ->
+                canvas.saveLayer(Rect(0f, 0f, w, h), Paint())
+                this@drawWithContent.drawContent()
+                if (t > 0f) drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = t), size = Size(w, t), blendMode = BlendMode.DstIn)
+                if (b > 0f) drawRect(Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = end - b, endY = end), topLeft = Offset(0f, end - b), size = Size(w, b), blendMode = BlendMode.DstIn)
+                if (end < h) drawRect(Color.Transparent, topLeft = Offset(0f, end), size = Size(w, h - end), blendMode = BlendMode.DstIn)
+                canvas.restore()
+            }
+            return@drawWithContent
+        }
         content.record { this@drawWithContent.drawContent() }
         // The middle draws as it is.
         clipRect(0f, t, w, end - b) { drawLayer(content) }

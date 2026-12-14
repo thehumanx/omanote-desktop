@@ -1,5 +1,6 @@
 package com.iambishistha.omanote
 
+import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.layout.widthIn
 import com.iambishistha.omanote.ui.shell.hasOpenFolder
 import androidx.compose.ui.unit.sp
@@ -92,8 +93,25 @@ fun OmanoteApp(graph: AppGraph, host: AppHost, openTodo: String? = null, onOpenT
                     val folders by graph.repos.todoFolders.observeLive().collectAsState(emptyList())
                     val noteFolders by graph.repos.noteFolders.observeLive().collectAsState(emptyList())
                     val navigator = androidx.compose.runtime.saveable.rememberSaveable(saver = Navigator.Saver) { Navigator() }
+                    // Debug only (the desktop's perf overlay): open a page by key, making one if there's none.
+                    val perfScope = androidx.compose.runtime.rememberCoroutineScope()
+                    com.iambishistha.omanote.platform.ActionProbe("open-page") {
+                        perfScope.launch {
+                            val id = graph.repos.pages.observeLive().first().firstOrNull()?.id ?: graph.pageActions.create(graph.todayTicker.todayKey.value).id
+                            navigator.openPage(id)
+                        }
+                    }
+                    // And a todo folder by key (F10), to see a folder open beside a page.
+                    com.iambishistha.omanote.platform.ActionProbe("open-folder") {
+                        graph.todosModel.state.value.cards.firstOrNull()?.folder?.id?.let { navigator.go(Route.Todos()); navigator.push(Route.Todos(it)) }
+                    }
+                    // And a past day on the canvas (F11), to see it named in the sidebar.
+                    com.iambishistha.omanote.platform.ActionProbe("past-day") {
+                        graph.canvasModel.selectDay(java.time.LocalDate.parse(graph.todayTicker.todayKey.value).minusDays(3).toString()); navigator.go(Route.Canvas)
+                    }
                     remember(startRoute) { startRoute?.let { navigator.go(it) }; if (startComposerOpen) navigator.composerOpen = true; startPage?.let { navigator.openPage(it) } }
-                    androidx.compose.runtime.SideEffect { com.iambishistha.omanote.platform.OpenLayers.composer = navigator.composerOpen }
+                    // Watched: a SideEffect's read of composerOpen wouldn't run again when it changed.
+                    androidx.compose.runtime.LaunchedEffect(navigator) { androidx.compose.runtime.snapshotFlow { navigator.composerOpen }.collect { com.iambishistha.omanote.platform.OpenLayers.composer = it } }
                     // Settings' full-screen background previewer; kept open across a rotation.
                     var backgroundOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
                     // Raised to close the previewer from outside, putting the old choice back (a reminder opening its todo).
@@ -147,8 +165,12 @@ fun OmanoteApp(graph: AppGraph, host: AppHost, openTodo: String? = null, onOpenT
                     val sideTabs = tabsState?.let { sideTabsContent(graph, navigator, it) }
                     // While Settings' background previewer covers it, TalkBack can't reach the app beneath.
                     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().coveredByBackgroundLayer(backgroundOpen)) {
+                    // A past day open on the canvas: the sidebar's Today row names it and offers the way back.
+                    val viewedDay = graph.canvasModel.viewedDay.collectAsState().value
                     AppShell(
                         sideTabs = sideTabs,
+                        canvasDay = viewedDay?.let { com.iambishistha.omanote.ui.canvas.sideDayLabel(it, todayKey) },
+                        onCanvasToday = { graph.canvasModel.goToday(); navigator.go(Route.Canvas) },
                         profileName = settings.displayName,
                         // From a section, search opens on that section's kind.
                         onSearch = {
@@ -470,8 +492,20 @@ private fun sideTabsContent(graph: AppGraph, navigator: Navigator, tabs: com.iam
                 com.iambishistha.omanote.ui.shell.SideTab(id, b.title.trim().ifEmpty { host.ifEmpty { b.url } }, b.faviconUrl?.trim()?.ifEmpty { null })
             }
         },
+        shownLink = tabs.openLink?.let { open -> tabs.links.firstOrNull { id -> links?.find { it.id == id }?.url?.let { sameAddress(it, open) } == true } },
         onOpenLink = { id -> links?.find { it.id == id }?.url?.takeIf { it.startsWith("http") }?.let { runCatching { uri.openUri(it) } } },
         onUnpin = tabs::unpin,
+        openLink = tabs.openLink?.takeIf { open -> tabs.links.none { id -> links?.find { it.id == id }?.url?.let { sameAddress(it, open) } == true } }?.let { open ->
+            val host = runCatching { java.net.URI(open).host?.removePrefix("www.") }.getOrNull()
+            com.iambishistha.omanote.ui.shell.SideTab("open-link", tabs.openLinkTitle?.trim()?.ifEmpty { null } ?: host ?: open, host?.let { "https://$it/favicon.ico" })
+        },
+        onCloseLink = { tabs.closeLink() },
     )
 }
 
+
+/** Two addresses for the same page, whatever their scheme, www or trailing slash. */
+internal fun sameAddress(a: String, b: String): Boolean {
+    fun norm(u: String) = u.trim().substringAfter("://").removePrefix("www.").trimEnd('/')
+    return norm(a).equals(norm(b), ignoreCase = true)
+}

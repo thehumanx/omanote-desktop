@@ -39,24 +39,33 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          # 17 compiles; the app ships 21, whose class-data sharing archive halves its start-up.
+          # The last one listed is JAVA_HOME (Gradle's own); the build finds the other through fromEnv.
+          java-version: |
+            17
+            21
 
       - uses: gradle/actions/setup-gradle@v4
 
       # jpackage builds only for the system it runs on: .deb + app folder here, .msi on Windows, .dmg on macOS.
+      # The release build runs the packaged app once (its training run) to write the start-up
+      # archive, so Linux needs a display: a virtual one.
       - name: Package
-        run: ./gradlew :desktop:packageDistributionForCurrentOS --no-daemon --stacktrace
+        run: |
+          RUN=""; [ "${{ matrix.kind }}" = linux ] && RUN="xvfb-run -a"
+          $RUN ./gradlew :desktop:packageReleaseDistributionForCurrentOS --no-daemon --stacktrace \
+            -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME_17_ARM64,JAVA_HOME_21_X64,JAVA_HOME_21_ARM64
 
       - name: Collect (Linux)
         if: matrix.kind == 'linux'
         run: |
           mkdir -p ../dist
-          cp desktop/build/compose/binaries/main/deb/*.deb ../dist/omanote-linux-amd64.deb
+          cp desktop/build/compose/binaries/main-release/deb/*.deb ../dist/omanote-linux-amd64.deb
           # Compose's "AppImage" is an app folder; wrap it into a real AppImage, which sets $APPIMAGE
           # for the in-app updater.
           APPDIR=../build/omanote.AppDir
           mkdir -p "$APPDIR"
-          cp -r desktop/build/compose/binaries/main/app/omanote/. "$APPDIR/"
+          cp -r desktop/build/compose/binaries/main-release/app/omanote/. "$APPDIR/"
           cp desktop/packaging/omanote.png "$APPDIR/omanote.png"
           printf '[Desktop Entry]\nType=Application\nName=omanote\nComment=A canvas for your thoughts\nExec=omanote\nIcon=omanote\nTerminal=false\nCategories=Office;\nStartupWMClass=omanote\n' > "$APPDIR/omanote.desktop"
           printf '#!/bin/sh\nHERE="$(dirname "$(readlink -f "$0")")"\nexec "$HERE/bin/omanote" "$@"\n' > "$APPDIR/AppRun"
@@ -69,13 +78,13 @@ jobs:
         if: matrix.kind == 'windows'
         run: |
           mkdir -p ../dist
-          cp desktop/build/compose/binaries/main/msi/*.msi ../dist/omanote-windows-x64.msi
+          cp desktop/build/compose/binaries/main-release/msi/*.msi ../dist/omanote-windows-x64.msi
 
       - name: Collect (macOS)
         if: startsWith(matrix.kind, 'macos')
         run: |
           mkdir -p ../dist
-          cp desktop/build/compose/binaries/main/dmg/*.dmg "../dist/omanote-${{ matrix.kind }}.dmg"
+          cp desktop/build/compose/binaries/main-release/dmg/*.dmg "../dist/omanote-${{ matrix.kind }}.dmg"
 
       - uses: actions/upload-artifact@v4
         with:

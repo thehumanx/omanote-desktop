@@ -83,6 +83,7 @@ fun GestureRow(
     val scope = rememberCoroutineScope()
     var width by remember { mutableStateOf(1) }
     var menuOpen by remember { mutableStateOf(false) }
+    if (menu.isNotEmpty()) com.iambishistha.omanote.platform.ActionProbe("row-menu") { menuOpen = true }
     val tour = com.iambishistha.omanote.ui.tour.LocalTour.current
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val longPressMs = LocalViewConfiguration.current.longPressTimeoutMillis
@@ -151,7 +152,7 @@ fun GestureRow(
         // ring, a little wider than the row, so you can see whose options these are.
         val held by androidx.compose.animation.core.animateFloatAsState(if (menuOpen) 1f else 0f, tween(Motion.BASE, easing = Motion.EaseOut), label = "row-held")
         val wash = c.ink.copy(alpha = c.ink.alpha * 0.06f)
-        val ring = c.lineStrong
+        val ring = c.lineFocus
         Box(
             Modifier
                 .fillMaxWidth()

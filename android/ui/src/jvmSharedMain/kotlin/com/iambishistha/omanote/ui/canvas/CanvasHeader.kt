@@ -148,3 +148,11 @@ fun CanvasHeader(
         }
     }
 }
+
+/** The sidebar's name for a past day: "Yesterday", or "Mon, Dec 8" further back. */
+fun sideDayLabel(dateKey: String, todayKey: String): String {
+    val date = fromDateKey(dateKey)
+    return if (date == fromDateKey(todayKey).minusDays(1)) "Yesterday" else date.format(SIDE_DATE)
+}
+
+private val SIDE_DATE = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)

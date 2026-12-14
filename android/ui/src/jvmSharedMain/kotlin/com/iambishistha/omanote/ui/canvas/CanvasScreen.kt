@@ -7,6 +7,11 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.iambishistha.omanote.ui.components.quickReturn
 import androidx.compose.animation.core.tween
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.animation.core.animateFloatAsState
 import com.iambishistha.omanote.ui.components.LocalClock
@@ -20,7 +25,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import com.iambishistha.omanote.ui.components.edgeDissolve
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -100,6 +104,8 @@ fun CanvasScreen(
     val recent by model.recentOverdueAction.collectAsState()
     val prompt by model.recurringDelete.collectAsState()
     val editing by model.editing.collectAsState()
+    com.iambishistha.omanote.platform.RecomposeProbe("CanvasScreen")
+    if (com.iambishistha.omanote.platform.PerfProbe.enabled && !state.loading && com.iambishistha.omanote.platform.PerfProbe.firstContentAt == 0L) androidx.compose.runtime.SideEffect { if (com.iambishistha.omanote.platform.PerfProbe.firstContentAt == 0L) com.iambishistha.omanote.platform.PerfProbe.firstContentAt = System.currentTimeMillis() }
     val today = state.todayKey
     val day = state.dateKey
     val viewingPast = day != today
@@ -119,24 +125,37 @@ fun CanvasScreen(
         )
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val scroll = rememberScrollState()
+    // A plain Box: a BoxWithConstraints recomposed the whole canvas on every frame its width moved
+    // (a page sliding in beside it).
+    Box(Modifier.fillMaxSize()) {
+        // Lazy, so a long day draws only what's on screen (a 650-item day cost 8.6 ms of drawing
+        // per frame as a scrolling column, docs/perf-baseline-2026-12-13.md).
+        val list = androidx.compose.foundation.lazy.rememberLazyListState()
+        com.iambishistha.omanote.platform.ScrollProbe("canvas", list)
+        val rows = remember(state.groups) { feedRows(state.groups) }
+        val folderEditing = remember { androidx.compose.runtime.mutableStateMapOf<String, Set<String>>() }
+        // Above the feed: the head (notices, Get started, Continue, Overdue) as one item, then
+        // "Today" or the empty-day line, then the feed's rows.
+        val showLabel = !viewingPast && (state.overdue.isNotEmpty() || recent != null || (getStarted != null && getStartedShowing))
+        val showEmpty = !state.loading && state.groups.isEmpty() && (viewingPast || (state.overdue.isEmpty() && recent == null))
+        var headShowing by remember { mutableStateOf(false) }
+        val feedStart = 2 + (if (showLabel || showEmpty) 1 else 0)
         // A search result opened here: glide to it (a third of the way down the screen) and let
         // it glow; if it isn't on this day, the caller's fallback runs.
         val reveal = remember { CanvasReveal() }
         val revealTarget by model.reveal.collectAsState()
-        val viewportPx = constraints.maxHeight.toFloat()
+        val latestRows by androidx.compose.runtime.rememberUpdatedState(rows)
+        val latestStart by androidx.compose.runtime.rememberUpdatedState(feedStart)
         androidx.compose.runtime.LaunchedEffect(revealTarget) {
             val id = revealTarget ?: return@LaunchedEffect
             reveal.target = id
             // The day may still be loading: look for the item for up to a second.
-            val y = withTimeoutOrNull(1_000) {
-                var at: Float? = null
-                while (at == null) { androidx.compose.runtime.withFrameNanos { }; at = reveal.positionOf(id) }
-                at
+            val index = withTimeoutOrNull(1_000) {
+                androidx.compose.runtime.snapshotFlow { latestRows.indexOfFirst { it.itemId == id }.takeIf { it >= 0 }?.plus(latestStart) }
+                    .first { it != null }
             }
-            if (y == null) { reveal.target = null; model.revealDone(found = false); return@LaunchedEffect }
-            scroll.animateScrollTo((y - viewportPx * 0.3f).toInt().coerceIn(0, scroll.maxValue), tween(Motion.SLOW, easing = Motion.EaseOut))
+            if (index == null) { reveal.target = null; model.revealDone(found = false); return@LaunchedEffect }
+            list.animateScrollToItem(index, scrollOffset = -(list.layoutInfo.viewportSize.height * 0.3f).toInt())
             reveal.glowing = id
             model.revealDone(found = true)
             kotlinx.coroutines.delay(1400)
@@ -161,52 +180,64 @@ fun CanvasScreen(
                 onOpenInsights = onOpenInsights,
             )
         }
-        Column(
+        CanvasDayHints(state.groups)
+        val navBottom = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        androidx.compose.foundation.lazy.LazyColumn(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .edgeDissolve(top = 72.dp, bottom = com.iambishistha.omanote.ui.components.PILL_HEIGHT, bottomInset = com.iambishistha.omanote.ui.components.pillFadeInset(), topReach = { scroll.value / reachPx })
-                .verticalScroll(scroll)
-                .onGloballyPositioned { reveal.content = it }
-                .padding(horizontal = 16.dp)
-                .padding(top = 20.dp, bottom = 140.dp)
-                // The slip floats above the system navigation bar: keep the last row clear of both.
-                .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+                .edgeDissolve(
+                    top = 72.dp, bottom = com.iambishistha.omanote.ui.components.PILL_HEIGHT, bottomInset = com.iambishistha.omanote.ui.components.pillFadeInset(),
+                    topReach = { if (list.firstVisibleItemIndex > 0) 1f else list.firstVisibleItemScrollOffset / reachPx },
+                ),
+            state = list,
+            // The slip floats above the system navigation bar: keep the last row clear of both.
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 140.dp + navBottom),
         ) {
-            if (!viewingPast) {
-                SystemNotice(notices)
-                if (getStarted != null && !viewingPast) GetStartedSection(getStarted, onOpen = { onOpenComposer(it) }, onDismiss = onDismissGetStarted, onShowing = { getStartedShowing = it }, onHowToShare = onHowToShare)
-                ContinueLine(
-                    state.continueWriting,
-                    onOpen = { onOpenPage(it.id) },
-                    onToggleHidden = { model.setPageFlags(it.id, hidden = it.hidden != true) },
-                    onTogglePin = { model.setPageFlags(it.id, pinned = it.pinned != true) },
-                )
-                OverdueSection(
-                    overdue = state.overdue,
-                    daysAway = state.daysAway,
-                    recent = recent,
-                    todayKey = today,
-                    onToggle = model::toggleOverdue,
-                    onOpenEditor = { model.openEditor(it) },
-                    onDelete = onDelete,
-                    onReschedule = { todo, target -> model.reschedule(todo, target) },
-                    onMoveAllToToday = model::moveAllOverdueToToday,
-                    onTickAll = model::tickAllOverdue,
-                )
+            item(key = "head", contentType = "head") {
+                Column(Modifier.onSizeChanged { headShowing = it.height > 0 }, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                    if (!viewingPast) {
+                        SystemNotice(notices)
+                        if (getStarted != null) GetStartedSection(getStarted, onOpen = { onOpenComposer(it) }, onDismiss = onDismissGetStarted, onShowing = { getStartedShowing = it }, onHowToShare = onHowToShare)
+                        ContinueLine(
+                            state.continueWriting,
+                            onOpen = { onOpenPage(it.id) },
+                            onToggleHidden = { model.setPageFlags(it.id, hidden = it.hidden != true) },
+                            onTogglePin = { model.setPageFlags(it.id, pinned = it.pinned != true) },
+                        )
+                        OverdueSection(
+                            overdue = state.overdue,
+                            daysAway = state.daysAway,
+                            recent = recent,
+                            todayKey = today,
+                            onToggle = model::toggleOverdue,
+                            onOpenEditor = { model.openEditor(it) },
+                            onDelete = onDelete,
+                            onReschedule = { todo, target -> model.reschedule(todo, target) },
+                            onMoveAllToToday = model::moveAllOverdueToToday,
+                            onTickAll = model::tickAllOverdue,
+                        )
+                    }
+                }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                // "Today" only as a quiet label when Overdue or Get started sits above it.
-                if (!viewingPast && (state.overdue.isNotEmpty() || recent != null || (getStarted != null && getStartedShowing))) SectionLabel("TODAY")
-                if (!state.loading && state.groups.isEmpty() && (viewingPast || (state.overdue.isEmpty() && recent == null))) {
-                    Text(
+            // The space the column's 20 dp (after the head) and 8 dp (inside the day) gaps made.
+            item(key = "head-gap", contentType = "gap") { androidx.compose.foundation.layout.Spacer(Modifier.height(if (headShowing) 20.dp else 0.dp)) }
+            if (showLabel || showEmpty) item(key = "day-label", contentType = "day-label") {
+                Column(Modifier.padding(bottom = if (rows.isNotEmpty()) 8.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // "Today" only as a quiet label when Overdue or Get started sits above it.
+                    if (showLabel) SectionLabel("TODAY")
+                    if (showEmpty) Text(
                         com.iambishistha.omanote.domain.emptyDayLine(day, today, everSaved = state.datesWithContent.isNotEmpty()),
                         color = c.inkMuted, fontSize = 14.sp, lineHeight = 20.sp,
                     )
                 }
+            }
+            items(rows, key = { it.key }, contentType = { it.contentType }) { row ->
                 androidx.compose.runtime.CompositionLocalProvider(LocalCanvasReveal provides reveal) {
-                    CanvasDayFeed(state.groups, day, today, model, toasts, onOpenFolder, onOpenPage, onEditBookmark = { editingBookmark = it })
+                    FeedRowContent(
+                        row, folderEditing, onOpenFolder,
+                        page = { item -> CanvasPage(item, model, toasts, onOpenPage) },
+                    ) { item, onEditingChange -> CanvasArtifact(item, day, today, model, toasts, onOpenPage, onEditBookmark = { editingBookmark = it }, onEditingChange) }
                 }
             }
         }
@@ -223,7 +254,7 @@ fun CanvasScreen(
                     else state.greeting.let { com.iambishistha.omanote.domain.slipGreeting(model.hourNow(), name) }
                 },
                 onOpen = onOpenComposer,
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 12.dp, vertical = 12.dp).tourAnchor(com.iambishistha.omanote.ui.tour.TourTarget.CAPTURE),
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 12.dp).padding(top = 12.dp, bottom = com.iambishistha.omanote.ui.shell.slipBottomGap()).tourAnchor(com.iambishistha.omanote.ui.tour.TourTarget.CAPTURE),
             )
         }
     }
@@ -246,20 +277,9 @@ fun CanvasScreen(
 }
 
 
-/** The day's feed as the canvas draws it (groupDayItems); History shows past days with it too. */
+/** The canvas's first-use tips, offered while the day has something for them to point at. */
 @Composable
-fun CanvasDayFeed(
-    groups: List<com.iambishistha.omanote.domain.DayGroup>,
-    canvasDateKey: String,
-    todayKey: String,
-    model: CanvasModel,
-    toasts: ToastQueue,
-    onOpenFolder: (FolderTarget) -> Unit,
-    onOpenPage: (String) -> Unit,
-    onEditBookmark: (com.iambishistha.omanote.domain.Bookmark) -> Unit,
-) {
-    val onDelete = { todo: Todo -> model.delete(todo) { title, undo -> toasts.showDeleted("todo", title, undo) }; Unit }
-    // The canvas's first-use tips, offered while it has something for them to point at.
+private fun CanvasDayHints(groups: List<com.iambishistha.omanote.domain.DayGroup>) {
     val hints = com.iambishistha.omanote.ui.hints.LocalHints.current
     val hasFolder = remember(groups) { com.iambishistha.omanote.ui.hints.folderHintTarget(groups) != null }
     val tipOwner = remember { Any() }
@@ -271,41 +291,54 @@ fun CanvasDayFeed(
     androidx.compose.runtime.DisposableEffect(hints) {
         onDispose { hints?.let { h -> listOf(com.iambishistha.omanote.ui.hints.HintId.OPEN_FOLDER).forEach { h.withdraw(it, tipOwner) } } }
     }
-    CanvasGroups(
-        groups,
-        onOpenFolder = onOpenFolder,
-        page = { item ->
-            androidx.compose.foundation.layout.Box(Modifier.revealAnchor(item.id)) { DayPageCard(
-                item,
-                onOpen = { onOpenPage(item.page.id) },
-                onToggleHidden = { model.setPageFlags(item.page.id, hidden = item.page.hidden != true) },
-                onTogglePin = { model.setPageFlags(item.page.id, pinned = item.page.pinned != true) },
-                onDelete = { model.deletePage(item.page) { title, undo -> toasts.showDeleted("page", title, undo) } },
-            ) }
-        },
-    ) { item, onEditingChange ->
-        androidx.compose.foundation.layout.Box(Modifier.revealAnchor(item.id)) { when (item) {
-            is FeedItem.TodoItem -> TodoRow(item.todo, canvasDateKey, todayKey, onToggle = { model.toggle(it) }, onOpenEditor = { model.openEditor(it) }, onDelete = onDelete, doneUnder = item.todo.dueDateKey ?: item.todo.createdDateKey)
-            is FeedItem.EventItem -> CanvasEventBlock(
-                item.event,
-                onSave = model::saveEvent,
-                onDelete = { e -> model.deleteEvent(e) { title, undo -> toasts.showDeleted("event", title, undo) } },
-            )
-            is FeedItem.NoteItem -> CanvasNoteBlock(
-                item.note,
-                onSave = model::saveNote,
-                onDelete = { n -> model.deleteNote(n) { title, undo -> toasts.showDeleted("note", title, undo) } },
-                onEditingChange = onEditingChange,
-            )
-            is FeedItem.BookmarkItem -> BookmarkCard(
-                item.bookmark,
-                categoryName = null,
-                onEdit = onEditBookmark,
-                onDelete = { b -> model.deleteBookmark(b) { title, undo -> toasts.showDeleted("bookmark", title, undo) } },
-            )
-            is FeedItem.PageItem -> DayPageCard(item, onOpen = { onOpenPage(item.page.id) }, onToggleHidden = {}, onTogglePin = {}, onDelete = {})
-        } }
-    }
+}
+
+/** A page card in a run of the day's pages. */
+@Composable
+private fun CanvasPage(item: FeedItem.PageItem, model: CanvasModel, toasts: ToastQueue, onOpenPage: (String) -> Unit) {
+    androidx.compose.foundation.layout.Box(Modifier.revealAnchor(item.id)) { DayPageCard(
+        item,
+        onOpen = { onOpenPage(item.page.id) },
+        onToggleHidden = { model.setPageFlags(item.page.id, hidden = item.page.hidden != true) },
+        onTogglePin = { model.setPageFlags(item.page.id, pinned = item.page.pinned != true) },
+        onDelete = { model.deletePage(item.page) { title, undo -> toasts.showDeleted("page", title, undo) } },
+    ) }
+}
+
+/** One of the day's artifacts on the canvas. */
+@Composable
+private fun CanvasArtifact(
+    item: FeedItem,
+    canvasDateKey: String,
+    todayKey: String,
+    model: CanvasModel,
+    toasts: ToastQueue,
+    onOpenPage: (String) -> Unit,
+    onEditBookmark: (com.iambishistha.omanote.domain.Bookmark) -> Unit,
+    onEditingChange: (Boolean) -> Unit,
+) {
+    val onDelete = { todo: Todo -> model.delete(todo) { title, undo -> toasts.showDeleted("todo", title, undo) }; Unit }
+    androidx.compose.foundation.layout.Box(Modifier.revealAnchor(item.id)) { when (item) {
+        is FeedItem.TodoItem -> TodoRow(item.todo, canvasDateKey, todayKey, onToggle = { model.toggle(it) }, onOpenEditor = { model.openEditor(it) }, onDelete = onDelete, doneUnder = item.todo.dueDateKey ?: item.todo.createdDateKey)
+        is FeedItem.EventItem -> CanvasEventBlock(
+            item.event,
+            onSave = model::saveEvent,
+            onDelete = { e -> model.deleteEvent(e) { title, undo -> toasts.showDeleted("event", title, undo) } },
+        )
+        is FeedItem.NoteItem -> CanvasNoteBlock(
+            item.note,
+            onSave = model::saveNote,
+            onDelete = { n -> model.deleteNote(n) { title, undo -> toasts.showDeleted("note", title, undo) } },
+            onEditingChange = onEditingChange,
+        )
+        is FeedItem.BookmarkItem -> BookmarkCard(
+            item.bookmark,
+            categoryName = null,
+            onEdit = onEditBookmark,
+            onDelete = { b -> model.deleteBookmark(b) { title, undo -> toasts.showDeleted("bookmark", title, undo) } },
+        )
+        is FeedItem.PageItem -> DayPageCard(item, onOpen = { onOpenPage(item.page.id) }, onToggleHidden = {}, onTogglePin = {}, onDelete = {})
+    } }
 }
 
 /** The small uppercase label with a rule after it ("TODAY", "OVERDUE"). */

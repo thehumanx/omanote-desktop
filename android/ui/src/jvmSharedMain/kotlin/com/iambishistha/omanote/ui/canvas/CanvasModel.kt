@@ -28,6 +28,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -100,6 +102,11 @@ class CanvasModel(
     private val pageActions: PageActions? = null,
     private val bookmarkActions: BookmarkActions? = null,
     private val eventActions: EventActions? = null,
+    /**
+     * Where the day is worked out from the data: off the UI thread in the app, where a day of a few
+     * hundred artifacts took up to 460 ms. Left empty (the caller's thread) in tests.
+     */
+    work: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext,
 ) {
     private fun act(block: suspend () -> Unit) = scope.launch {
         try {
@@ -110,11 +117,11 @@ class CanvasModel(
     }
 
     private val data = combine(
-        repos.todos.observeLive(),
-        repos.notes.observeLive(),
-        repos.bookmarks.observeLive(),
-        repos.events.observeLive(),
-        repos.pages.observeLive(),
+        repos.todos.observeLive().onEach { com.iambishistha.omanote.platform.PerfProbe.markOnce("canvas-data-todos") },
+        repos.notes.observeLive().onEach { com.iambishistha.omanote.platform.PerfProbe.markOnce("canvas-data-notes") },
+        repos.bookmarks.observeLive().onEach { com.iambishistha.omanote.platform.PerfProbe.markOnce("canvas-data-bookmarks") },
+        repos.events.observeLive().onEach { com.iambishistha.omanote.platform.PerfProbe.markOnce("canvas-data-events") },
+        repos.pages.observeLive().onEach { com.iambishistha.omanote.platform.PerfProbe.markOnce("canvas-data-pages") },
     ) { todos, notes, bookmarks, events, pages -> DayData(todos, notes, bookmarks, events, pages) }
 
     private val folders = combine(repos.todoFolders.observeLive(), repos.noteFolders.observeLive(), repos.bookmarkCategories.observeLive()) { t, n, b ->
@@ -140,7 +147,8 @@ class CanvasModel(
         selectDay(toDateKey(fromDateKey(from).plusDays(delta.toLong())))
     }
 
-    val state: StateFlow<CanvasState> = combine(data, folders, todayKey, _viewedDay, timeTicks.onStart { emit(Unit) }) { d, f, today, viewed, _ -> compute(d, today, f, viewed) }
+    val state: StateFlow<CanvasState> = combine(data, folders, todayKey, _viewedDay, timeTicks.onStart { emit(Unit) }) { d, f, today, viewed, _ -> com.iambishistha.omanote.platform.PerfProbe.markOnce("canvas-compute-start"); compute(d, today, f, viewed).also { if (!it.loading) com.iambishistha.omanote.platform.PerfProbe.markOnce("canvas-computed") } }
+        .flowOn(work)
         .stateIn(scope, SharingStarted.Eagerly, compute(null, todayKey.value))
 
     val recentOverdueAction = MutableStateFlow<OverdueRecentAction?>(null)

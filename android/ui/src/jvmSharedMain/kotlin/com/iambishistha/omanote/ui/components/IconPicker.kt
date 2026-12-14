@@ -202,7 +202,7 @@ private fun ColorDot(key: String?, selected: Boolean, onClick: () -> Unit) {
             .size(30.dp)
             .clip(CircleShape)
             .background(style?.surface ?: c.surfaceMuted)
-            .border(1.dp, style?.ink?.copy(alpha = 0.4f) ?: c.lineStrong, CircleShape)
+            .border(1.dp, style?.ink?.copy(alpha = 0.4f) ?: c.lineFocus, CircleShape)
             .clickable(onClick = onClick)
             .semantics { contentDescription = key ?: "No colour"; this.selected = selected },
         contentAlignment = Alignment.Center,

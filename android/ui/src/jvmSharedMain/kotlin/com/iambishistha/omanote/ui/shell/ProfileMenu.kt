@@ -304,7 +304,8 @@ private fun SettingRow(icon: ImageVector, label: String, control: @Composable ()
     }
 }
 
-/** ProfileMenuButton's ThemeToggle: three equal segments, the chrome bead sliding to the chosen one. */
+/** Settings' Theme control: three equal segments, the chrome bead sliding to the chosen one. Full width
+ *  and unpadded, like the other segmented rows in Settings: the row it sits in owns the spacing. */
 @Composable
 fun ThemeToggle(themeMode: String, onThemeMode: (String) -> Unit) {
     com.iambishistha.omanote.ui.components.ChromeSegmented(
@@ -312,7 +313,7 @@ fun ThemeToggle(themeMode: String, onThemeMode: (String) -> Unit) {
         activeKey = themeMode,
         onChange = onThemeMode,
         label = "Theme",
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth(),
         fill = true,
         height = 40.dp,
     )

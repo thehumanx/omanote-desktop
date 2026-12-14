@@ -27,6 +27,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -72,8 +74,18 @@ actual fun RemoteImage(model: Any?, contentDescription: String?, modifier: Modif
         if (value == null) failed += key
     }
     val bitmap = image
-    if (bitmap != null) Image(bitmap, contentDescription = contentDescription, modifier = modifier, contentScale = contentScale)
+    // A picture fetched now fades in; one already in memory is just there.
+    val fresh = remember(key) { images[key] == null }
+    val fade = remember(key) { androidx.compose.animation.core.Animatable(if (fresh) 0f else 1f) }
+    if (bitmap != null && fresh) LaunchedEffect(bitmap) { fade.animateTo(1f, androidx.compose.animation.core.tween(220)) }
+    if (bitmap != null) Image(bitmap, contentDescription = contentDescription, modifier = modifier.graphicsLayer { alpha = fade.value }, contentScale = contentScale)
     else if (model == null || key in failed) LaunchedEffect(key) { onError?.invoke() }
+    // Still loading: hold the picture's place, so what's beside it doesn't move when it arrives.
+    // A larger picture (a link's thumbnail) shows a quiet placeholder; a site's icon stays clear.
+    else {
+        val muted = com.iambishistha.omanote.ui.theme.Omanote.colors.surfaceMuted
+        androidx.compose.foundation.layout.Box(modifier.drawBehind { if (size.minDimension > 40.dp.toPx()) drawRect(muted) })
+    }
 }
 
 actual fun edgeToEdgeDialogProperties(): DialogProperties = DialogProperties(usePlatformDefaultWidth = false)
@@ -209,13 +221,14 @@ val LocalOverlayArea = androidx.compose.runtime.compositionLocalOf<androidx.comp
 
 /**
  * omanote's own pane: [content], then its overlays (dialogs, menus) drawn inside it, clipped to it.
- * With a page open beside omanote, nothing omanote draws crosses onto the page.
+ * With a page open beside omanote, no overlay crosses onto the page. The content itself isn't
+ * clipped: its scene and frame run on under the page's card (AppShell's reach), which covers the rest.
  */
 @Composable
 fun OverlayArea(stack: OverlayStack = remember { OverlayStack() }, content: @Composable () -> Unit) {
     var area by remember { androidx.compose.runtime.mutableStateOf<androidx.compose.ui.unit.IntRect?>(null) }
     androidx.compose.foundation.layout.Box(
-        Modifier.fillMaxSize().clipToBounds().onGloballyPositioned { c ->
+        Modifier.fillMaxSize().onGloballyPositioned { c ->
             val b = c.boundsInWindow()
             area = androidx.compose.ui.unit.IntRect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
         }.pointerInput(Unit) {
@@ -233,7 +246,7 @@ fun OverlayArea(stack: OverlayStack = remember { OverlayStack() }, content: @Com
     ) {
         androidx.compose.runtime.CompositionLocalProvider(LocalOverlayArea provides area, LocalOverlayStack provides stack) {
             content()
-            MenuHost()
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().clipToBounds()) { MenuHost() }
         }
     }
 }

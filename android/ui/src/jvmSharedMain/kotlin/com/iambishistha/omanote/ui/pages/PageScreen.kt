@@ -27,6 +27,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -92,6 +95,7 @@ fun PageScreen(
     /** Beside the app (desktop, spec 2026-12-11-page-beside-design): a card on the window's frame (spec 2026-12-11-zen-shell-design), the canvas's colour as the screen's card, no fill or margin around it. */
     beside: Boolean = false,
 ) {
+    com.iambishistha.omanote.platform.RecomposeProbe("PageScreen")
     val c = Omanote.colors
     val scope = rememberCoroutineScope()
     val loaded by model.loaded.collectAsState()
@@ -146,7 +150,8 @@ fun PageScreen(
                 Box(Modifier.weight(1f))
                 val pinned = current.pinned == true
                 HeaderAction(Phosphor.PushPin, if (pinned) "Unpin" else "Pin", tint = if (pinned) c.ink else c.inkMuted, on = pinned) { model.togglePin() }
-                HeaderAction(Phosphor.Trash, "Delete", tint = c.dangerInk) {
+                // Quiet until reached: neutral like its neighbours, red only under the pointer or focus.
+                HeaderAction(Phosphor.Trash, "Delete", tint = c.inkMuted, activeTint = c.dangerInk) {
                     model.delete { t, undo -> toasts.showDeleted("page", t, undo) }
                     onClose()
                 }
@@ -204,14 +209,20 @@ fun PageScreen(
 }
 
 @Composable
-private fun HeaderAction(icon: ImageVector, label: String, tint: Color, on: Boolean = false, onClick: () -> Unit) {
+private fun HeaderAction(icon: ImageVector, label: String, tint: Color, on: Boolean = false, activeTint: Color? = null, onClick: () -> Unit) {
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    val iconTint = if (activeTint != null && (hovered || focused)) activeTint else tint
     // A pinned page's Pin sits in a filled circle, so it reads as on at a glance.
     Box(
         Modifier.size(36.dp).clip(CircleShape).background(if (on) Omanote.colors.surfaceMuted else Color.Transparent)
-            .semantics { contentDescription = label }.clickable(onClick = onClick),
+            .semantics { contentDescription = label }
+            .hoverable(interaction)
+            .clickable(interactionSource = interaction, indication = androidx.compose.foundation.LocalIndication.current, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(if (on) com.iambishistha.omanote.ui.icons.Phosphor.fill(icon) else icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+        Icon(if (on) com.iambishistha.omanote.ui.icons.Phosphor.fill(icon) else icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(16.dp))
     }
 }
 

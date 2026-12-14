@@ -167,7 +167,7 @@ fun OSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, label: String,
         modifier
             .size(width = TRACK_W, height = 30.dp)
             .chromeTrack(CircleShape)
-            .clickable(press, indication = null) { onCheckedChange(!checked) }
+            .clickable(press, indication = com.iambishistha.omanote.ui.theme.FocusRing) { onCheckedChange(!checked) }
             .semantics { contentDescription = label; role = Role.Switch; stateDescription = if (checked) "On" else "Off" },
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -179,7 +179,9 @@ fun OSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, label: String,
 private val TRACK_W = 50.dp
 
 /** One segment: words, an icon, or both. [description] names an icon-only segment for screen readers. */
-data class ChromeSegment(val key: String, val label: String? = null, val icon: ImageVector? = null, val description: String? = label)
+/** [quiet]: faint ink while not chosen, for a choice that leads nowhere right now (a search kind
+ *  with no matches). It keeps its place and still answers a click. */
+data class ChromeSegment(val key: String, val label: String? = null, val icon: ImageVector? = null, val description: String? = label, val quiet: Boolean = false)
 
 /**
  * Segments in a sunken track with the chrome bead sliding under the active one. [fill] spreads the
@@ -226,13 +228,13 @@ fun ChromeSegmented(
         Row(if (fill) Modifier.fillMaxWidth().fillMaxHeight() else Modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
             for (item in items) {
                 val active = item.key == activeKey
-                val ink by animateColorAsState(if (active) segmentInkOf(c, dark) else c.inkMuted, tween(Motion.BASE, easing = Motion.EaseOut), label = "seg-ink")
+                val ink by animateColorAsState(if (active) segmentInkOf(c, dark) else if (item.quiet) c.inkFaint else c.inkMuted, tween(Motion.BASE, easing = Motion.EaseOut), label = "seg-ink")
                 Row(
                     Modifier
                         .then(if (fill) Modifier.weight(1f) else Modifier)
                         .fillMaxHeight()
                         .clip(CircleShape)
-                        .clickable(remember { MutableInteractionSource() }, indication = null) { onChange(item.key) }
+                        .clickable(remember { MutableInteractionSource() }, indication = com.iambishistha.omanote.ui.theme.FocusRing) { onChange(item.key) }
                         .onGloballyPositioned { coords -> with(density) { bounds[item.key] = coords.positionInParent().x.toDp() to coords.size.width.toDp() } }
                         .semantics { role = segmentRole; selected = active; item.description?.let { contentDescription = it } }
                         .padding(horizontal = if (item.label == null) 9.dp else 12.dp),
@@ -386,7 +388,7 @@ fun <T> StepSlider(
                             },
                         )
                         .clip(CircleShape)
-                        .clickable(remember { MutableInteractionSource() }, indication = null) { pick(i) },
+                        .clickable(remember { MutableInteractionSource() }, indication = com.iambishistha.omanote.ui.theme.FocusRing) { pick(i) },
                     color = if (chosen) c.ink else c.inkFaint,
                     fontSize = 12.sp,
                     fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium,
@@ -464,7 +466,7 @@ fun ChromeIconSwitch(
                         .width(widths[i])
                         .fillMaxHeight()
                         .clip(CircleShape)
-                        .clickable(remember { MutableInteractionSource() }, indication = null) { onChange(item.key) }
+                        .clickable(remember { MutableInteractionSource() }, indication = com.iambishistha.omanote.ui.theme.FocusRing) { onChange(item.key) }
                         .semantics { role = Role.Tab; selected = item.key == activeKey; item.description?.let { contentDescription = it } }
                         .padding(horizontal = SWITCH_PAD),
                     verticalAlignment = Alignment.CenterVertically,

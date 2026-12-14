@@ -105,8 +105,13 @@ fun DesktopWindowContent(panel: LinkPanelState, app: @Composable () -> Unit, pag
         val over = pw == full
         val p = progress.value
         val url = shown
+        // omanote's frame and scene run on under the page's card, so its gaps match omanote's own.
+        val room by androidx.compose.runtime.rememberUpdatedState(if (over || url == null) 0.dp else pw)
+        val beyond = remember { com.iambishistha.omanote.ui.shell.WindowBeyond { room * progress.value } }
         Row(Modifier.fillMaxSize()) {
-            Box(Modifier.width(if (over) full else full - pw * p).fillMaxHeight()) { app() }
+            Box(Modifier.width(if (over) full else full - pw * p).fillMaxHeight()) {
+                androidx.compose.runtime.CompositionLocalProvider(com.iambishistha.omanote.ui.shell.LocalWindowBeyond provides beyond) { app() }
+            }
         }
         // The line between the two, which is also the handle that resizes them.
         // Beside omanote's frame (its sidebar showing), the frame's gap is the line: the handle stays, unseen.
@@ -124,13 +129,20 @@ fun DesktopWindowContent(panel: LinkPanelState, app: @Composable () -> Unit, pag
                     if (framed) {
                         val shape = androidx.compose.foundation.shape.RoundedCornerShape(com.iambishistha.omanote.ui.shell.CARD_RADIUS)
                         val inset = com.iambishistha.omanote.ui.shell.FRAME_INSET
+                        // omanote paints the frame round the card beside its sidebar; else the card brings its own.
+                        val edge = if (beyond.framed) com.iambishistha.omanote.ui.shell.cardEdge(com.iambishistha.omanote.ui.theme.Omanote.colors.line, beyond.sceneOn) else com.iambishistha.omanote.ui.theme.Omanote.colors.line
+                        // The web view is drawn by the system over the window, so it can't be clipped to the
+                        // card's corners: it stops short of the card's edge (the border shows round it) and of
+                        // its foot, where a strip in the page's own colour carries the rounded corners.
+                        val foot = panel.pageColour ?: com.iambishistha.omanote.ui.theme.Omanote.colors.surface
                         Box(
                             Modifier.fillMaxSize()
-                                .background(com.iambishistha.omanote.ui.theme.frameColor(com.iambishistha.omanote.ui.theme.LocalDarkTheme.current))
+                                .then(if (beyond.framed) Modifier else Modifier.background(com.iambishistha.omanote.ui.theme.frameColor(com.iambishistha.omanote.ui.theme.LocalDarkTheme.current)))
                                 .padding(top = inset, end = inset, bottom = inset)
                                 .clip(shape)
-                                .border(1.dp, com.iambishistha.omanote.ui.theme.Omanote.colors.line, shape),
-                        ) { page(url, Modifier) }
+                                .background(foot)
+                                .border(1.dp, edge, shape),
+                        ) { page(url, Modifier.padding(start = 1.dp, top = 1.dp, end = 1.dp, bottom = com.iambishistha.omanote.ui.shell.CARD_RADIUS)) }
                     } else page(url, Modifier)
                 }
             }

@@ -88,14 +88,6 @@ fun decodeRoute(text: String): Route? {
 /** A folder is open over its gallery: the folder panel covers the screen and owns sideways swipes. */
 val Route.hasOpenFolder: Boolean get() = (this is Route.Todos && folderId != null) || (this is Route.Notes && folder != null) || (this is Route.Bookmarks && category != null)
 
-/** The same section with its folder closed. */
-fun Route.withoutFolder(): Route = when (this) {
-    is Route.Todos -> Route.Todos()
-    is Route.Notes -> Route.Notes()
-    is Route.Bookmarks -> Route.Bookmarks()
-    else -> this
-}
-
 /**
  * A small back stack. The canvas is always the root, so system back from any tab returns
  * to it, and back on the canvas leaves the app (the one deliberate difference from the
@@ -120,10 +112,9 @@ class Navigator(private val allow: (Route) -> Boolean = { true }) {
     var page: String? by mutableStateOf(null)
         private set
 
-    /** Opens a page (or swaps the open one). One thing on the right: an open folder closes. */
+    /** Opens a page (or swaps the open one). An open folder stays open in the screen beside it. */
     fun openPage(id: String) {
         if (!allow(Route.Page(id))) return
-        if (screen.hasOpenFolder) closeFolder()
         page = id
     }
 
@@ -132,14 +123,8 @@ class Navigator(private val allow: (Route) -> Boolean = { true }) {
 
     fun closePage() { page?.let { onPageClosed?.invoke(it) }; page = null }
 
-    private fun closeFolder() {
-        val without = current.withoutFolder()
-        if (stack.size > 1 && stack[stack.lastIndex - 1] == without) stack.removeAt(stack.lastIndex) else replace(without)
-    }
-
     /** Opens a tab (or a screen within one), replacing whatever was open above the canvas. */
     fun go(route: Route) {
-        if (route.hasOpenFolder) page = null
         if (route == current || !allow(route)) return
         while (stack.size > 1) stack.removeAt(stack.lastIndex)
         if (route != Route.Canvas) stack += route
@@ -148,14 +133,12 @@ class Navigator(private val allow: (Route) -> Boolean = { true }) {
     /** A screen within the current tab (a folder): back returns to where it was opened from. */
     fun push(route: Route) {
         if (route is Route.Page) return openPage(route.id)
-        if (route.hasOpenFolder) page = null
         if (route != current && allow(route)) stack += route
     }
 
     /** The current screen becomes another one in place (a folder renamed while open). */
     fun replace(route: Route) {
         if (!allow(route)) return
-        if (route.hasOpenFolder) page = null
         if (stack.size > 1) stack[stack.lastIndex] = route else go(route)
     }
 

@@ -40,7 +40,9 @@ val LocalSceneOn = staticCompositionLocalOf { false }
 /**
  * `:root[data-scene]` from src/index.css: under a scene, page fills clear, cards become frosted glass
  * (translucent white in light, translucent dark fills in dark) and lines become translucent ink.
- * Text keeps its plain tokens, except faint text and the info blue in light (see below).
+ * Text keeps its plain tokens, except: faint text takes the muted ink in both themes, the muted ink
+ * darkens a step in light, and the info blue darkens in light (see below). Measured on every scene
+ * (docs/a11y-2026-12-14.md): each keeps 4.5:1 against the worst 5% of the painting behind it.
  */
 fun sceneColors(base: OmanoteColors, dark: Boolean): OmanoteColors {
     val ink = base.ink
@@ -53,6 +55,8 @@ fun sceneColors(base: OmanoteColors, dark: Boolean): OmanoteColors {
             surfaceHover = ink.copy(alpha = 0.08f),
             line = ink.copy(alpha = 0.1f),
             lineStrong = ink.copy(alpha = 0.2f),
+            // Faint grey straight on a painting fell to 2.7:1 (Calm morning); the muted ink holds 4.7.
+            inkFaint = base.inkMuted,
         )
     } else {
         base.copy(
@@ -63,9 +67,11 @@ fun sceneColors(base: OmanoteColors, dark: Boolean): OmanoteColors {
             surfaceHover = ink.copy(alpha = 0.09f),
             line = ink.copy(alpha = 0.08f),
             lineStrong = ink.copy(alpha = 0.16f),
-            // Straight on a light painting, faint grey and the info blue fall to about 3:1; they take
-            // the muted ink and a darker blue there, so dates, counts and due times stay readable.
-            inkFaint = base.inkMuted,
+            // Straight on a light painting, faint grey and the info blue fall to about 3:1, and even
+            // the muted ink to 4.2:1 (Northern lights). Muted darkens 15% toward ink, faint takes it,
+            // and the blue darkens, so dates, counts and due times stay readable.
+            inkMuted = androidx.compose.ui.graphics.lerp(base.inkMuted, ink, 0.15f),
+            inkFaint = androidx.compose.ui.graphics.lerp(base.inkMuted, ink, 0.15f),
             infoInk = androidx.compose.ui.graphics.lerp(base.infoInk, ink, 0.3f),
         )
     }

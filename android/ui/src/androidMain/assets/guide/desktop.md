@@ -35,7 +35,7 @@ In a narrow window the sidebar shrinks to its icons, then gives way to the phone
 
 ## Pages and links beside you
 
-A page opens beside the screen you're on, so the sidebar and your sections stay in reach. Its **✕** or Esc closes it. A link you click opens in a panel on the right. For either one, drag the gap between them to make a side wider, or double-click it to reset. The link's bar has **Pin to sidebar**, which saves the link as a bookmark if it isn't one yet and pins it, and **Open in browser**.
+A page opens beside the screen you're on, so the sidebar and your sections stay in reach. Its **✕** or Esc closes it. A link you click opens in a panel on the right. For either one, drag the gap between them to make a side wider, or double-click it to reset. The link's bar has **Back** and **Forward**, **Copy link**, **Pin to sidebar**, which saves the link as a bookmark if it isn't one yet and pins it, and **Open in browser**; rest the pointer on a button to see its name. Hold **Back** or **Forward**, or right-click it, to see the pages behind or ahead and jump straight to one. A line along the bar's foot shows a page still loading. While a link is open and not pinned, it shows at the top of **Open pages** with its own **✕**.
 
 ## Updates
 

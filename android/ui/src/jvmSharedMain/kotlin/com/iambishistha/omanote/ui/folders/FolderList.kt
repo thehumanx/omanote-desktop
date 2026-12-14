@@ -88,16 +88,17 @@ fun FolderListRow(name: String, icon: String?, color: String?, count: Int, onOpe
 @Composable
 fun CountPill(text: String) {
     val c = Omanote.colors
-    Text(text, Modifier.clip(CircleShape).background(c.surfaceMuted).padding(horizontal = 8.dp, vertical = 2.dp), color = c.inkFaint, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+    Text(text, Modifier.clip(CircleShape).background(c.surfaceMuted).padding(horizontal = 8.dp, vertical = 2.dp), color = c.inkMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
 }
 
-/** TodoFolderCountBadge: nothing for an empty folder, ✅ once everything is done, else done/total. */
+/** A todo folder's badge: nothing for an empty folder, ✅ once everything is done, else how many are
+ *  still open, like a notes folder's count. Not done/total: "0/200" first reads as a verdict. */
 @Composable
 fun TodoProgressBadge(done: Int, total: Int) {
     when {
         total == 0 -> Unit
         done == total -> Text("✅", Modifier.semantics { contentDescription = "$total completed" }, fontSize = 14.sp)
-        else -> CountPill("$done/$total")
+        else -> CountPill("${total - done}")
     }
 }
 

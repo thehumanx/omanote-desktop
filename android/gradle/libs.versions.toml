@@ -1,6 +1,7 @@
 [versions]
 okhttp = "4.12.0"
 nucleus = "3.0.4"
+jna = "5.15.0"
 coil = "2.7.0"
 agp = "9.1.1"
 kotlin = "2.4.21"
@@ -23,6 +24,7 @@ jmdns = "3.5.12"
 slf4j = "2.0.16"
 
 [libraries]
+jna = { group = "net.java.dev.jna", name = "jna", version.ref = "jna" }
 nucleus-webview = { group = "dev.nucleusframework", name = "nucleus.webview", version.ref = "nucleus" }
 nucleus-application = { group = "dev.nucleusframework", name = "nucleus.nucleus-application", version.ref = "nucleus" }
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }

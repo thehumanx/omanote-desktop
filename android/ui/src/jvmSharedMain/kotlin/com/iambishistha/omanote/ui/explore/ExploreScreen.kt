@@ -134,7 +134,7 @@ fun ExploreScreen(model: ExploreModel, canvas: CanvasModel, toasts: ToastQueue) 
                         Text(
                             com.iambishistha.omanote.platform.forDevice("Tap a tag to see where it's used · Pinch to zoom", "Click a tag to see where it's used · Scroll to zoom"),
                             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = BottomNavClearance + 8.dp).padding(horizontal = 16.dp),
-                            color = c.lineStrong,
+                            color = c.inkFaint,
                             fontSize = 11.sp,
                             textAlign = TextAlign.Center,
                         )
@@ -275,7 +275,7 @@ private fun GraphView(graph: GraphData, selected: String?, onSelect: (String) ->
                     Text(
                         buildAnnotatedString {
                             withStyle(SpanStyle(color = ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)) { append("#${node.label}") }
-                            if (node.count > 0) withStyle(SpanStyle(color = ink.copy(alpha = 0.55f), fontSize = 10.sp)) { append(" · ${node.count}") }
+                            if (node.count > 0) withStyle(SpanStyle(color = ink.copy(alpha = 0.7f), fontSize = 10.sp)) { append(" · ${node.count}") }
                         },
                         maxLines = 1,
                     )

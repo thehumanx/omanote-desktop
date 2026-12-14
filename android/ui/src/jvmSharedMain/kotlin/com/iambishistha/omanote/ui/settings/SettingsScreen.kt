@@ -76,8 +76,19 @@ fun SettingsScreen(
     val settings by model.settings.collectAsState()
     val status by model.status.collectAsState()
     val busy by model.busy.collectAsState()
-    val storage = remember { model.storageBytes() }
-    Column(Modifier.fillMaxSize().fadingVerticalScroll().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = BottomNavClearance + 32.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
+    // Read off the UI thread: it adds up every saved image, which grows with the library.
+    val storage by androidx.compose.runtime.produceState<Pair<Long, Long>?>(null) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { model.storageBytes() }
+    }
+    // The first screenful composes at once; each group below it one frame later. All of them in one
+    // frame cost a 60-80 ms stall on opening. Coming back to a scrolled spot shows them all at once,
+    // or the saved scroll would be cut short by a page that isn't all there yet.
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    var shown by remember { androidx.compose.runtime.mutableIntStateOf(if (scroll.value > 0) Int.MAX_VALUE else 2) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (shown < 9) { androidx.compose.runtime.withFrameNanos { }; shown++ }
+    }
+    Column(Modifier.fillMaxSize().fadingVerticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = BottomNavClearance + 32.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
         Group("You") {
             Item(null) { com.iambishistha.omanote.ui.profile.ProfilePhotoField() }
             Item(null) { com.iambishistha.omanote.ui.onboarding.NameField(settings.displayName, model::setDisplayName, label = "Your name", hint = "Shown in the greeting on your canvas.") }
@@ -119,10 +130,10 @@ fun SettingsScreen(
             }
             SwitchItem("Blur at the edges", "Lists blur as they fade out at the top and bottom of the screen. When off, they only fade.", settings.edgeBlur, model::setEdgeBlur)
         }
-        Group("Todos") {
+        if (shown > 2) Group("Todos") {
             SwitchItem(com.iambishistha.omanote.platform.forDevice("Tap anywhere on a todo to tick it", "Click anywhere on a todo to tick it"), "When off, only the circle ticks a todo.", settings.completeTodoOnRowClick, model::setCompleteTodoOnRowClick)
         }
-        Group("Links") {
+        if (shown > 3) Group("Links") {
             Item("Link style", LINK_STYLE_HINTS.getValue(settings.linkStyle)) {
                 com.iambishistha.omanote.ui.components.ChromeSegmented(
                     items = listOf("link" to "Link", "compact" to "Compact", "card" to "Card").map { com.iambishistha.omanote.ui.components.ChromeSegment(it.first, it.second) },
@@ -143,7 +154,7 @@ fun SettingsScreen(
                 settings.openLinksInApp, model::setOpenLinksInApp,
             )
         }
-        Group("Reminders") {
+        if (shown > 4) Group("Reminders") {
             Item("Reminder timing", formatLeadMinutesLabel(settings.reminderLeadMinutes)) {
                 com.iambishistha.omanote.ui.components.StepSlider(REMINDER_LEAD_MINUTES, settings.reminderLeadMinutes, model::setReminderLead, label = "Reminder timing", short = { if (it == 0) "On time" else "$it min" }, describe = ::formatLeadMinutesLabel)
             }
@@ -152,8 +163,8 @@ fun SettingsScreen(
             }
             reminderStatus?.let { Item(null) { ReminderStatusPanel(it) } }
         }
-        sync?.let { Group("Sync", it) }
-        Group("Your data") {
+        if (shown > 5) sync?.let { Group("Sync", it) }
+        if (shown > 6) Group("Your data") {
             Item("Export", com.iambishistha.omanote.platform.forDevice("Save everything to a file you can keep or move to another phone.", "Save everything to a file you can keep or move to another device.") + " Inside it, omanote.html shows it all in any browser. The file isn't encrypted, so keep it somewhere safe.") {
                 OButton(if (busy) "Preparing…" else "Export", onExport, enabled = !busy)
             }
@@ -162,11 +173,11 @@ fun SettingsScreen(
                 status?.let { Text(it, color = c.inkMuted, fontSize = 13.sp, lineHeight = 20.sp) }
             }
             Item("Storage") {
-                Text("Database ${megabytes(storage.first)} · Images ${megabytes(storage.second)}", color = c.inkMuted, fontSize = 14.sp)
+                Text(storage?.let { "Database ${megabytes(it.first)} · Images ${megabytes(it.second)}" } ?: "Adding it up…", color = c.inkMuted, fontSize = 14.sp)
             }
         }
-        com.iambishistha.omanote.ui.update.LocalUpdates.current?.let { updates -> Group("About") { AboutItems(updates) } }
-        Group("Crash log") {
+        if (shown > 7) com.iambishistha.omanote.ui.update.LocalUpdates.current?.let { updates -> Group("About") { AboutItems(updates) } }
+        if (shown > 8) Group("Crash log") {
             Item(null) {
             val crash by model.crash.collectAsState()
             val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
@@ -226,7 +237,7 @@ private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
     val c = Omanote.colors
     val shape = RoundedCornerShape(com.iambishistha.omanote.ui.theme.SurfaceRadius)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(title, Modifier.padding(start = 4.dp).semantics { heading() }, color = c.ink, fontFamily = com.iambishistha.omanote.ui.theme.LocalTitleFont.current, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(title, Modifier.semantics { heading() }, color = c.ink, fontFamily = com.iambishistha.omanote.ui.theme.LocalTitleFont.current, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Column(Modifier.fillMaxWidth().clip(shape).background(c.surface).border(1.dp, c.line, shape), content = content)
     }
 }

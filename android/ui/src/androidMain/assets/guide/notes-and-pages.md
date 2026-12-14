@@ -12,6 +12,9 @@ Pull the canvas down and choose **Notes** to see them all, by folder.
 Choose **Notes** in the sidebar to see them all, by folder.
 <!-- /desktop -->
 A folder's **⋯** button lets you rename it, change its icon and colour, pin it, or delete it.
+<!-- desktop -->
+In an open folder, the same actions sit as icons at the top right, each named when you rest the pointer on it.
+<!-- /desktop -->
 
 ## Pages
 

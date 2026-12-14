@@ -1,5 +1,11 @@
 package com.iambishistha.omanote.ui.shell
 
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import com.iambishistha.omanote.platform.resizeCursor
@@ -60,7 +66,6 @@ import com.iambishistha.omanote.ui.tour.tourAnchor
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.animation.togetherWith
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -114,6 +119,10 @@ fun AppShell(
     pageContent: @Composable (id: String, beside: Boolean) -> Unit = { _, _ -> },
     /** The sidebar's open pages and pinned links (desktop). */
     sideTabs: SideTabsContent? = null,
+    /** The sidebar's name for a past day open on the canvas ("Yesterday", "Mon, Dec 8"); null on today. */
+    canvasDay: String? = null,
+    /** Back to today's canvas, from the sidebar's day row. */
+    onCanvasToday: () -> Unit = {},
     /** A section's floating add pill: its words and what it opens, or null where there's none. */
     addPill: (Route) -> Pair<String, () -> Unit>? = { null },
     /** Opens global search; null leaves the search button off the section headings. */
@@ -135,6 +144,7 @@ fun AppShell(
     /** The name beside the avatar in the desktop's sidebar. */
     profileName: String = "",
 ) {
+    com.iambishistha.omanote.platform.RecomposeProbe("AppShell")
     val c = Omanote.colors
     BackHandler(enabled = navigator.canGoBack && !navigator.composerOpen) { navigator.back() }
     val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -222,35 +232,73 @@ fun AppShell(
             label = "folder-blur",
         )
         val blurs = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
-        val sceneBlur = maxOf(pageBlur, folderBlur)
-        Box(Modifier.fillMaxSize().then(if (blurs && sceneBlur > 0.01f) Modifier.blur((24f * sceneBlur).dp) else Modifier)) { backdrop() }
+        // Read only where blur exists: reading the animations here would recompose the shell on every frame.
+        val sceneBlur = if (blurs) maxOf(pageBlur, folderBlur) else 0f
+        // The window past omanote's own edge (an open link's room, on the desktop): on the frame the
+        // scene and the frame run under it too, so the link's card sits on the same scene as the rest.
+        val beyond = LocalWindowBeyond.current
+        val reach = { if (framed) beyond?.room?.invoke() ?: 0.dp else 0.dp }
+        val sceneShown = com.iambishistha.omanote.ui.theme.LocalSceneOn.current
+        androidx.compose.runtime.SideEffect { beyond?.framed = framed; beyond?.sceneOn = sceneShown }
+        // The scene, recorded once so the frame can draw a frosted copy of it.
+        val sceneLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+        Box(Modifier.fillMaxSize().reachRight(reach).then(if (blurs && sceneBlur > 0.01f) Modifier.blur((24f * sceneBlur).dp) else Modifier).drawWithContent {
+            sceneLayer.record { this@drawWithContent.drawContent() }
+            drawLayer(sceneLayer)
+        }) { backdrop() }
         // A wide window (desktop) keeps the phone's column, centred over the full-width scene.
         // With the sidebar showing, an open folder sits beside its section's list, so the column widens.
         val columnGrow by androidx.compose.animation.core.animateFloatAsState(if (sideMode != SideNavMode.NONE && (navigator.screen.hasOpenFolder || besideTarget != null)) 1f else 0f, androidx.compose.animation.core.tween(320, easing = com.iambishistha.omanote.ui.theme.Motion.EaseOut), label = "column")
-        val columnMax = if (sideMode != SideNavMode.NONE && columnGrow > 0f) androidx.compose.ui.unit.lerp(LocalContentMaxWidth.current, SPLIT_COLUMN, columnGrow) else LocalContentMaxWidth.current
+        // The animated widths are functions read in layout and draw, never here: a read in composition
+        // recomposed the whole shell on every frame of a page's slide.
+        val contentMax = LocalContentMaxWidth.current
+        val columnMax = { if (sideMode != SideNavMode.NONE && columnGrow > 0f) androidx.compose.ui.unit.lerp(contentMax, SPLIT_COLUMN, columnGrow) else contentMax }
         // With a page beside, the column's left PAGE_SPLIT_LEFT holds the screen and the rest the page.
-        val columnWidth = (minOf(shellWidth, columnMax + sideWidth) - sideWidth).coerceAtLeast(0.dp)
+        val columnWidth = { (minOf(shellWidth, columnMax() + sideWidth) - sideWidth).coerceAtLeast(0.dp) }
         // On the frame the screen's width beside a page is the window's own, dragged by the line between the cards.
         val pageSplit = LocalPageSplit.current
         val splitLeft = if (framed && pageSplit != null) pageSplitLeft(shellWidth - sideWidth, pageSplit.left) else PAGE_SPLIT_LEFT
-        val pageRoom = when {
-            besideShown == null -> 0.dp
-            // On the frame the page's card runs to the window's edge.
-            framed -> (shellWidth - sideWidth - splitLeft).coerceAtLeast(0.dp) * beside.value
-            else -> (columnWidth - PAGE_SPLIT_LEFT).coerceAtLeast(0.dp) * beside.value
+        val pageRoomAt = { p: Float ->
+            when {
+                besideShown == null -> 0.dp
+                // On the frame the page's card runs to the window's edge.
+                framed -> (shellWidth - sideWidth - splitLeft).coerceAtLeast(0.dp) * p
+                else -> (columnWidth() - PAGE_SPLIT_LEFT).coerceAtLeast(0.dp) * p
+            }
         }
+        val pageRoom = { pageRoomAt(beside.value) }
+        // Where the page's room ends up: the screen beside it is laid out at this width the whole slide.
+        val pageRoomSettled = { pageRoomAt(if (besideTarget != null) 1f else 0f) }
         // The page's width once it's in: it's laid out at this width the whole way, so its text
         // doesn't reflow on every frame of the slide; the card's edge only uncovers more of it.
         val pageFull = when {
             besideShown == null -> 0.dp
             framed -> (shellWidth - sideWidth - splitLeft).coerceAtLeast(0.dp) - FRAME_INSET * 2
-            else -> (columnWidth - PAGE_SPLIT_LEFT).coerceAtLeast(0.dp) - PAGE_SPLIT_GAP - 16.dp
+            else -> (columnWidth() - PAGE_SPLIT_LEFT).coerceAtLeast(0.dp) - PAGE_SPLIT_GAP - 16.dp
         }
         val besideFramed = framed && besideShown != null
-        // Over a scene the frame is the scene itself; the cards are a faint wash of the canvas on it.
+        // Over a scene the frame (the sidebar and the gaps between the cards) is the scene frosted; the
+        // cards are the scene itself under a faint wash of the canvas.
         if (framed && com.iambishistha.omanote.ui.theme.LocalSceneOn.current) {
-            val wash = if (com.iambishistha.omanote.ui.theme.LocalDarkTheme.current) androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.18f) else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.28f)
-            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { for (card in frameCards(size, sideWidth.toPx(), pageRoom.toPx(), FRAME_INSET.toPx())) drawRoundRect(wash, card.topLeft, card.size, androidx.compose.ui.geometry.CornerRadius(CARD_RADIUS.toPx())) }
+            val dark = com.iambishistha.omanote.ui.theme.LocalDarkTheme.current
+            val wash = if (dark) androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.18f) else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.28f)
+            val veil = if (dark) androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.22f) else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.30f)
+            val frost = androidx.compose.ui.graphics.rememberGraphicsLayer()
+            val frosts = !com.iambishistha.omanote.ui.theme.LocalPowerSave.current
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize().reachRight(reach)) {
+                val r = androidx.compose.ui.geometry.CornerRadius(CARD_RADIUS.toPx())
+                val cards = windowCards(size, sideWidth.toPx(), pageRoom().toPx(), reach().toPx(), FRAME_INSET.toPx())
+                val holes = androidx.compose.ui.graphics.Path().apply { for (card in cards) addRoundRect(androidx.compose.ui.geometry.RoundRect(card, r)) }
+                clipPath(holes, androidx.compose.ui.graphics.ClipOp.Difference) {
+                    if (frosts) {
+                        frost.renderEffect = androidx.compose.ui.graphics.BlurEffect(32.dp.toPx(), 32.dp.toPx(), androidx.compose.ui.graphics.TileMode.Clamp)
+                        frost.record { drawLayer(sceneLayer) }
+                        drawLayer(frost)
+                    }
+                    drawRect(veil)
+                }
+                for (card in frameCards(size.copy(width = size.width - reach().toPx()), sideWidth.toPx(), pageRoom().toPx(), FRAME_INSET.toPx())) drawRoundRect(wash, card.topLeft, card.size, r)
+            }
         }
         val density = LocalDensity.current
     // The desktop's keyboard shortcuts (the window passes its keys here): Ctrl+N writes, Ctrl+K or
@@ -315,12 +363,19 @@ fun AppShell(
         // The section's heading scrolls away with the page and comes back on the way up.
         val header = remember { com.iambishistha.omanote.ui.components.QuickReturnState() }
         androidx.compose.runtime.LaunchedEffect(screenKey(navigator.screen)) { header.show() }
-        Column(Modifier.align(Alignment.TopCenter).then(if (besideFramed) Modifier else Modifier.widthIn(max = columnMax + sideWidth)).fillMaxSize().padding(start = sideWidth, end = pageRoom).then(if (blurs && folderBlur > 0.01f) Modifier.blur((20f * folderBlur).dp) else Modifier).statusBarsPadding().padding(top = DESKTOP_TOP_GAP)) {
+        // Between screens: the one you leave goes at once and the one you open fades in whole (its
+        // heading, body and add pill together), with no slide, so nothing arrives in pieces or from a side.
+        // A folder opening inside its section is the same screen and keeps its own motion.
+        val still = com.iambishistha.omanote.ui.scene.reducedMotion()
+        val screenFade = remember(screenKey(navigator.screen)) { androidx.compose.animation.core.Animatable(if (still) 1f else 0f) }
+        androidx.compose.runtime.LaunchedEffect(screenFade) { screenFade.animateTo(1f, tween(SCREEN_FADE_MS, easing = androidx.compose.animation.core.LinearOutSlowInEasing)) }
+        Column(Modifier.align(Alignment.TopCenter).then(if (besideFramed) Modifier else Modifier.maxWidthBy { columnMax() + sideWidth }).fillMaxSize().padding(start = sideWidth).endRoom({ pageRoom() }, { pageRoomSettled() }).then(if (blurs && folderBlur > 0.01f) Modifier.blur((20f * folderBlur).dp) else Modifier).statusBarsPadding().padding(top = DESKTOP_TOP_GAP)) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                androidx.compose.runtime.CompositionLocalProvider(LocalNavTitleHidden provides (pull.showing && navAt != null), LocalSideNavMode provides sideMode) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalNavTitleHidden provides (pull.showing && navAt != null), LocalSideNavMode provides sideMode, LocalPageBeside provides (framed && besideTarget != null)) {
                 Column(
                     Modifier
                         .fillMaxSize()
+                        .graphicsLayer { alpha = screenFade.value }
                         // The tour's pull step lights the whole page: a pull can start anywhere on it.
                         .tourAnchor(com.iambishistha.omanote.ui.tour.TourTarget.PULL)
                         .offset { androidx.compose.ui.unit.IntOffset(0, pull.offset.toInt()) }
@@ -354,36 +409,25 @@ fun AppShell(
                     // Clipped: a screen sliding in or out stays inside omanote (beside an open link, it would draw over the page).
                     Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().testTag("shell-content")) {
                         androidx.compose.runtime.CompositionLocalProvider(LocalAvatarControls provides AvatarControls(open = { sheetOpen = true }, inSideNav = sideMode != SideNavMode.NONE), LocalHeadingActions provides headingActions, LocalShellOverlay provides shellOverlay) {
-                            // Between screens: a short fade with a small drift, deeper screens coming in
-                            // from the right. Keyed by the screen, not its folder, so opening a folder
-                            // keeps its own panel slide.
+                            // Each screen keeps its saved state (its scroll) while you're elsewhere, so coming back finds it where it was.
                             val screenStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
-                            androidx.compose.animation.AnimatedContent(
-                                targetState = navigator.screen,
-                                contentKey = { screenKey(it) },
-                                transitionSpec = {
-                                    val forward = screenDepth(targetState) >= screenDepth(initialState)
-                                    val shift = if (forward) 1 else -1
-                                    // The heading above swaps at once; a screen under a new section's name leaves
-                                    // at once too, or the section you left shows under the one you chose.
-                                    val renamed = sectionTitle(targetState) != sectionTitle(initialState)
-                                    (androidx.compose.animation.fadeIn(tween(Motion.BASE, delayMillis = if (renamed) 0 else 40, easing = Motion.EaseOut)) +
-                                        androidx.compose.animation.slideInHorizontally(tween(Motion.SLOW, easing = Motion.EaseOut)) { it / 14 * shift })
-                                        .togetherWith(
-                                            if (renamed) androidx.compose.animation.fadeOut(androidx.compose.animation.core.snap())
-                                            else androidx.compose.animation.fadeOut(tween(Motion.FAST, easing = Motion.EaseOut)) +
-                                                androidx.compose.animation.slideOutHorizontally(tween(Motion.FAST, easing = Motion.EaseOut)) { -it / 20 * shift },
-                                        )
-                                },
-                                label = "screen",
-                            ) { route ->
-                                // Each screen keeps its saved state (its scroll) while you're elsewhere, so coming back finds it where it was.
-                                // A screen being left for another section is hidden in the same frame its heading
-                                // changes, before the transition's own fade has had a frame to start.
-                                val left = screenKey(route) != screenKey(navigator.screen) && sectionTitle(route) != sectionTitle(navigator.screen)
-                                Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (left) 0f else 1f }) {
-                                    screenStates.SaveableStateProvider(screenKey(route).toString()) {
-                                        androidx.compose.runtime.CompositionLocalProvider(LocalScreenKey provides screenKey(route)) { screen(route) }
+                            val shown = navigator.screen
+                            // The canvas stays composed once it has been shown, laid aside (not measured, drawn or
+                            // touchable) while another screen is up: composing it afresh on the way back cost a
+                            // 70-80 ms frame. Every other screen is composed only while it shows.
+                            var canvasKept by remember { mutableStateOf(shown == Route.Canvas) }
+                            if (shown == Route.Canvas) canvasKept = true
+                            if (canvasKept) {
+                                Box(Modifier.fillMaxSize().laidAsideUnless(shown == Route.Canvas)) {
+                                    screenStates.SaveableStateProvider(screenKey(Route.Canvas).toString()) {
+                                        androidx.compose.runtime.CompositionLocalProvider(LocalScreenKey provides screenKey(Route.Canvas)) { screen(Route.Canvas) }
+                                    }
+                                }
+                            }
+                            if (shown != Route.Canvas) androidx.compose.runtime.key(screenKey(shown)) {
+                                Box(Modifier.fillMaxSize()) {
+                                    screenStates.SaveableStateProvider(screenKey(shown).toString()) {
+                                        androidx.compose.runtime.CompositionLocalProvider(LocalScreenKey provides screenKey(shown)) { screen(shown) }
                                     }
                                 }
                             }
@@ -421,17 +465,17 @@ fun AppShell(
             }
         }
         besideShown?.let { id ->
-            val p = beside.value
-            Box(if (framed) Modifier.fillMaxSize() else Modifier.align(Alignment.TopCenter).widthIn(max = columnMax + sideWidth).fillMaxSize().padding(start = sideWidth).statusBarsPadding().padding(top = DESKTOP_TOP_GAP)) {
+            Box(if (framed) Modifier.fillMaxSize() else Modifier.align(Alignment.TopCenter).maxWidthBy { columnMax() + sideWidth }.fillMaxSize().padding(start = sideWidth).statusBarsPadding().padding(top = DESKTOP_TOP_GAP)) {
                 Box(
                     Modifier
                         .align(Alignment.TopEnd)
                         // On the frame: its own card, FRAME_INSET from the screen's card and the window's edges.
-                        .width((if (framed) pageRoom else pageRoom - PAGE_SPLIT_GAP * p).coerceAtLeast(0.dp))
+                        .widthBy { (if (framed) pageRoom() else pageRoom() - PAGE_SPLIT_GAP * beside.value).coerceAtLeast(0.dp) }
                         .fillMaxHeight()
                         .then(if (framed) Modifier.padding(start = FRAME_INSET, top = FRAME_INSET, end = FRAME_INSET, bottom = FRAME_INSET) else Modifier.padding(end = 16.dp, bottom = 16.dp))
                         .clipToBounds()
                         .graphicsLayer {
+                            val p = beside.value
                             alpha = (p * 1.4f).coerceAtMost(1f)
                             translationX = (1f - p) * 32.dp.toPx()
                         }
@@ -444,12 +488,14 @@ fun AppShell(
             }
         }
         // The gap between the screen's card and the page's is the handle that resizes them.
-        if (framed && pageSplit != null && besideShown != null && beside.value > 0.99f) {
-            PageSplitHandle(pageSplit, room = shellWidth - sideWidth, Modifier.offset(x = shellWidth - pageRoom - (PAGE_SPLIT_GRIP - FRAME_INSET) / 2))
+        val besideIn by remember { androidx.compose.runtime.derivedStateOf { beside.value > 0.99f } }
+        if (framed && pageSplit != null && besideShown != null && besideIn) {
+            PageSplitHandle(pageSplit, room = shellWidth - sideWidth, Modifier.offset { androidx.compose.ui.unit.IntOffset((shellWidth - pageRoom() - (PAGE_SPLIT_GRIP - FRAME_INSET) / 2).roundToPx(), 0) })
         }
         // An open folder: the whole screen dimmed, its card on top (the pill stays above it).
         // Beside the desktop's sidebar, not under it.
-        Box(Modifier.fillMaxSize().padding(start = sideWidth)) { shellOverlay.content?.invoke() }
+        // Beside an open page, inside the screen's card: the page stays as it is.
+        Box(Modifier.fillMaxSize().padding(start = sideWidth).padEndBy { pageRoom() }) { shellOverlay.content?.invoke() }
         // The section's add pill, floating at the bottom like the canvas's slip (not while the row is out).
         val add = addPill(navigator.screen)
         if (add != null && !navigator.composerOpen && !keyboardOpen && !pull.showing) {
@@ -458,7 +504,7 @@ fun AppShell(
                 onOpen = { add.second() },
                 // In a wide window it sits under the app's column, beside the sidebar.
                 // Beside an open page, under the screen on the left.
-                modifier = (if (besideFramed) Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = sideWidth, end = pageRoom) else if (besideShown != null) Modifier.align(Alignment.BottomCenter).widthIn(max = columnMax + sideWidth).fillMaxWidth().padding(start = sideWidth, end = pageRoom) else Modifier.align(Alignment.BottomCenter).widthIn(max = LocalContentMaxWidth.current + sideWidth).fillMaxWidth().padding(start = sideWidth)).navigationBarsPadding().padding(horizontal = 12.dp, vertical = 12.dp),
+                modifier = Modifier.graphicsLayer { alpha = screenFade.value }.then(if (besideFramed) Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = sideWidth).padEndBy { pageRoom() } else if (besideShown != null) Modifier.align(Alignment.BottomCenter).maxWidthBy { columnMax() + sideWidth }.fillMaxWidth().padding(start = sideWidth).padEndBy { pageRoom() } else Modifier.align(Alignment.BottomCenter).widthIn(max = LocalContentMaxWidth.current + sideWidth).fillMaxWidth().padding(start = sideWidth)).navigationBarsPadding().padding(horizontal = 12.dp).padding(top = 12.dp, bottom = if (framed) FRAME_INSET * 2 else 12.dp),
                 label = add.first,
             )
         }
@@ -466,15 +512,15 @@ fun AppShell(
         if (framed) {
             val sceneOn = com.iambishistha.omanote.ui.theme.LocalSceneOn.current
             val frame = com.iambishistha.omanote.ui.theme.frameColor(com.iambishistha.omanote.ui.theme.LocalDarkTheme.current)
-            val edge = c.line.copy(alpha = if (sceneOn) 0.5f else 0.8f)
-            androidx.compose.foundation.Canvas(Modifier.fillMaxSize().testTag("frame")) {
+            val edge = cardEdge(c.line, sceneOn)
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize().reachRight(reach).testTag("frame")) {
                 val r = androidx.compose.ui.geometry.CornerRadius(CARD_RADIUS.toPx())
-                val cards = frameCards(size, sideWidth.toPx(), pageRoom.toPx(), FRAME_INSET.toPx())
+                val cards = windowCards(size, sideWidth.toPx(), pageRoom().toPx(), reach().toPx(), FRAME_INSET.toPx())
                 if (!sceneOn) {
                     val holes = androidx.compose.ui.graphics.Path().apply { for (card in cards) addRoundRect(androidx.compose.ui.geometry.RoundRect(card, r)) }
                     clipPath(holes, androidx.compose.ui.graphics.ClipOp.Difference) { drawRect(frame) }
                 }
-                for (card in cards) drawRoundRect(edge, card.topLeft, card.size, r, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                for (card in cards.take(cards.size - (if (reach() > FRAME_INSET * 2) 1 else 0))) drawRoundRect(edge, card.topLeft, card.size, r, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
             }
         }
         // While the row is open, back closes it first.
@@ -504,6 +550,8 @@ fun AppShell(
             reveal = sideFold.value,
             width = sideWidth,
             tabs = sideTabs,
+            canvasDay = canvasDay,
+            onCanvasToday = onCanvasToday,
         )
         if (sideMode != SideNavMode.NONE && canFold) FoldHandle(sideWidth, handCollapsed, foldNear, sideCollapse::toggle)
         run {
@@ -553,12 +601,18 @@ private fun screenKey(route: Route): Any = when (route) {
     else -> route
 }
 
-/** How deep a screen sits: the canvas, then sections, then everything opened from them. */
-private fun screenDepth(route: Route): Int = when (route) {
-    Route.Canvas -> 0
-    is Route.Todos, is Route.Notes, is Route.Bookmarks, Route.Events, Route.Pages -> 1
-    else -> 2
-}
+/** How long a screen you open takes to fade in. */
+internal const val SCREEN_FADE_MS = 200
+
+/**
+ * Laid aside: kept composed but not measured, placed, drawn or reached by touch, unless [shown].
+ * Hidden from screen readers too, which still see a node that isn't placed.
+ */
+private fun Modifier.laidAsideUnless(shown: Boolean): Modifier = this.then(if (shown) Modifier else Modifier.clearAndSetSemantics { }).then(Modifier.layout { measurable, constraints ->
+    if (!shown) return@layout layout(0, 0) {}
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+})
 
 /** The large heading over a route: a section's name (folders open in place under it), Settings, Insights; null elsewhere. */
 private fun sectionTitle(route: Route): String? = when {
@@ -654,6 +708,49 @@ internal fun frameCards(size: androidx.compose.ui.geometry.Size, side: Float, pa
 }
 
 
+/**
+ * [frameCards] in a window wider than omanote by [reach] at the right (an open link's room): omanote's
+ * cards, then the link's, [inset] from the window's edges and from omanote's.
+ */
+internal fun windowCards(size: androidx.compose.ui.geometry.Size, side: Float, pageRoom: Float, reach: Float, inset: Float): List<androidx.compose.ui.geometry.Rect> {
+    val own = size.width - reach
+    val cards = frameCards(size.copy(width = own), side, pageRoom, inset)
+    if (reach <= inset * 2) return cards
+    return cards + androidx.compose.ui.geometry.Rect(own, inset, size.width - inset, size.height - inset)
+}
+
+/**
+ * How far the floating slip sits above the bottom: on the frame, as far above the card's edge as
+ * the card is above the window's (FRAME_INSET each); elsewhere 12 dp.
+ */
+@androidx.compose.runtime.Composable
+fun slipBottomGap(): androidx.compose.ui.unit.Dp = if (LocalSideNavMode.current != SideNavMode.NONE) FRAME_INSET * 2 else 12.dp
+
+/** True while a page is open beside the screen: the screen has a narrow card, so a folder lifts over its list instead of opening beside it. */
+val LocalPageBeside = androidx.compose.runtime.compositionLocalOf { false }
+
+/** A card's hairline edge on the frame: quiet over a scene. */
+fun cardEdge(line: androidx.compose.ui.graphics.Color, sceneOn: Boolean): androidx.compose.ui.graphics.Color = line.copy(alpha = if (sceneOn) 0.22f else 0.8f)
+
+/**
+ * The window beside omanote on the desktop: how far it reaches past omanote's right edge (an open
+ * link's room), read as it moves, and whether omanote paints its frame there (it does beside its sidebar).
+ */
+class WindowBeyond(val room: () -> androidx.compose.ui.unit.Dp) {
+    var framed by androidx.compose.runtime.mutableStateOf(false)
+    var sceneOn by androidx.compose.runtime.mutableStateOf(false)
+}
+
+val LocalWindowBeyond = androidx.compose.runtime.staticCompositionLocalOf<WindowBeyond?> { null }
+
+/** Lays its content out [reach] wider than its own room, running on past its right edge. */
+private fun Modifier.reachRight(reach: () -> androidx.compose.ui.unit.Dp): Modifier = this.then(Modifier.layout { measurable, constraints ->
+    val extra = if (constraints.hasBoundedWidth) reach().roundToPx().coerceAtLeast(0) else 0
+    val w = constraints.maxWidth + extra
+    val placeable = measurable.measure(if (extra == 0) constraints else constraints.copy(minWidth = w, maxWidth = w))
+    layout(constraints.maxWidth, placeable.height) { placeable.placeRelative(0, 0) }
+})
+
 /** How wide the handle between the screen's card and an open page's is: the frame's gap and a little either side. */
 private val PAGE_SPLIT_GRIP = 12.dp
 
@@ -700,3 +797,55 @@ private fun PageSplitHandle(split: PageSplit, room: androidx.compose.ui.unit.Dp,
             },
     )
 }
+
+
+/**
+ * Room at the end for a page sliding in or out, without laying the screen out again on every frame:
+ * the screen is measured at the width it [settled] at, kept centred in the room it has [now], and
+ * cut at that room's edge. A reflow per frame cost 13-18 ms a frame for the whole slide.
+ */
+private fun Modifier.endRoom(now: androidx.compose.ui.unit.Density.() -> androidx.compose.ui.unit.Dp, settled: androidx.compose.ui.unit.Density.() -> androidx.compose.ui.unit.Dp): Modifier =
+    this.then(Modifier.drawWithContent {
+        clipRect(right = (size.width - now().toPx()).coerceAtLeast(0f)) { this@drawWithContent.drawContent() }
+    }).then(Modifier.layout { measurable, constraints ->
+        if (!constraints.hasBoundedWidth) {
+            val placeable = measurable.measure(constraints)
+            return@layout layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+        }
+        val e = now().roundToPx().coerceIn(0, constraints.maxWidth)
+        val f = settled().roundToPx().coerceIn(0, constraints.maxWidth)
+        val w = constraints.maxWidth - f
+        val placeable = measurable.measure(constraints.copy(minWidth = minOf(constraints.minWidth, w), maxWidth = w))
+        val room = constraints.maxWidth - e
+        layout(constraints.maxWidth, placeable.height) { placeable.placeRelative((room - placeable.width) / 2, 0) }
+    })
+
+/** `padding(end = …)` read at layout time, so an animated value relayouts instead of recomposing. */
+private fun Modifier.padEndBy(end: androidx.compose.ui.unit.Density.() -> androidx.compose.ui.unit.Dp): Modifier =
+    this.then(Modifier.layout { measurable, constraints ->
+        val e = end().roundToPx().coerceAtLeast(0)
+        val placeable = measurable.measure(constraints.offset(horizontal = -e))
+        layout((placeable.width + e).coerceIn(constraints.minWidth, constraints.maxWidth), placeable.height) { placeable.placeRelative(0, 0) }
+    })
+
+/** `width(…)` read at layout time. */
+private fun Modifier.widthBy(width: androidx.compose.ui.unit.Density.() -> androidx.compose.ui.unit.Dp): Modifier =
+    this.then(Modifier.layout { measurable, constraints ->
+        val w = width().roundToPx().coerceAtLeast(0).coerceIn(constraints.minWidth, constraints.maxWidth)
+        val placeable = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
+        layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+    })
+
+/** `widthIn(max = …)` read at layout time; an unspecified max (a phone) leaves the width alone, as widthIn does. */
+private fun Modifier.maxWidthBy(max: androidx.compose.ui.unit.Density.() -> androidx.compose.ui.unit.Dp): Modifier =
+    this.then(Modifier.layout { measurable, constraints ->
+        val maxDp = max()
+        if (maxDp.value.isNaN()) {
+            val placeable = measurable.measure(constraints)
+            return@layout layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+        }
+        val m = maxDp.roundToPx().coerceAtLeast(0)
+        val c = constraints.copy(maxWidth = minOf(constraints.maxWidth, m), minWidth = minOf(constraints.minWidth, m))
+        val placeable = measurable.measure(c)
+        layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+    })

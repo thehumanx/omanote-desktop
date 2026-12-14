@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 
 data class ExploreState(val tags: List<HashtagCount>, val usages: List<HashtagUsage>, val live: DayData?, val loading: Boolean, val allUsages: List<HashtagUsage> = usages)
@@ -27,7 +28,11 @@ sealed interface TaggedArtifact {
 }
 
 /** HashtagGraph's data: every tag in use (listAllUserHashtags) and its usages, built on the device. */
-class ExploreModel(repos: Repositories, scope: CoroutineScope) {
+/**
+ * [work] is where the hashtags are read out of every artifact: off the UI thread in the app, where
+ * it took up to 400 ms on each change. Left empty (the caller's thread) in tests.
+ */
+class ExploreModel(repos: Repositories, scope: CoroutineScope, work: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext) {
     val filter = MutableStateFlow<List<String>>(emptyList())
     val selected = MutableStateFlow<String?>(null)
 
@@ -42,6 +47,7 @@ class ExploreModel(repos: Repositories, scope: CoroutineScope) {
             val usages = hashtagUsages(live)
             ExploreState(hashtagCounts(usages), usages.take(HASHTAG_GRAPH_USAGE_LIMIT), live, loading = false, allUsages = usages)
         }
+        .flowOn(work)
         .stateIn(scope, SharingStarted.Eagerly, ExploreState(emptyList(), emptyList(), null, loading = true))
 
     /** The selected tag's notes, todos and events (pages aren't listed, as on the web), newest first. */

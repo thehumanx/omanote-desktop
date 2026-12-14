@@ -91,6 +91,7 @@ fun ComposerSheet(
     /** False hides "New page" (the walkthrough's practice composer, where a page has nowhere to open). */
     allowPages: Boolean = true,
 ) {
+    com.iambishistha.omanote.platform.RecomposeProbe("ComposerSheet")
     val c = Omanote.colors
     val scope = rememberCoroutineScope()
     val requestNotifications = rememberNotificationPermissionRequest()
@@ -255,7 +256,14 @@ fun ComposerSheet(
         if (model.mode == DraftMode.NOTE) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 BlockEditor(model.noteState, { model.noteState = it }, scrollable = false, contentPadding = 4.dp, placeholder = "Write a note", focusHandle = { noteFocus.value = it })
-                if (model.noteLooksLikeTodo) {
+                // Checked once typing pauses, not on every key: reading a date out of the text took
+                // a seventh of the UI thread's time while typing.
+                var looksLikeTodo by remember { mutableStateOf(false) }
+                LaunchedEffect(model.noteState) {
+                    kotlinx.coroutines.delay(TODO_OFFER_PAUSE_MS)
+                    looksLikeTodo = model.noteLooksLikeTodo
+                }
+                if (looksLikeTodo) {
                     Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("This has a date or time.", color = c.inkMuted, fontSize = 13.sp)
                         com.iambishistha.omanote.ui.components.OButton("Make it a todo", { model.switchMode(DraftMode.TODO) }, variant = com.iambishistha.omanote.ui.components.ButtonVariant.Soft)
@@ -316,7 +324,7 @@ fun ComposerSheet(
                                 .semantics { contentDescription = "Todo line" },
                             decorationBox = { inner ->
                                 Box {
-                                    if (line.text.isEmpty() && index == 0) Text(TODO_PLACEHOLDER, color = c.lineStrong, fontSize = 15.sp, lineHeight = 24.sp)
+                                    if (line.text.isEmpty() && index == 0) Text(TODO_PLACEHOLDER, color = c.inkFaint, fontSize = 15.sp, lineHeight = 24.sp)
                                     inner()
                                 }
                             },
@@ -400,7 +408,7 @@ private fun SuggestingComposerField(line: DraftLine, onNewline: () -> Unit, onPa
             modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label },
             decorationBox = { inner ->
                 Box {
-                    if (line.text.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, color = c.lineStrong, fontSize = 15.sp, lineHeight = 24.sp)
+                    if (line.text.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, color = c.inkFaint, fontSize = 15.sp, lineHeight = 24.sp)
                     inner()
                 }
             },
@@ -431,7 +439,7 @@ internal fun ComposerField(
         modifier = modifier.fillMaxWidth().semantics { contentDescription = label },
         decorationBox = { inner ->
             Box {
-                if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, color = c.lineStrong, fontSize = 15.sp, lineHeight = 24.sp)
+                if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, color = c.inkFaint, fontSize = 15.sp, lineHeight = 24.sp)
                 inner()
             }
         },
@@ -440,3 +448,6 @@ internal fun ComposerField(
 
 /** The todo field's example: it shows that a date and time can just be typed (TodoPlaceholderTest checks it parses). */
 internal const val TODO_PLACEHOLDER = "Pay bill at 5pm tomorrow"
+
+/** How long typing has to pause before the note is checked for a date (the "Make it a todo" offer). */
+private const val TODO_OFFER_PAUSE_MS = 300L

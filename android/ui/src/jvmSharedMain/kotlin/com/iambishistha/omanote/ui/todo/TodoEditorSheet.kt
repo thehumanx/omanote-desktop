@@ -264,7 +264,7 @@ private fun Field(
     val c = Omanote.colors
     var focused by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     // The web's editors: a hairline under the field, stronger while typing.
-    val underline = if (focused) c.lineStrong else c.line
+    val underline = if (focused) c.lineFocus else c.line
     BasicTextField(
         value = value,
         onValueChange = onChange,
@@ -278,7 +278,7 @@ private fun Field(
             .padding(vertical = 8.dp),
         decorationBox = { inner ->
             Box {
-                if (value.isEmpty()) Text(placeholder, color = c.lineStrong, fontSize = size)
+                if (value.isEmpty()) Text(placeholder, color = c.inkFaint, fontSize = size)
                 inner()
             }
         },

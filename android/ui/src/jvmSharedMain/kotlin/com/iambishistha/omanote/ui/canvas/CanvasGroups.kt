@@ -43,44 +43,95 @@ import com.iambishistha.omanote.ui.theme.Omanote
 import com.iambishistha.omanote.ui.theme.Radius
 
 /**
- * CanvasDayArtifacts' groups: a folder's artifacts hang off its tab and one rule; a run of
- * pages is a column of cards; everything else stands alone. `row` draws one artifact.
+ * One entry of the canvas's lazy day feed. CanvasDayArtifacts' groups, flattened so the list draws
+ * only what's on screen: a folder's artifacts hang off its tab and one rule ([FolderTab], then a
+ * [FolderRow] each); a run of pages is a column of cards; everything else stands alone; a dotted
+ * [KindRule] marks where the kind changes (a folder needs none: its tab and rule mark its start).
  */
-@Composable
-fun CanvasGroups(
-    groups: List<DayGroup>,
-    onOpenFolder: (FolderTarget) -> Unit,
-    page: @Composable (FeedItem.PageItem) -> Unit,
-    row: @Composable (FeedItem, onEditingChange: (Boolean) -> Unit) -> Unit,
-) {
-    // Rows of one kind sit close together; a dotted rule marks where the kind changes. A folder
-    // needs none: its tab and rule already mark its start.
-    val tipFolder = com.iambishistha.omanote.ui.hints.folderHintTarget(groups)
-    Column {
-        for ((index, group) in groups.withIndex()) key(groupKey(group)) {
-            if (index > 0 && group !is DayGroup.Folder && kindOf(group) != kindOf(groups[index - 1])) {
-                DottedRule(Modifier.padding(vertical = 6.dp).then(Modifier.testTag("kind-rule")))
-            }
-            when (group) {
-                is DayGroup.Folder -> FolderGroup(group, onOpenFolder, row, tip = group.folderKey == tipFolder)
-                is DayGroup.PageRun -> Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { for (item in group.items) key(item.id) { page(item) } }
-                is DayGroup.Single -> Box(Modifier.padding(vertical = ROW_GAP)) { row(group.item) {} }
-            }
-        }
+sealed interface FeedRow {
+    val key: Any
+    /** The artifact this row draws, for bringing a search result into view. */
+    val itemId: String? get() = null
+    val contentType: Any
+
+    data class KindRule(override val key: Any) : FeedRow { override val contentType: Any get() = "kind-rule" }
+    data class FolderTab(val group: DayGroup.Folder, val tip: Boolean) : FeedRow {
+        override val key: Any get() = "folder-" + group.label
+        override val contentType: Any get() = "folder-tab"
+    }
+    data class FolderRow(val group: DayGroup.Folder, val item: FeedItem, val last: Boolean) : FeedRow {
+        override val key: Any get() = item.id
+        override val itemId: String get() = item.id
+        override val contentType: Any get() = item::class
+    }
+    data class PageInRun(val item: FeedItem.PageItem, val first: Boolean, val last: Boolean) : FeedRow {
+        override val key: Any get() = item.id
+        override val itemId: String get() = item.id
+        override val contentType: Any get() = "page-card"
+    }
+    data class Single(val item: FeedItem) : FeedRow {
+        override val key: Any get() = item.id
+        override val itemId: String get() = item.id
+        override val contentType: Any get() = item::class
     }
 }
 
+/** The day's [groups] as the lazy feed's rows, in order. */
+fun feedRows(groups: List<DayGroup>): List<FeedRow> {
+    val tipFolder = com.iambishistha.omanote.ui.hints.folderHintTarget(groups)
+    val rows = ArrayList<FeedRow>(groups.size + 8)
+    for ((index, group) in groups.withIndex()) {
+        if (index > 0 && group !is DayGroup.Folder && kindOf(group) != kindOf(groups[index - 1])) rows += FeedRow.KindRule("rule-" + groupKey(group))
+        when (group) {
+            is DayGroup.Folder -> {
+                rows += FeedRow.FolderTab(group, tip = group.folderKey == tipFolder)
+                group.items.forEachIndexed { i, item -> rows += FeedRow.FolderRow(group, item, last = i == group.items.lastIndex) }
+            }
+            is DayGroup.PageRun -> group.items.forEachIndexed { i, item -> rows += FeedRow.PageInRun(item, first = i == 0, last = i == group.items.lastIndex) }
+            is DayGroup.Single -> rows += FeedRow.Single(group.item)
+        }
+    }
+    return rows
+}
+
+/**
+ * Draws one [FeedRow]. `row` draws one artifact; [editing] holds, per folder, the artifacts being
+ * edited in it (its glyph shows open while any is).
+ */
 @Composable
-private fun FolderGroup(group: DayGroup.Folder, onOpenFolder: (FolderTarget) -> Unit, row: @Composable (FeedItem, (Boolean) -> Unit) -> Unit, tip: Boolean = false) {
+fun FeedRowContent(
+    row: FeedRow,
+    editing: androidx.compose.runtime.snapshots.SnapshotStateMap<String, Set<String>>,
+    onOpenFolder: (FolderTarget) -> Unit,
+    page: @Composable (FeedItem.PageItem) -> Unit,
+    artifact: @Composable (FeedItem, onEditingChange: (Boolean) -> Unit) -> Unit,
+) {
+    when (row) {
+        is FeedRow.KindRule -> DottedRule(Modifier.padding(vertical = 6.dp).then(Modifier.testTag("kind-rule")))
+        is FeedRow.FolderTab -> FolderTab(row.group, onOpenFolder, open = editing[row.group.label].orEmpty().isNotEmpty(), tip = row.tip)
+        is FeedRow.FolderRow -> {
+            val label = row.group.label
+            Box(Modifier.padding(top = FOLDER_ROW_GAP, bottom = FOLDER_ROW_GAP + if (row.last) FOLDER_END else 0.dp)) {
+                artifact(row.item) { isEditing ->
+                    val now = editing[label].orEmpty()
+                    editing[label] = if (isEditing) now + row.item.id else now - row.item.id
+                }
+            }
+        }
+        is FeedRow.PageInRun -> Box(Modifier.padding(top = if (row.first) PAGE_RUN_PAD else PAGE_GAP, bottom = if (row.last) PAGE_RUN_PAD else 0.dp)) { page(row.item) }
+        is FeedRow.Single -> Box(Modifier.padding(vertical = ROW_GAP)) { artifact(row.item) {} }
+    }
+}
+
+/** A folder's tab and the rule under it, in its colour (the web's canvas folder group); its rows follow. */
+@Composable
+private fun FolderTab(group: DayGroup.Folder, onOpenFolder: (FolderTarget) -> Unit, open: Boolean, tip: Boolean) {
     val hints = com.iambishistha.omanote.ui.hints.LocalHints.current
     val c = Omanote.colors
     val style = folderColorStyle(c, group.color)
-    var editing by remember { mutableStateOf(setOf<String>()) }
-    val open = editing.isNotEmpty()
     val rule = com.iambishistha.omanote.ui.folders.folderRuleFill(c, group.color)
-    Column(Modifier.padding(top = 12.dp, bottom = 4.dp)) {
+    Column(Modifier.padding(top = 12.dp)) {
         val target = group.target
-        // The folder's tab and its rule (the web's canvas folder group), over bare rows.
         Row(
             Modifier
                 .then(if (target != null) Modifier.folderAnchor(target, LocalFolderAnchors.current) else Modifier)
@@ -95,17 +146,17 @@ private fun FolderGroup(group: DayGroup.Folder, onOpenFolder: (FolderTarget) -> 
             com.iambishistha.omanote.ui.components.FolderGlyph(group.icon, group.color, size = 16.dp, open = open, tint = c.inkFaint)
             Text(group.label, color = style?.ink ?: c.inkFaint, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        // The rule in the tab's colour (the shade above it is drawn by the folder's column).
-        Column(Modifier.fillMaxWidth().folderTopBorder(rule).padding(top = 1.5.dp)) {
-            group.items.forEachIndexed { i, item ->
-                // Keyed, so a deleted row's swipe and menu state never pass to the row below.
-                key(item.id) {
-                    Box(Modifier.padding(vertical = FOLDER_ROW_GAP)) { row(item) { isEditing -> editing = if (isEditing) editing + item.id else editing - item.id } }
-                }
-            }
-        }
+        // The rule in the tab's colour, then the space the rows started below it.
+        Box(Modifier.fillMaxWidth().height(1.5.dp).folderTopBorder(rule))
     }
 }
+
+/** The space above a run of page cards and below it, and between two of its cards. */
+private val PAGE_RUN_PAD = 8.dp
+private val PAGE_GAP = 12.dp
+
+/** The space under a folder's last row. */
+private val FOLDER_END = 4.dp
 
 /** Half the space between two canvas rows of one kind. */
 private val ROW_GAP = 3.dp

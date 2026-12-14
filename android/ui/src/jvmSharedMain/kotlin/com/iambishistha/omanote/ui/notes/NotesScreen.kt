@@ -203,6 +203,8 @@ private fun FolderContents(model: NotesModel, row: NoteFolderRow, toasts: ToastQ
     BackHandler(enabled = editing != null) { leave() }
     val fmt = { at: Long -> FOLDER_DATE.format(Instant.ofEpochMilli(at).atZone(zone)) }
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    com.iambishistha.omanote.platform.RecomposeProbe("FolderContents")
+    com.iambishistha.omanote.platform.ScrollProbe("notes-folder", list)
     LazyColumn(
         size.scrollEdgeFade(list, top = 24.dp, bottom = 24.dp).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { leave() },
         state = list,

@@ -31,6 +31,7 @@ fun PagesScreen(model: PagesModel, toasts: ToastQueue, onOpenPage: (String) -> U
     val c = Omanote.colors
     val state by model.state.collectAsState()
     val list = rememberLazyListState()
+    com.iambishistha.omanote.platform.ScrollProbe("pages", list)
     val onDelete = { p: Page -> model.delete(p) { title, undo -> toasts.showDeleted("page", title, undo) } }
     @Composable fun card(p: Page) = PageCard(
         p,

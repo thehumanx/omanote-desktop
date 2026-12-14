@@ -58,7 +58,7 @@ class FolderSplitTest {
         rule.onNodeWithText("Trips").assertExists()
         rule.onAllNodesWithText("Home").assertCountEquals(2)
         // Its actions are buttons, not behind "⋯".
-        rule.onNodeWithText("Rename").assertExists()
+        rule.onNodeWithContentDescription("Rename").assertExists()
         rule.onNodeWithContentDescription("Close folder").performClick()
         assertEquals(1, closed)
     }
