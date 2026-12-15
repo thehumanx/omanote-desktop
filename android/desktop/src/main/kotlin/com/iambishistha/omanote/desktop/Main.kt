@@ -106,8 +106,10 @@ private val canNotify: Boolean by lazy {
  * check, and closes itself after [TRAINING_RUN_MS]. It must always end: the release build waits
  * for it, and on CI a window that can't draw (no EGL under Xvfb) used to leave it running until
  * the 6-hour job limit. So it ends with an explicit exit (main's other threads would keep the JVM
- * alive), and a watchdog ends it anyway after [TRAINING_RUN_LIMIT_MS]. Both go through the JVM's
- * normal exit, which is when the archive is written.
+ * alive), and a watchdog ends it anyway after [TRAINING_RUN_LIMIT_MS], first printing every
+ * thread's stack so the build log shows where it was stuck. The watchdog halts rather than exits:
+ * a stuck window can hold up the shutdown hooks (on macOS a fatal error's dialog did, past the
+ * job's limit), and the JVM writes the archive on halt too.
  */
 private val trainingRun = System.getProperty("compose.aot.training-run") == "true"
 private const val TRAINING_RUN_MS = 8_000L
@@ -121,7 +123,7 @@ private fun startTrainingWatchdog() = Thread({
         System.err.println("omanote training run: thread \"${t.name}\" ${t.state}")
         stack.take(25).forEach { System.err.println("omanote training run:     at $it") }
     }
-    Runtime.getRuntime().exit(0)
+    Runtime.getRuntime().halt(0)
 }, "training-watchdog").apply { isDaemon = true; start() }
 
 fun main() {
@@ -206,6 +208,9 @@ fun main() {
     com.iambishistha.omanote.desktop.perf.PerfMonitor.boot("before-window")
     if (trainingRun) System.err.println("omanote training run: before-window")
     nucleusApplication(exitProcessOnExit = false, enableSingleInstance = false) {
+        // On macOS Nucleus composes on the process's first thread, which the JVM didn't start and so
+        // has no class loader; Compose loads every resource (the window's icon first) through it.
+        Thread.currentThread().run { if (contextClassLoader == null) contextClassLoader = DesktopHost::class.java.classLoader }
         remember { com.iambishistha.omanote.desktop.perf.PerfMonitor.boot("app-composing"); if (trainingRun) System.err.println("omanote training run: app-composing"); 0 }
         // Closing lets go of the link's web view first, then the window: GTK destroying the window
         // with the web view's own native window still in it can fail with an X error, on which GDK
