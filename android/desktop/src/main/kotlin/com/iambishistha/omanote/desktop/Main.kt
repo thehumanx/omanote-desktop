@@ -103,12 +103,24 @@ private val canNotify: Boolean by lazy {
  * Compose's build-time training run (the release build's AppCdsPrebuild): the packaged app runs
  * once and the classes it loads become the archive every launch maps. It runs on a throwaway data
  * folder holding a made-up day, so the canvas's classes are among them, starts no sync or update
- * check, and closes itself after [TRAINING_RUN_MS].
+ * check, and closes itself after [TRAINING_RUN_MS]. It must always end: the release build waits
+ * for it, and on CI a window that can't draw (no EGL under Xvfb) used to leave it running until
+ * the 6-hour job limit. So it ends with an explicit exit (main's other threads would keep the JVM
+ * alive), and a watchdog ends it anyway after [TRAINING_RUN_LIMIT_MS]. Both go through the JVM's
+ * normal exit, which is when the archive is written.
  */
 private val trainingRun = System.getProperty("compose.aot.training-run") == "true"
 private const val TRAINING_RUN_MS = 8_000L
+private const val TRAINING_RUN_LIMIT_MS = 90_000L
+
+private fun startTrainingWatchdog() = Thread({
+    Thread.sleep(TRAINING_RUN_LIMIT_MS)
+    System.err.println("omanote training run: still running after ${TRAINING_RUN_LIMIT_MS / 1000} s; ending it")
+    Runtime.getRuntime().exit(0)
+}, "training-watchdog").apply { isDaemon = true; start() }
 
 fun main() {
+    if (trainingRun) startTrainingWatchdog()
     // First of all: the system's C++ library before the database's (NativeLoadOrder.kt).
     com.iambishistha.omanote.desktop.perf.PerfMonitor.boot("main")
     loadGraphicsBeforeDatabase()
@@ -208,7 +220,12 @@ fun main() {
                     com.iambishistha.omanote.platform.KeyShortcuts.handler?.invoke(e) == true
             },
         ) {
-            remember { com.iambishistha.omanote.desktop.perf.PerfMonitor.boot("window-composing"); 0 }
+            remember {
+                com.iambishistha.omanote.desktop.perf.PerfMonitor.boot("window-composing")
+                // In the build log: whether the archive's run reached the UI's classes.
+                if (trainingRun) System.err.println("omanote training run: the window is composing")
+                0
+            }
             val density = LocalDensity.current
             CompositionLocalProvider(
                 LocalDensity provides Density(density.density * scale, density.fontScale),
@@ -250,4 +267,6 @@ fun main() {
     relaunch?.let { runCatching { com.iambishistha.omanote.desktop.update.launchDetached(it) } }
     // Closed by a signal: report it, as the JVM would have (ProcessExit.kt).
     if (stopSignals.exitCode != 0) kotlin.system.exitProcess(stopSignals.exitCode)
+    // The training run ends here whatever else still runs (TRAINING_RUN_LIMIT_MS's note).
+    if (trainingRun) kotlin.system.exitProcess(0)
 }

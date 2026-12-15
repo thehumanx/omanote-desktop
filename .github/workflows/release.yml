@@ -50,6 +50,12 @@ jobs:
       # jpackage builds only for the system it runs on: .deb + app folder here, .msi on Windows, .dmg on macOS.
       # The release build runs the packaged app once (its training run) to write the start-up
       # archive, so Linux needs a display: a virtual one.
+      # The training run's window draws through EGL (Nucleus has no software fallback); the runner's
+      # virtual display needs Mesa's EGL and its software driver, or the window can't open.
+      - name: EGL for the virtual display (Linux)
+        if: matrix.kind == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libegl-mesa0 libgl1-mesa-dri libgles2
+
       - name: Package
         run: |
           RUN=""; [ "${{ matrix.kind }}" = linux ] && RUN="xvfb-run -a"
