@@ -116,6 +116,11 @@ private const val TRAINING_RUN_LIMIT_MS = 90_000L
 private fun startTrainingWatchdog() = Thread({
     Thread.sleep(TRAINING_RUN_LIMIT_MS)
     System.err.println("omanote training run: still running after ${TRAINING_RUN_LIMIT_MS / 1000} s; ending it")
+    // Where it's stuck, in the build log.
+    for ((t, stack) in Thread.getAllStackTraces()) {
+        System.err.println("omanote training run: thread \"${t.name}\" ${t.state}")
+        stack.take(25).forEach { System.err.println("omanote training run:     at $it") }
+    }
     Runtime.getRuntime().exit(0)
 }, "training-watchdog").apply { isDaemon = true; start() }
 
@@ -125,11 +130,13 @@ fun main() {
     com.iambishistha.omanote.desktop.perf.PerfMonitor.boot("main")
     loadGraphicsBeforeDatabase()
     com.iambishistha.omanote.desktop.perf.PerfMonitor.boot("native-libs")
+    if (trainingRun) System.err.println("omanote training run: native-libs")
     // Before any window: docks and switchers find omanote's icon by this class. The main window is
     // Nucleus's (its web view lives only in a Nucleus window); the file pickers are still Java's.
     nameNucleusWindows(WINDOW_CLASS)
     nameWindowClass(WINDOW_CLASS)
     com.iambishistha.omanote.desktop.perf.PerfMonitor.boot("window-class")
+    if (trainingRun) System.err.println("omanote training run: window-class")
     // Tiling Wayland compositors: without this the packaged app draws only part of its window.
     if (needsNonReparenting(System.getProperty("os.name").orEmpty(), System.getenv())) markNonReparenting()
     // The person's cursor theme, looked up while omanote starts and set before GTK opens the display.
@@ -138,6 +145,7 @@ fun main() {
     com.iambishistha.omanote.platform.RemoteImages.cache = com.iambishistha.omanote.platform.RemoteImageCache(java.io.File(dir, "image-cache"))
     val graph = desktopGraph(dir)
     com.iambishistha.omanote.desktop.perf.PerfMonitor.boot("graph")
+    if (trainingRun) System.err.println("omanote training run: graph")
     // Debug only (OMANOTE_PERF=1): the performance overlay and its log; and with OMANOTE_PERF_SEED, a heavy made-up day.
     com.iambishistha.omanote.desktop.perf.PerfMonitor.start(dir)
     com.iambishistha.omanote.desktop.perf.seedForBenchmark(graph)
@@ -194,8 +202,9 @@ fun main() {
     // its single-instance lock would stop the updated copy that an install starts (relaunch).
     useCursorTheme()
     com.iambishistha.omanote.desktop.perf.PerfMonitor.boot("before-window")
+    if (trainingRun) System.err.println("omanote training run: before-window")
     nucleusApplication(exitProcessOnExit = false, enableSingleInstance = false) {
-        remember { com.iambishistha.omanote.desktop.perf.PerfMonitor.boot("app-composing"); 0 }
+        remember { com.iambishistha.omanote.desktop.perf.PerfMonitor.boot("app-composing"); if (trainingRun) System.err.println("omanote training run: app-composing"); 0 }
         // Closing lets go of the link's web view first, then the window: GTK destroying the window
         // with the web view's own native window still in it can fail with an X error, on which GDK
         // ends the process before the database closes. A few frames, at most half a second.
