@@ -134,7 +134,9 @@ fun main() {
     // Before any window: docks and switchers find omanote's icon by this class. The main window is
     // Nucleus's (its web view lives only in a Nucleus window); the file pickers are still Java's.
     nameNucleusWindows(WINDOW_CLASS)
-    nameWindowClass(WINDOW_CLASS)
+    // Java's class is X11's alone. Only there: elsewhere asking for Java's toolkit starts it, and on
+    // macOS that launches Java's own app before Nucleus's, whose window then never composes.
+    if (System.getProperty("os.name").orEmpty().startsWith("Linux")) nameWindowClass(WINDOW_CLASS)
     com.iambishistha.omanote.desktop.perf.PerfMonitor.boot("window-class")
     if (trainingRun) System.err.println("omanote training run: window-class")
     // Tiling Wayland compositors: without this the packaged app draws only part of its window.
