@@ -278,7 +278,23 @@ fun main() {
         }
     }
     // Closing the window stops sync before the database closes (no background process left).
-    kotlinx.coroutines.runBlocking { shutdown(graph) }
+    // The app's scopes run on the window's thread, and stopping them waits for their last steps
+    // there. On macOS that loop never runs again once the window is gone (nor does Nucleus fall
+    // back), so the wait never ended: those steps run here instead, through the dispatcher's own
+    // drain (internal to Nucleus, so looked up; without it, shutdown waits as it always did).
+    val drainWindowThread = runCatching {
+        val dispatcher = Class.forName("dev.nucleusframework.window.tao.dispatch.TaoMainDispatcher")
+        val drain = dispatcher.getMethod("drain")
+        val instance = dispatcher.getField("INSTANCE").get(null)
+        ({ drain.invoke(instance); Unit })
+    }.getOrNull()
+    kotlinx.coroutines.runBlocking {
+        val leftovers = drainWindowThread?.let { drainNow ->
+            launch(kotlinx.coroutines.Dispatchers.Default) { while (true) { runCatching { drainNow() }; kotlinx.coroutines.delay(5) } }
+        }
+        shutdown(graph)
+        leftovers?.cancel()
+    }
     if (trainingRun) dir.deleteRecursively()
     relaunch?.let { runCatching { com.iambishistha.omanote.desktop.update.launchDetached(it) } }
     // Closed by a signal: report it, as the JVM would have (ProcessExit.kt).
