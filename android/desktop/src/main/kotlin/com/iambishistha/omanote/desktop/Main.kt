@@ -199,6 +199,7 @@ fun main(args: Array<String>) {
         exitRequested.value = true
     }
     if (!trainingRun) updates.start()
+    if (!trainingRun) Thread(::restoreJarDates, "startup-cache").apply { isDaemon = true; start() }
     com.iambishistha.omanote.desktop.perf.PerfMonitor.boot("updates-start")
     // The page's width as last dragged, kept across links and restarts.
     val windowPrefs = graph.platform.preferences("omanote.desktop")

@@ -5,6 +5,7 @@ import com.iambishistha.omanote.data.inbox.InboxFolders
 import com.iambishistha.omanote.data.inbox.InboxSave
 import com.iambishistha.omanote.desktop.defaultDataDir
 import com.iambishistha.omanote.desktop.exitNow
+import com.iambishistha.omanote.desktop.restoreJarDates
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.InputStream
@@ -36,6 +37,7 @@ fun helperMain(): Nothing {
     System.setOut(System.err)
     runCatching { answer(System.`in`, out, Inbox(defaultDataDir())) }
     out.flush()
+    restoreJarDates()
     exitNow(0)
     error("ended")
 }

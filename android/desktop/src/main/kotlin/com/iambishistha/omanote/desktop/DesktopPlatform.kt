@@ -18,7 +18,7 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /** This build's version, as its packages are numbered (build.gradle.kts packageVersion). */
-const val DESKTOP_VERSION = "1.2.0"
+const val DESKTOP_VERSION = "1.2.1"
 
 /** Where the desktop app keeps its data on this computer. */
 fun defaultDataDir(): File = dataDir(System.getProperty("os.name").orEmpty(), System.getenv(), System.getProperty("user.home").orEmpty())

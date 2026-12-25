@@ -122,11 +122,14 @@ jobs:
         run: |
           mkdir -p ../dist
           cp desktop/build/compose/binaries/main-release/msi/*.msi ../dist/omanote-windows-x64.msi
-          # Unpacked as an install would: the helper answers. The log says so if the start-up cache isn't used.
+          # Unpacked as an install would: the helper answers, and puts back the jars' dates the installer changed,
+          # so the second start uses the start-up cache (StartupCache.kt).
           mkdir -p ../build/as-installed
           MSYS_NO_PATHCONV=1 msiexec /a "$(cygpath -w ../dist/omanote-windows-x64.msi)" /qn "TARGETDIR=$(cygpath -w "$(cd ../build/as-installed && pwd)")"
           mv desktop/build/compose/binaries/main-release/app ../build/app-aside
-          node ../.github/release/check-helper.mjs "$(dirname "$(find ../build/as-installed -name omanote.exe | head -1)")"
+          APP="$(dirname "$(find ../build/as-installed -name omanote.exe | head -1)")"
+          node ../.github/release/check-helper.mjs "$APP"
+          node ../.github/release/check-helper.mjs "$APP" --cached
           mv ../build/app-aside desktop/build/compose/binaries/main-release/app
 
       - name: Collect (macOS)
@@ -134,14 +137,15 @@ jobs:
         run: |
           mkdir -p ../dist
           cp desktop/build/compose/binaries/main-release/dmg/*.dmg "../dist/omanote-${{ matrix.kind }}.dmg"
-          # From the disk image, copied as the updater does: the helper answers. The log says so if the
-          # start-up cache isn't used.
+          # From the disk image, copied as the updater does: the helper answers, and puts back the
+          # jars' dates, so the second start uses the start-up cache (StartupCache.kt).
           mkdir -p ../build/as-installed ../build/dmg
           hdiutil attach -nobrowse -quiet -mountpoint ../build/dmg "../dist/omanote-${{ matrix.kind }}.dmg"
           ditto ../build/dmg/omanote.app ../build/as-installed/omanote.app
           hdiutil detach -quiet ../build/dmg
           mv desktop/build/compose/binaries/main-release/app ../build/app-aside
           node ../.github/release/check-helper.mjs ../build/as-installed
+          node ../.github/release/check-helper.mjs ../build/as-installed --cached
           mv ../build/app-aside desktop/build/compose/binaries/main-release/app
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

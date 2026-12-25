@@ -60,6 +60,11 @@ val shippedJavaHome: String? = runCatching {
     javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(shippedJava)) }.get().metadata.installationPath.asFile.absolutePath
 }.getOrNull()
 
+// The date every jar in the packaged app gets (2020-01-01, in seconds) before its start-up cache is made. The
+// app puts it back where an installer changed it (StartupCache.kt). Long past, so Windows never takes a jar for
+// one its owner edited, which an update would then leave in place.
+val jarDate = 1_577_836_800L
+
 compose.desktop {
     application {
         mainClass = "com.iambishistha.omanote.desktop.MainKt"
@@ -69,7 +74,7 @@ compose.desktop {
         // The release build (createReleaseDistributable, packageReleaseDistributionForCurrentOS) runs
         // the packaged app once (Main.kt's training run) and keeps the classes it loaded as app.aot, which
         // every launch maps instead of loading and linking them again. Java uses it only while the jars keep
-        // their dates, so whatever copies the app must too (packageLinuxTarGz, install.sh, release.yml).
+        // their dates (jarDate), so what copies the app keeps them where it can (packageLinuxTarGz, install.sh, release.yml).
         // On an installed Linux copy, content on screen: 0.74 s with it, 2.3 s without.
         buildTypes.release {
             // ProGuard measured -3% start, -14 MB, -25 MB installed: within noise, and it breaks sync's
@@ -79,6 +84,7 @@ compose.desktop {
         }
         // Skia, the database and the window load their own native code, which Java 24 and later warn about unless told.
         jvmArgs += "--enable-native-access=ALL-UNNAMED"
+        jvmArgs += "-Domanote.jarDate=$jarDate"
         // Java's own warnings go to standard error. On standard output, where it puts them, they'd come
         // before the answer the browser's extension reads there (BrowserHelper.kt), and it would refuse it.
         jvmArgs += listOf("-Xlog:disable", "-Xlog:all=warning:stderr")
@@ -98,7 +104,7 @@ compose.desktop {
                 else -> targetFormats(TargetFormat.Deb)
             }
             packageName = "omanote"
-            packageVersion = "1.2.0"
+            packageVersion = "1.2.1"
             description = "A canvas for your thoughts"
             vendor = "omanote"
             // The whole Java runtime: JmDNS, TLS and the database each pull in modules a trimmed one can miss.
@@ -154,6 +160,13 @@ val checkShippedJava by tasks.registering {
 }
 tasks.matching { it.name == "createReleaseDistributable" || it.name == "createReleaseRuntimeImage" }.configureEach { dependsOn(checkShippedJava) }
 
+// The jars get their date once the app's folder is made, before its start-up cache is made from them.
+tasks.matching { it.name == "createReleaseDistributableImpl" }.configureEach {
+    val date = jarDate
+    val app = layout.buildDirectory.dir("compose/binaries/main-release/app")
+    doLast { app.get().asFile.walk().filter { it.extension == "jar" }.forEach { check(it.setLastModified(date * 1000)) { "Can't date $it" } } }
+}
+
 // Java's windowing draws only the window's first size under a tiling Wayland compositor
 // (Hyprland, sway) unless it is told the window manager doesn't reparent: the rest stays black.
 tasks.withType<JavaExec>().configureEach {
@@ -166,7 +179,7 @@ val packageLinuxTarGz by tasks.registering(Tar::class) {
     group = "compose desktop"
     description = "Packs the app, its runtime and an installer script into a .tar.gz."
     dependsOn("createReleaseDistributable")
-    val version = "1.2.0"
+    val version = "1.2.1"
     archiveFileName.set("omanote-$version-linux-x64.tar.gz")
     destinationDirectory.set(layout.buildDirectory.dir("compose/binaries/main-release/tar"))
     compression = Compression.GZIP
