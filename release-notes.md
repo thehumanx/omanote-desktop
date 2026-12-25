@@ -1,13 +1,12 @@
-> Your meetings, your files and your week, all in omanote.
+> A careful release: what you write is safer, and your devices and calendar keep better in step.
 
-- **Google Calendar, both ways.** Connect it in Settings and your upcoming meetings become todos on their day, which tick themselves when they're over. Your own todos and events show up in Google Calendar. It's off until you turn it on, and nothing passes through omanote.
-- **Send files between your phone and computer.** Pick photos, videos or documents and they go straight across your own Wi-Fi at full size. A card on the day and a Files page show what was sent and how far along it is.
-- **Your week at a glance.** Events shows seven days side by side with the hours down, meetings as tall as they last, and a click on an empty time to write a todo there (desktop).
-- **Selecting text works as you'd expect.** Ctrl+A takes the whole note, a drag selects across lines, and the bold, italic and link buttons float over what you selected (desktop).
-- **Settings, laid out like a folder.** Groups on the left, the details on the right (desktop).
-- **Folders and tags beside your day.** They open in a panel at the right, and the sidebar stays as you left it (desktop).
-- **Tap a #tag** in a note, todo or event to open everything with that tag, and use the arrow keys to pick one while you type.
-- **Quicker to write.** Press / to open the composer, and paste a link into an empty note to save it as a bookmark (desktop).
-- **Easier on the eye.** Selected items and cards are frosted over a background, example text is quieter, and page titles follow your phone's text size.
-- **Fixes.** Two folders with the same name no longer crash the day, Open in browser no longer freezes omanote, and resizing a link no longer reloads its page (desktop).
+- **What you type stays.** Closing an editor or turning your phone saves what you wrote, and a note or page too long to save is still there when you come back.
+- **Changes in Google come back.** Rename, move or delete one of omanote's events in Google Calendar and it changes in omanote too.
+- **Meetings remind you on time.** A meeting set in another time zone reminds you at the right hour, and guests are told about a change only once.
+- **Open a link on your other device.** An open link has a button that sends it to your paired phone or computer, while omanote is open there.
+- **Steadier sync.** Pairing works on Windows and on Android 8 and 9, a phone using a VPN is found, and a device whose clock is slow no longer undoes a newer edit.
+- **Reminders that arrive.** omanote books them again through the day for phones that drop them (Android). On Windows and Mac they have Done and Snooze, and clicking one on Linux opens its todo (desktop).
+- **Undo for a whole series.** Deleting a repeating todo can be undone wherever you do it.
+- **Quicker to open on Linux.** omanote opens in a fraction of the time and no longer prints a crash message as it starts (desktop).
+- **Small things.** Opening omanote twice shows the window you already have, an update shows its progress, and a video that can't play on Linux says what to install (desktop).
 
