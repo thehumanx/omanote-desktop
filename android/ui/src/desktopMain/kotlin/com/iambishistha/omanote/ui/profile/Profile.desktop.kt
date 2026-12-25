@@ -37,7 +37,6 @@ import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.shell.DefaultAvatar
 import com.iambishistha.omanote.ui.theme.Omanote
 import kotlinx.coroutines.launch
-import java.io.File
 
 /** The desktop's profile photo store; the window provides it. Null in tests. */
 val LocalDesktopProfilePhoto = staticCompositionLocalOf<DesktopProfilePhoto?> { null }
@@ -58,13 +57,11 @@ actual fun ProfilePhotoField(modifier: Modifier, size: Dp) {
     val photo by store.photo.collectAsState()
     var choosing by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
-    fun choose() {
-        val dialog = java.awt.FileDialog(null as java.awt.Frame?, "Choose a photo", java.awt.FileDialog.LOAD).apply {
-            setFilenameFilter { _, n -> n.substringAfterLast('.').lowercase() in setOf("png", "jpg", "jpeg", "webp", "gif") }
-            isVisible = true
+    val choose = com.iambishistha.omanote.platform.rememberSystemDialog(ask = { com.iambishistha.omanote.platform.askForFile("Choose a photo", com.iambishistha.omanote.platform.PICTURES) }) { files ->
+        scope.launch {
+            val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { files.first().readBytes() }.getOrNull() }
+            failed = bytes == null || !store.setFromBytes(bytes)
         }
-        val file = dialog.file?.let { File(dialog.directory, it) } ?: return
-        scope.launch { failed = !store.setFromBytes(file.readBytes()) }
     }
     Row(
         modifier.fillMaxWidth().clip(RoundedCornerShape(com.iambishistha.omanote.ui.theme.SurfaceRadius)).clickable { choosing = true },

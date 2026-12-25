@@ -95,6 +95,7 @@ fun EventEditorSheet(event: EventEntry, onSave: (label: String, time: String, no
         // A time the editor can't read keeps Save off and says so, rather than saving the old one.
         canSave = label.isNotBlank() && com.iambishistha.omanote.domain.parseEventTime(time) != null,
         onDelete = if (readOnly) null else onDelete,
+        edits = listOf(label, time, notes),
     ) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (readOnly) {

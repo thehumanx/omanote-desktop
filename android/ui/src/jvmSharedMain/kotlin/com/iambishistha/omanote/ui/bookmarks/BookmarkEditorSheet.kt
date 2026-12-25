@@ -56,6 +56,7 @@ fun BookmarkEditorSheet(bookmark: Bookmark, categories: List<BookmarkCategory>, 
         folders = choices,
         allowNewFolder = false,
         onPickFolder = { categoryId = it },
+        edits = listOf(url, categoryId),
     ) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
             ComposerField(url, { url = it.replace("\n", "") }, "Paste a link", "Link", onDone = ::save)

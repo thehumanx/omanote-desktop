@@ -21,7 +21,7 @@ val SYNCED_KINDS = listOf("todos", "todo_folders", "notes", "note_folders", "pag
 
 /**
  * A record's sync state: [changeSeq] is this device's counter when the record last changed here
- * (what a peer asks for), [changedBy] the device whose edit the content is, and [vector] how far
+ * (what a peer asks for), [changedBy] the device whose edit the content is ([DeviceClock.author]), and [vector] how far
  * the record has seen each device's edits (device id → that device's change number, as JSON),
  * which tells "newer than mine" from "changed at the same time" with any number of devices.
  */
@@ -56,7 +56,7 @@ data class PeerEntity(
 @Entity(tableName = "tombstones", primaryKeys = ["kind", "id"])
 data class TombstoneEntity(val kind: String, val id: String, val purgedAt: Long)
 
-/** This device's own values: `deviceId`, `deviceName`, `seq`. */
+/** This device's own values: `deviceId`, `author`, `deviceName`, `seq`, and per peer `sent:<id>`. */
 @Entity(tableName = "sync_meta")
 data class SyncMetaEntity(@PrimaryKey val key: String, val value: String)
 
@@ -91,19 +91,30 @@ data class SyncMetaEntity(@PrimaryKey val key: String, val value: String)
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertPeerOrSkip(peer: PeerEntity): Long
     @Update suspend fun updatePeer(peer: PeerEntity)
     suspend fun upsertPeer(peer: PeerEntity) { if (insertPeerOrSkip(peer) == -1L) updatePeer(peer) }
+    @Query("UPDATE sync_rows SET changeSeq = changeSeq + :by") suspend fun raiseChangeSeqs(by: Long)
+    // One column at a time, and only on a row that's there: a sync still running mustn't undo an unpairing.
+    @Query("UPDATE peers SET lastSeqFromPeer = :seq WHERE deviceId = :id") suspend fun setSeqFromPeer(id: String, seq: Long)
+    @Query("UPDATE peers SET lastSeqAckedByPeer = MAX(lastSeqAckedByPeer, :seq) WHERE deviceId = :id") suspend fun setSeqAckedByPeer(id: String, seq: Long)
+    @Query("UPDATE peers SET lastSyncedAt = :at WHERE deviceId = :id") suspend fun setSyncedAt(id: String, at: Long)
     @Query("DELETE FROM peers WHERE deviceId = :id") suspend fun deletePeer(id: String)
     @Query("DELETE FROM peers") suspend fun deleteAllPeers()
 
+    /** Deleted for good here, whatever kind it was: a History row says only the item's id. */
+    @Query("SELECT EXISTS(SELECT 1 FROM tombstones WHERE id = :id)") suspend fun isGone(id: String): Boolean
     @Query("SELECT * FROM tombstones WHERE kind = :kind AND id = :id") suspend fun tombstone(kind: String, id: String): TombstoneEntity?
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertTombstonesOrSkip(rows: List<TombstoneEntity>): List<Long>
     @Update suspend fun updateTombstone(row: TombstoneEntity)
     suspend fun addTombstones(rows: List<TombstoneEntity>) { insertTombstonesOrSkip(rows).forEachIndexed { i, id -> if (id == -1L) updateTombstone(rows[i]) } }
+    @Query("DELETE FROM tombstones WHERE kind = :kind AND id = :id") suspend fun deleteTombstone(kind: String, id: String)
     @Query("DELETE FROM tombstones WHERE purgedAt < :before") suspend fun pruneTombstones(before: Long): Int
+    /** [Erased] rows whose tombstone is gone. */
+    @Query("DELETE FROM sync_rows WHERE kind = 'erased' AND id NOT IN (SELECT kind || '/' || id FROM tombstones)") suspend fun pruneErased()
 
     @Query("SELECT value FROM sync_meta WHERE key = :key") suspend fun meta(key: String): String?
     /** This device's change counter, as it moves: every local write raises it. */
     @Query("SELECT value FROM sync_meta WHERE key = 'seq'") fun observeSeq(): Flow<String?>
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertMetaOrSkip(row: SyncMetaEntity): Long
     @Update suspend fun updateMeta(row: SyncMetaEntity)
+    @Query("DELETE FROM sync_meta WHERE key = :key") suspend fun deleteMeta(key: String)
     suspend fun setMeta(row: SyncMetaEntity) { if (insertMetaOrSkip(row) == -1L) updateMeta(row) }
 }

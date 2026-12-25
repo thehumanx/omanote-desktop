@@ -9,6 +9,7 @@ import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
 import java.io.File
 import java.math.BigInteger
 import java.nio.file.Files
+import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.PosixFilePermissions
 import java.security.KeyPairGenerator
@@ -39,12 +40,14 @@ class DesktopIdentity private constructor(key: PrivateKey, cert: X509Certificate
         private val OWNER_ONLY = PosixFilePermissions.fromString("rw-------")
 
         /** The key in [file], made the first time ([deviceId] names the certificate). */
-        fun loadOrCreate(file: File, deviceId: String): DesktopIdentity {
-            if (file.exists()) {
-                val store = KeyStore.getInstance("PKCS12").apply { file.inputStream().use { load(it, PASSWORD) } }
+        fun loadOrCreate(file: File, deviceId: String): DesktopIdentity = loadOrCreate(file.toPath(), deviceId)
+
+        internal fun loadOrCreate(file: Path, deviceId: String): DesktopIdentity {
+            if (Files.exists(file)) {
+                val store = KeyStore.getInstance("PKCS12").apply { Files.newInputStream(file).use { load(it, PASSWORD) } }
                 val key = store.getKey(ALIAS, PASSWORD) as PrivateKey
                 // An older copy left readable by others is tightened again.
-                runCatching { Files.setPosixFilePermissions(file.toPath(), OWNER_ONLY) }
+                runCatching { Files.setPosixFilePermissions(file, OWNER_ONLY) }
                 return DesktopIdentity(key, store.getCertificate(ALIAS) as X509Certificate)
             }
             val keys = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
@@ -54,11 +57,13 @@ class DesktopIdentity private constructor(key: PrivateKey, cert: X509Certificate
                 .build(JcaContentSignerBuilder("SHA256withECDSA").build(keys.private))
             val cert = JcaX509CertificateConverter().getCertificate(holder)
             val store = KeyStore.getInstance("PKCS12").apply { load(null, null); setKeyEntry(ALIAS, keys.private, PASSWORD, arrayOf(cert)) }
-            file.parentFile?.mkdirs()
+            Files.createDirectories(file.parent)
             // Written owner-only from the start, then moved into place, so the key is never readable by others.
-            val tmp = Files.createTempFile(file.parentFile.toPath(), "sync-key", ".tmp", PosixFilePermissions.asFileAttribute(OWNER_ONLY))
+            // Windows has no such permissions (asking for them throws): there, the user's own AppData folder keeps others out.
+            val posix = "posix" in file.fileSystem.supportedFileAttributeViews()
+            val tmp = if (posix) Files.createTempFile(file.parent, "sync-key", ".tmp", PosixFilePermissions.asFileAttribute(OWNER_ONLY)) else Files.createTempFile(file.parent, "sync-key", ".tmp")
             Files.newOutputStream(tmp).use { store.store(it, PASSWORD) }
-            Files.move(tmp, file.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE)
             return DesktopIdentity(keys.private, cert)
         }
     }

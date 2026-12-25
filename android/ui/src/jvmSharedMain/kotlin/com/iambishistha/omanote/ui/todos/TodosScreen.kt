@@ -117,7 +117,8 @@ fun TodosScreen(
     TodoFolderDialogs(model, edit, onDone = { edit = null }, onDeleted = { if (folderId == it) onCloseFolder() })
 
     prompt?.let {
-        RecurringDeleteDialog(it.title, onThisDay = { model.deleteScope("day") }, onThisAndFuture = { model.deleteScope("future") }, onAll = { model.deleteScope("all") }, onClose = { model.recurringDelete.value = null })
+        val deleted = { title: String, undo: () -> Unit -> toasts.showDeleted("todo", title, undo) }
+        RecurringDeleteDialog(it.title, onThisDay = { model.deleteScope("day", onDeleted = deleted) }, onThisAndFuture = { model.deleteScope("future", onDeleted = deleted) }, onAll = { model.deleteScope("all", onDeleted = deleted) }, onClose = { model.recurringDelete.value = null })
     }
     TodoEditorHost(model)
 }
@@ -160,7 +161,8 @@ private fun TodoFolderDialogs(model: TodosModel, edit: FolderEdit?, onDone: () -
             DeleteFolderDialog(
                 e.card.folder.name,
                 e.card.items.count { it.deletedAt == null && it.recurringSourceId == null },
-                onDeleteFolderOnly = { model.deleteFolder(e.card.folder.id, withTodos = false); onDone(); onDeleted(e.card.folder.id) },
+                onDeleteFolderOnly = if (e.card.folder.name.trim().equals(com.iambishistha.omanote.data.todo.TodoActions.DEFAULT_TODO_FOLDER_NAME, ignoreCase = true)) null
+                else ({ model.deleteFolder(e.card.folder.id, withTodos = false); onDone(); onDeleted(e.card.folder.id) }),
                 onDeleteWithItems = { model.deleteFolder(e.card.folder.id, withTodos = true); onDone(); onDeleted(e.card.folder.id) },
                 onDismiss = onDone,
             )

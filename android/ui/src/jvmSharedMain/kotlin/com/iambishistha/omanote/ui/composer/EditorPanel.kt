@@ -29,6 +29,8 @@ import com.iambishistha.omanote.ui.theme.Omanote
  * folder as the tab, Save (✓) bottom-right, and Delete (a red trash) where the composer's kind
  * switcher sits. [folders] null: the tab is fixed (Events, a note's folder); otherwise tapping it
  * opens the composer's folder stack and [onPickFolder] gets the pick. [onSave] null: read-only.
+ * [edits]: everything the panel's fields hold. Closing it saves what changed, as a note's does; what
+ * can't be saved keeps it open once, and closing it again lets the change go.
  */
 @Composable
 fun EditorPanel(
@@ -42,11 +44,17 @@ fun EditorPanel(
     /** False: the stack only picks existing folders (a bookmark's category is saved by id). */
     allowNewFolder: Boolean = true,
     onPickFolder: (String) -> Unit = {},
+    edits: Any? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var picking by remember { mutableStateOf(false) }
+    val opened = remember { edits }
+    var refused by remember(edits) { mutableStateOf(false) }
     ComposerPanel(
-        onDismiss = onDismiss,
+        onDismiss = {
+            if (onSave == null || edits == opened || refused) onDismiss()
+            else { refused = true; if (canSave) onSave() }
+        },
         onSave = { onSave?.invoke() },
         canSave = onSave != null && canSave,
         header = { if (onDelete != null) DeleteButton(onDelete) },

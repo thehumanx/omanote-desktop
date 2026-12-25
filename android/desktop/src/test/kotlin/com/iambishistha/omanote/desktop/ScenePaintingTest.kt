@@ -3,7 +3,7 @@ package com.iambishistha.omanote.desktop
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import com.iambishistha.omanote.ui.scene.SceneBackdrop
 import org.junit.Rule

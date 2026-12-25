@@ -1,5 +1,6 @@
 package com.iambishistha.omanote
 
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import com.iambishistha.omanote.domain.reminderPrefs
 import com.iambishistha.omanote.data.todo.FolderActions
@@ -36,6 +37,11 @@ import androidx.compose.runtime.setValue
 class AppGraph(val platform: AppPlatform, val container: AppContainer) {
     val clock get() = container.clock
     val repos get() = container.repos
+
+    /** What a note or page refused to save, until it's saved. */
+    private val unsavedText = com.iambishistha.omanote.ui.components.UnsavedText(java.io.File(platform.filesDir, "unsaved")).also { store ->
+        container.scope.launch { store.prune({ container.db.notes().get(it) != null }, { container.db.pages().get(it) != null }) }
+    }
 
     /** Uncaught crashes, kept on the phone for Settings → Crash log. */
     val crashLog = com.iambishistha.omanote.system.crash.CrashLog(platform.filesDir, version = platform.version)
@@ -144,13 +150,41 @@ class AppGraph(val platform: AppPlatform, val container: AppContainer) {
         com.iambishistha.omanote.platform.PerfProbe.markOnce("canvas-model")
         val firstVisit = !uiPrefs.getBoolean(CANVAS_WELCOME_SEEN, false)
         if (firstVisit) uiPrefs.edit().putBoolean(CANVAS_WELCOME_SEEN, true).apply()
-        CanvasModel(container.repos, todoActions, container.clock, todayTicker.todayKey, uiScope, firstVisit, onError = { toasts.show(it) }, timeTicks = hourlyTicks(container.clock), noteActions = noteActions, pageActions = pageActions, bookmarkActions = bookmarkActions, eventActions = eventActions, work = kotlinx.coroutines.Dispatchers.Default)
+        CanvasModel(container.repos, todoActions, container.clock, todayTicker.todayKey, uiScope, firstVisit, onError = { toasts.show(it) }, timeTicks = hourlyTicks(container.clock), noteActions = noteActions, pageActions = pageActions, bookmarkActions = bookmarkActions, eventActions = eventActions, work = kotlinx.coroutines.Dispatchers.Default, noteEdits = noteEdits)
+    }
+
+    /** Notes being edited, on the canvas or in a folder. */
+    val noteEdits by lazy { com.iambishistha.omanote.ui.notes.NoteEdits(noteActions, uiScope, onError = { toasts.show(it) }, onTooLong = { tooLongToSync("note") }, kept = unsavedText) }
+
+    /** Said when it's opened, to someone with another device: it won't get there until it's shorter. */
+    private fun tooLongToSync(kind: String) {
+        container.scope.launch { if (container.db.sync().peers().isNotEmpty()) toasts.show("This $kind is too long to sync. Split it in two and both halves will.") }
+    }
+
+    private val openPages: MutableSet<PageModel> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /**
+     * Before quitting: what's typed in an open note or page and not saved yet. The composer keeps its
+     * own draft. Returns why something couldn't be saved, or null.
+     */
+    suspend fun saveOpenEditors(): String? {
+        val notes = noteEdits.saveAll()
+        openPages.forEach { it.flush() }
+        return notes ?: openPages.firstNotNullOfOrNull { it.lastFailure }
     }
 
     /** An open page's model, on a scope of its own: cancel it when the page closes (its saves are flushed first). */
     fun openPage(id: String): Pair<PageModel, kotlinx.coroutines.CoroutineScope> {
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
-        return PageModel(id, container.repos, pageActions, todoActions, bookmarkActions, scope, onError = { toasts.show(it) }, images = container.images, flushScope = container.scope) to scope
+        return PageModel(id, container.repos, pageActions, todoActions, bookmarkActions, scope, onError = { toasts.show(it) }, onTooLong = { tooLongToSync("page") }, images = container.images, flushScope = container.scope, kept = unsavedText).also { openPages += it } to scope
+    }
+
+    /** Saves [page]'s last edit, then ends its scope. */
+    fun closePage(page: PageModel, scope: kotlinx.coroutines.CoroutineScope) {
+        page.flushDetached().invokeOnCompletion {
+            scope.cancel()
+            openPages -= page
+        }
     }
 
     /** Link previews fetched on the phone (OkHttp behind the URL guard), cached in Room. */
@@ -227,7 +261,7 @@ class AppGraph(val platform: AppPlatform, val container: AppContainer) {
     }
 
     val notesModel: NotesModel by lazy {
-        NotesModel(container.repos, noteActions, noteFolderActions, container.clock, todayTicker.todayKey, uiScope, onError = { toasts.show(it) })
+        NotesModel(container.repos, noteActions, noteFolderActions, container.clock, todayTicker.todayKey, uiScope, onError = { toasts.show(it) }, noteEdits = noteEdits)
     }
 
     val todosModel: TodosModel by lazy {

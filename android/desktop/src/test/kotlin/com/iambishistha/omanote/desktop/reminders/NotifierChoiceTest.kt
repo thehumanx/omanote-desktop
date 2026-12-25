@@ -24,4 +24,10 @@ class NotifierChoiceTest {
         assertTrue(notificationsAvailable("Mac OS X", ""))
         assertFalse(notificationsAvailable("Linux", "/nowhere"))
     }
+
+    @Test fun aRepeatingReminderOnLinuxHasNoSnooze() {
+        val once = com.iambishistha.omanote.domain.Todo(id = "t", title = "-5 is a title too", createdDateKey = "2026-11-07")
+        assertEquals(listOf("--action=default=Open", "--action=done=Done", "--action=snooze=Snooze 10m", "--", "Reminder", "-5 is a title too"), notifySendCommand("Reminder", once, 10).drop(4))
+        assertEquals(listOf("--action=default=Open", "--action=done=Done", "--", "Reminder", "-5 is a title too"), notifySendCommand("Reminder", once.copy(reminderEveryMinutes = 60), 10).drop(4))
+    }
 }

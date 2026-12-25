@@ -17,17 +17,21 @@ kotlinxCoroutines = "1.11.0"
 coreKtx = "1.13.1"
 coreSplashscreen = "1.0.1"
 sqlite = "2.5.2"
-bouncycastle = "1.78.1"
+bouncycastle = "1.87"
 zxing = "3.5.3"
 zxingEmbedded = "4.3.0"
 composeMultiplatform = "1.13.0"
 jmdns = "3.5.12"
 slf4j = "2.0.16"
+ktlint = "1.8.0"
 
 [libraries]
+ktlint-cli = { group = "com.pinterest.ktlint", name = "ktlint-cli", version.ref = "ktlint" }
 play-services-auth = { group = "com.google.android.gms", name = "play-services-auth", version.ref = "playServicesAuth" }
 jna = { group = "net.java.dev.jna", name = "jna", version.ref = "jna" }
 nucleus-webview = { group = "dev.nucleusframework", name = "nucleus.webview", version.ref = "nucleus" }
+nucleus-notification-windows = { group = "dev.nucleusframework", name = "nucleus.notification-windows", version.ref = "nucleus" }
+nucleus-notification-macos = { group = "dev.nucleusframework", name = "nucleus.notification-macos", version.ref = "nucleus" }
 nucleus-application = { group = "dev.nucleusframework", name = "nucleus.nucleus-application", version.ref = "nucleus" }
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 okhttp-mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver", version.ref = "okhttp" }

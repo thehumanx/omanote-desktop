@@ -1,6 +1,11 @@
 package com.iambishistha.omanote.desktop.update
 
+import com.iambishistha.omanote.ui.update.ReleaseAsset
 import com.iambishistha.omanote.ui.update.UpdateState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
@@ -52,6 +57,23 @@ class UpdateCheckerTest {
     @Test fun noConnectionIsQuiet() {
         val checker = UpdateChecker(http, "http://127.0.0.1:1/download/", UpdateTestKeys.raw(UpdateTestKeys.pair), "1.0.0", "linux-appimage")
         assertEquals(UpdateState.Idle, runBlocking { checker.check() })
+    }
+
+    /** Closing omanote waits for its work to stop: a server that never answers kept it running with its window gone. */
+    @Test fun quittingDoesntWaitForAServerThatDoesntAnswer() = java.net.ServerSocket(0).use { silent ->
+        val base = "http://127.0.0.1:${silent.localPort}/download/"
+        val asset = ReleaseAsset(base + "omanote", 10L, "00")
+        val dir = java.nio.file.Files.createTempDirectory("omanote").toFile()
+        val checker = UpdateChecker(http, base, UpdateTestKeys.raw(UpdateTestKeys.pair), "1.0.0", "linux-appimage")
+        for (work in listOf<suspend () -> Unit>({ checker.check() }, { downloadVerified(http, asset, dir) {} })) {
+            val took = runBlocking {
+                val job = launch(Dispatchers.IO) { work() }
+                delay(500)
+                kotlin.system.measureTimeMillis { job.cancelAndJoin() }
+            }
+            assertTrue("$took ms", took < 2_000)
+        }
+        dir.deleteRecursively(); Unit
     }
 
     @Test fun theSameVersionIsNotOffered() {

@@ -64,3 +64,7 @@ For something longer than a note, start a page. A page has a title and room to w
 You can also type **/** for the same list as **+**.
 
 **In a note,** select some words and a bar offers bold, italic, strikethrough, code and links.
+
+## How long one can be
+
+A page or note holds about a million letters, more than most novels. Past that, omanote asks you to move some of it to another page. Pictures don't count.

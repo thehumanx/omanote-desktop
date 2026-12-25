@@ -1,8 +1,6 @@
 package com.iambishistha.omanote.desktop.update
 
 import com.iambishistha.omanote.ui.update.ReleaseAsset
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -12,7 +10,7 @@ import java.security.MessageDigest
  * Downloads [asset] into [dir], reporting progress, and keeps it only if its size and SHA-256 match
  * the signed manifest. A truncated or altered file is deleted and gives null.
  */
-suspend fun downloadVerified(http: OkHttpClient, asset: ReleaseAsset, dir: File, onProgress: (Float) -> Unit): File? = withContext(Dispatchers.IO) {
+suspend fun downloadVerified(http: OkHttpClient, asset: ReleaseAsset, dir: File, onProgress: (Float) -> Unit): File? = http.stoppable {
     dir.mkdirs()
     val file = File(dir, asset.url.substringAfterLast('/').ifBlank { "omanote-update" })
     val ok = runCatching {

@@ -67,7 +67,7 @@ class DesktopPlatform(
         com.iambishistha.omanote.desktop.reminders.DesktopReminders(db, prefs, clock, notifier)
 
     override fun sync(container: AppContainer, onTodosChanged: suspend (Collection<String>) -> Unit) =
-        DesktopSync(container, dir, files = com.iambishistha.omanote.data.transfer.FileTransfers(container.db, container.repos, fileAccess(), fileInbox(container), container.clock::now))
+        DesktopSync(container, dir, files = com.iambishistha.omanote.data.transfer.FileTransfers(container.db, container.repos, fileAccess(), fileInbox(container), container.clock::now), onTodosChanged = onTodosChanged)
 
     override fun fileAccess() = com.iambishistha.omanote.desktop.files.DesktopFileAccess()
 

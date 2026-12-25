@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import com.iambishistha.omanote.data.todo.ActionError
 import com.iambishistha.omanote.domain.nextReminderFire
+import com.iambishistha.omanote.domain.reminderTitle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -44,13 +45,14 @@ class ReminderReceiver : BroadcastReceiver() {
             val todo = host.todoActions.todo(todoId)
             val prefs = host.reminderPrefs
             val clock = host.todoActions.clock
-            val due = todo?.let { nextReminderFire(it, clock.now(), clock.zone, prefs.leadMinutes) }
+            val zone = host.todoActions.zoneOf(todoId)
+            val due = todo?.let { nextReminderFire(it, clock.now(), zone, prefs.leadMinutes) }
             if (todo == null || due == null || due.slotKey != slot || due.atMillis > clock.now()) {
                 // Ticked, edited or deleted since this alarm was booked: book whatever it wants now.
                 host.alarmScheduler.sync(listOf(todoId))
                 return@work
             }
-            ReminderNotifications.post(context, todo, due.occurrenceDateKey, prefs.snoozeMinutes)
+            ReminderNotifications.post(context, reminderTitle(due, todo, clock.now(), zone), todo, due.occurrenceDateKey, prefs.snoozeMinutes)
             host.todoActions.markFired(todoId)
         }
     }

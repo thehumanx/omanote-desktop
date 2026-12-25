@@ -88,7 +88,8 @@ private fun ToastHostContent(queue: ToastQueue, modifier: Modifier = Modifier) {
         modifier.statusBarsPadding().padding(top = 16.dp).widthIn(max = 420.dp).fillMaxWidth(0.92f),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        for (toast in toasts) {
+        // Keyed whole: one toast going mustn't start the next one's time again.
+        for (toast in toasts) androidx.compose.runtime.key(toast.id) {
             // With TalkBack or similar on, Android's recommended time (longer) so Undo can be reached.
             val a11y = androidx.compose.ui.platform.LocalAccessibilityManager.current
             LaunchedEffect(toast.id) {
@@ -98,7 +99,7 @@ private fun ToastHostContent(queue: ToastQueue, modifier: Modifier = Modifier) {
             // Each toast starts hidden and comes down from above the top edge as it fades in (a
             // `visible = true` from the start never plays its entrance). Still with reduced motion.
             val still = com.iambishistha.omanote.ui.scene.reducedMotion()
-            val arrive = androidx.compose.runtime.key(toast.id) { androidx.compose.runtime.remember { androidx.compose.animation.core.MutableTransitionState(still).apply { targetState = true } } }
+            val arrive = androidx.compose.runtime.remember { androidx.compose.animation.core.MutableTransitionState(still).apply { targetState = true } }
             val glide = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(com.iambishistha.omanote.ui.theme.Motion.DRAWER, easing = com.iambishistha.omanote.ui.theme.Motion.EaseOut)
             AnimatedVisibility(
                 visibleState = arrive,
@@ -133,7 +134,7 @@ private fun ToastHostContent(queue: ToastQueue, modifier: Modifier = Modifier) {
                                 .padding(start = 12.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(c.surfaceMuted)
-                                .clickable {
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button) {
                                     toast.action?.invoke()
                                     queue.remove(toast.id)
                                 }

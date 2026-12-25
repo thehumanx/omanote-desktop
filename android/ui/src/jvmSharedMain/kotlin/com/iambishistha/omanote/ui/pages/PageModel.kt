@@ -50,8 +50,9 @@ const val PAGE_AUTOSAVE_DEBOUNCE_MS = 800L
 
 /**
  * One open page (PageScreen.tsx + usePageAutosave + usePageArtifactSync). The page is read
- * once when it opens; after that the editor is the source of truth and every edit schedules a
- * save. A save first reconciles the checklist and link blocks with their todo and bookmark
+ * when it opens; after that the editor is the source of truth and every edit schedules a save.
+ * An edit that syncs in replaces what's open when nothing here is unsaved; otherwise the save
+ * keeps both versions. A save first reconciles the checklist and link blocks with their todo and bookmark
  * rows (the document owns text, the row owns status), then writes the document.
  */
 class PageModel(
@@ -63,10 +64,14 @@ class PageModel(
     private val scope: CoroutineScope,
     private val debounceMs: Long = PAGE_AUTOSAVE_DEBOUNCE_MS,
     private val onError: (String) -> Unit = {},
+    /** The page opened is over the limit: only one written before there was a limit, or on an older app. */
+    private val onTooLong: () -> Unit = {},
     /** The page image store; null in tests that don't touch images. */
     private val images: ImageStore? = null,
     /** Lives as long as the process: a flush started as the page goes away still finishes. */
     private val flushScope: CoroutineScope = scope,
+    /** Where text a save couldn't store waits, past the end of the app. */
+    private val kept: com.iambishistha.omanote.ui.components.UnsavedText? = null,
 ) {
     /** The files behind this page's image blocks, by key (resolved as blocks appear). */
     val imageFiles = MutableStateFlow<Map<String, java.io.File>>(emptyMap())
@@ -100,30 +105,77 @@ class PageModel(
     /** Keys this page just created whose rows haven't come through the row flows yet. */
     private val awaitingTodoRows: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val awaitingLinkRows: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    /** The row as it was when last read or written: what the open text is based on. */
     private var lastSaved: PageEdit? = null
+    /** The row last read into the editor, readable or not. */
+    private var shown: PageEdit? = null
+    /** What the editor held then: a document can read back differently without having been edited. */
+    private var unedited: PageEdit? = null
+    /** What the editor holds when all that changed is a line whose todo or link went away elsewhere: nobody typed that. */
+    private var tidied: PageEdit? = null
+    /** The message last shown for a save that failed: each retry failing the same way doesn't say it again. */
+    var lastFailure: String? = null
+        private set
     private var pending: Job? = null
     private val saving = Mutex()
 
     init {
         scope.launch {
             val row = pageActions.page(pageId)?.takeIf { it.deletedAt == null }
-            if (row != null) {
-                // An unreadable document opens empty and the next save replaces it (PageEditor's safeParse).
-                val node = runCatching { PmJson.parse(row.docJson) }.getOrNull()
-                original = node ?: PmJson.parse(emptyPageDoc())
-                stats.value = pageDocStats(row.docJson)
-                createdDateKey = row.createdDateKey
-                editor.value = EditorState.open(Schema.PAGE, node?.let { PmBlocks.toBlocks(it) } ?: editor.value.blocks)
-                title.value = row.title.orEmpty()
-                icon.value = row.icon
-                color.value = row.color
-                lastSaved = PageEdit(row.docJson, row.title, row.icon, row.color)
-            }
+            if (row != null) show(row)
+            if (row != null) kept?.page(pageId)?.let(::bringBack)
+            if (row != null && com.iambishistha.omanote.domain.isTooLong(row)) onTooLong()
             loaded.value = true
+            launch { page.collect { adoptSyncedEdit() } }
             resolveImages()
             launch { todosByClientKey.collect { onTodoRows(it) } }
             launch { bookmarksByClientKey.collect { onBookmarkRows(it) } }
         }
+    }
+
+    private fun show(row: Page) {
+        // An unreadable document opens empty (PageEditor's safeParse).
+        val node = runCatching { PmJson.parse(row.docJson) }.getOrNull()
+        shown = PageEdit(row)
+        original = node ?: PmJson.parse(emptyPageDoc())
+        stats.value = pageDocStats(row.docJson)
+        createdDateKey = row.createdDateKey
+        editor.value = EditorState.open(Schema.PAGE, node?.let { PmBlocks.toBlocks(it) } ?: PmBlocks.toBlocks(PmJson.parse(emptyPageDoc())))
+        title.value = row.title.orEmpty()
+        icon.value = row.icon
+        color.value = row.color
+        // Based on nothing that's shown, so the first save keeps the unreadable version beside it.
+        lastSaved = if (node == null) PageEdit(row).copy(docJson = "") else PageEdit(row)
+        unedited = current()
+        tidied = null
+    }
+
+    /** Text an earlier run of the app couldn't save: it's in the editor again, still to be saved. */
+    private fun bringBack(text: com.iambishistha.omanote.ui.components.UnsavedText.PageText) {
+        val doc = runCatching { PmJson.parse(text.edit.docJson) }.getOrNull() ?: return
+        editor.value = EditorState.open(Schema.PAGE, PmBlocks.toBlocks(doc))
+        title.value = text.edit.title.orEmpty()
+        icon.value = text.edit.icon
+        color.value = text.edit.color
+        lastSaved = text.basedOn
+    }
+
+    private fun current() = PageEdit(PmJson.stringify(PmBlocks.toDoc(editor.value.blocks, original)), title.value.trim().ifEmpty { null }, icon.value, color.value)
+
+    private fun untouched(): Boolean = current().let { it == unedited || it == tidied }
+
+    private suspend fun inTrash() = pageActions.page(pageId)?.deletedAt != null
+
+    /** The row changed and not by this editor: another device's edit. Shown unless something here isn't saved yet. */
+    private suspend fun adoptSyncedEdit() = saving.withLock {
+        val row = pageActions.page(pageId)?.takeIf { it.deletedAt == null } ?: return@withLock
+        if (original == null || PageEdit(row) == lastSaved || PageEdit(row) == shown || !untouched()) return@withLock
+        show(row)
+        // A block the other device removed isn't one removed here: its todo or link isn't ours to delete.
+        val blocks = editor.value.blocks
+        materializedTodos = materializedTodos intersect blocks.mapNotNull { (it as? Block.TodoBlock)?.todoKey }.toSet()
+        materializedBookmarks = materializedBookmarks intersect blocks.mapNotNull { (it as? Block.BookmarkBlock)?.bookmarkKey }.toSet()
+        resolveImages()
     }
 
     fun materializedTodoKeys(): Set<String> = materializedTodos
@@ -192,7 +244,8 @@ class PageModel(
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                 onDeleted(title.value.trim().ifEmpty { "Untitled page" }) { flushScope.launch { runCatching { pageActions.restore(pageId) } } }
             }
-        } catch (e: ActionError) {
+        } catch (e: Exception) {
+            if (!com.iambishistha.omanote.ui.components.isActionFailure(e)) throw e
             onError(com.iambishistha.omanote.ui.components.friendlyError(e))
         }
     }
@@ -200,7 +253,8 @@ class PageModel(
     private fun launchAction(block: suspend () -> Unit) = scope.launch {
         try {
             block()
-        } catch (e: ActionError) {
+        } catch (e: Exception) {
+            if (!com.iambishistha.omanote.ui.components.isActionFailure(e)) throw e
             onError(com.iambishistha.omanote.ui.components.friendlyError(e))
         }
     }
@@ -230,16 +284,36 @@ class PageModel(
     private suspend fun save(force: Boolean) = saving.withLock {
         if (original == null) return@withLock
         try {
-            reconcile()
-            val docJson = PmJson.stringify(PmBlocks.toDoc(editor.value.blocks, original))
-            val edit = PageEdit(docJson, title.value.trim().ifEmpty { null }, icon.value, color.value)
-            if (!force && edit == lastSaved) return@withLock
-            pageActions.update(pageId, edit)
-            lastSaved = edit
-            stats.value = pageDocStats(docJson)
-            saveCount++
-        } catch (e: ActionError) {
-            onError(com.iambishistha.omanote.ui.components.friendlyError(e))
+            // Deleted on another device: what was typed here brings it back, as an edit does when syncing.
+            if (inTrash()) {
+                if (untouched() || pageActions.wasDeletedHere(pageId)) { lastFailure = null; kept?.dropPage(pageId); return@withLock }
+                pageActions.restoreFor(pageId, current())
+                // Its todos and links are back too, which the flows may not say yet.
+                editor.value.blocks.forEach { b ->
+                    (b as? Block.TodoBlock)?.todoKey?.let { awaitingTodoRows += it }
+                    (b as? Block.BookmarkBlock)?.bookmarkKey?.let { awaitingLinkRows += it }
+                }
+            }
+            // A todo or link that can't be written mustn't keep the page's own text from being saved.
+            val failed = try { reconcile(); null } catch (e: ActionError) { e }
+            val edit = current()
+            if (force || edit != unedited) {
+                pageActions.update(pageId, edit, basedOn = lastSaved)
+                lastSaved = edit
+                unedited = edit
+                tidied = null
+                stats.value = pageDocStats(edit.docJson)
+                saveCount++
+            }
+            if (failed != null) throw failed
+            lastFailure = null
+            kept?.dropPage(pageId)
+        } catch (e: Exception) {
+            if (!com.iambishistha.omanote.ui.components.isActionFailure(e)) throw e
+            kept?.let { store -> lastSaved?.let { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { store.keepPage(pageId, com.iambishistha.omanote.ui.components.UnsavedText.PageText(current(), it)) } } }
+            val message = com.iambishistha.omanote.ui.components.friendlyError(e)
+            if (message != lastFailure) onError(message)
+            lastFailure = message
         }
     }
 
@@ -261,7 +335,8 @@ class PageModel(
         }
         for (changed in diff.update) {
             val todo = todoMap[changed.key] ?: continue
-            todoActions.update(todo.id, TodoEdit(changed.text, todo.dueDateKey, todo.dueTime, todo.folderId, null))
+            // No folder given: it stays in its own, or, when that's been deleted, in one of the same name.
+            todoActions.update(todo.id, TodoEdit(changed.text, todo.dueDateKey, todo.dueTime, null, null))
         }
         for (key in diff.remove) {
             val todo = todoMap[key] ?: continue
@@ -288,14 +363,14 @@ class PageModel(
     }
 
     /** Rows -> document: a todo deleted elsewhere takes its block with it. */
-    private fun onTodoRows(map: Map<String, Todo>) {
+    private suspend fun onTodoRows(map: Map<String, Todo>) {
         awaitingTodoRows.removeAll(map.keys)
         val refs = editor.value.blocks.filterIsInstance<Block.TodoBlock>().map { TodoBlockRef(it.todoKey, it.text.text) }
         val orphaned = findOrphanedTodoKeys(refs, map, materializedTodos).toSet()
+        // Deleted with the whole page, they come back with it.
+        if (orphaned.isNotEmpty() && inTrash()) return
         materializedTodos = nextMaterializedKeys(refs, map, materializedTodos) - orphaned
-        if (orphaned.isEmpty()) return
-        editor.update { s -> s.copy(blocks = s.blocks.filterNot { it is Block.TodoBlock && it.todoKey in orphaned }.ifEmpty { listOf(Block.Paragraph()) }) }
-        schedule()
+        if (orphaned.isNotEmpty()) dropBlocks { it is Block.TodoBlock && it.todoKey in orphaned }
     }
 
     /**
@@ -327,13 +402,19 @@ class PageModel(
         }
     }
 
-    private fun onBookmarkRows(map: Map<String, Bookmark>) {
+    private suspend fun onBookmarkRows(map: Map<String, Bookmark>) {
         awaitingLinkRows.removeAll(map.keys)
         val blocks = editor.value.blocks.filterIsInstance<Block.BookmarkBlock>()
         val orphaned = blocks.mapNotNull { it.bookmarkKey }.filter { it in materializedBookmarks && (map[it] == null || map[it]!!.deletedAt != null) }.toSet()
+        if (orphaned.isNotEmpty() && inTrash()) return
         materializedBookmarks = materializedBookmarks + blocks.mapNotNull { it.bookmarkKey }.filter { k -> map[k]?.deletedAt == null && map[k] != null } - orphaned
-        if (orphaned.isEmpty()) return
-        editor.update { s -> s.copy(blocks = s.blocks.filterNot { it is Block.BookmarkBlock && it.bookmarkKey in orphaned }.ifEmpty { listOf(Block.Paragraph()) }) }
+        if (orphaned.isNotEmpty()) dropBlocks { it is Block.BookmarkBlock && it.bookmarkKey in orphaned }
+    }
+
+    private fun dropBlocks(gone: (Block) -> Boolean) {
+        val untouched = untouched()
+        editor.update { s -> s.copy(blocks = s.blocks.filterNot(gone).ifEmpty { listOf(Block.Paragraph()) }) }
+        if (untouched) tidied = current()
         schedule()
     }
 }

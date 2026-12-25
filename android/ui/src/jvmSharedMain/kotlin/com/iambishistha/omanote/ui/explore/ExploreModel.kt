@@ -22,9 +22,11 @@ data class ExploreState(val tags: List<HashtagCount>, val usages: List<HashtagUs
 /** One thing a tag lives in, for the tagged-items sheet: newest first. */
 sealed interface TaggedArtifact {
     val createdAt: Long
-    data class NoteItem(val note: com.iambishistha.omanote.domain.Note) : TaggedArtifact { override val createdAt get() = note.createdAt }
-    data class TodoItem(val todo: com.iambishistha.omanote.domain.Todo) : TaggedArtifact { override val createdAt get() = todo.createdAt }
-    data class EventItem(val event: com.iambishistha.omanote.domain.EventEntry) : TaggedArtifact { override val createdAt get() = event.createdAt }
+    /** Names the item in a list, whatever its place there. */
+    val key: String
+    data class NoteItem(val note: com.iambishistha.omanote.domain.Note) : TaggedArtifact { override val createdAt get() = note.createdAt; override val key get() = "note:${note.id}" }
+    data class TodoItem(val todo: com.iambishistha.omanote.domain.Todo) : TaggedArtifact { override val createdAt get() = todo.createdAt; override val key get() = "todo:${todo.id}" }
+    data class EventItem(val event: com.iambishistha.omanote.domain.EventEntry) : TaggedArtifact { override val createdAt get() = event.createdAt; override val key get() = "event:${event.id}" }
 }
 
 /** HashtagGraph's data: every tag in use (listAllUserHashtags) and its usages, built on the device. */

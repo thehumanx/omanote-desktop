@@ -21,6 +21,9 @@ import kotlinx.serialization.json.intOrNull
  * limited to what a note can hold: paragraphs with hard breaks, bullet and numbered lists, and
  * bold / italic / strike / code / link marks. Underline has no Markdown form and is dropped, as
  * on the web.
+ *
+ * Three things the web's serializer loses are kept here: spaces a line starts with (stored as
+ * no-break spaces, which read back as spaces), a typed "&lt;", and a line that only looks like a list.
  */
 object NoteMarkdown {
     // ================================================================ parse
@@ -127,11 +130,11 @@ object NoteMarkdown {
 
         return raws.map { raw ->
             when (raw) {
-                is Raw.Para -> Block.Paragraph(text = parseInline(raw.text.toString()))
+                is Raw.Para -> Block.Paragraph(text = parseLines(raw.text.toString()))
                 is Raw.Item -> Block.ListItem(
                     ordered = raw.ordered,
                     depth = raw.depth,
-                    text = parseInline(raw.text.toString()),
+                    text = parseLines(raw.text.toString()),
                     startsList = raw.startsList,
                     continuation = raw.continuation,
                     listAttrs = raw.start?.let { JsonObject(mapOf("start" to JsonPrimitive(it))) },
@@ -139,6 +142,23 @@ object NoteMarkdown {
             }
         }
     }
+
+    private fun parseLines(text: String): RichText = parseInline(
+        if (NBSP !in text) text else text.split('\n').joinToString("\n") { line -> line.takeWhile { it == NBSP }.let { lead -> " ".repeat(lead.length) + line.substring(lead.length) } },
+    )
+
+    /** [renderInline]'s text, each line written so that it reads back as the same line. */
+    private fun renderLines(rich: RichText): String = renderInline(rich).split('\n').joinToString("\n") { line ->
+        val lead = line.takeWhile { it == ' ' || it == '\t' }
+        val marker = LIST_LINE.matchEntire(line)?.groups?.get(2)?.value
+        when {
+            lead.isNotEmpty() -> lead.replace("\t", "    ").replace(' ', NBSP) + line.substring(lead.length)
+            marker != null -> marker.dropLast(1) + "\\" + marker.last() + line.substring(marker.length)
+            else -> line
+        }
+    }
+
+    private const val NBSP = '\u00A0'
 
     private fun String.indentWidth(): Int = takeWhile { it == ' ' }.length
 
@@ -410,7 +430,7 @@ object NoteMarkdown {
                     i = end
                     continue
                 }
-                is Block.Paragraph -> if (block.text.text.isNotEmpty()) parts += Part(null, renderInline(block.text))
+                is Block.Paragraph -> if (block.text.text.isNotEmpty()) parts += Part(null, renderLines(block.text))
                 else -> {} // Notes hold only paragraphs and lists.
             }
             i++
@@ -475,8 +495,8 @@ object NoteMarkdown {
             val out = StringBuilder()
             content.forEachIndexed { ci, piece ->
                 when {
-                    ci == 0 && piece is RichText -> out.append(marker).append(indentRest(renderInline(piece), indent))
-                    piece is RichText -> out.append("\n\n").append(indentAll(renderInline(piece), indent))
+                    ci == 0 && piece is RichText -> out.append(marker).append(indentRest(renderLines(piece), indent))
+                    piece is RichText -> out.append("\n\n").append(indentAll(renderLines(piece), indent))
                     piece is ListTree -> out.append("\n").append(indentAll(renderList(piece), indent))
                 }
             }
@@ -599,7 +619,7 @@ object NoteMarkdown {
                 if (noEsc && node.type == "text") {
                     out.append(markString(inner!!, true, index)).append(node.text).append(markString(inner, false, index + 1))
                 } else if (node.type == "text") {
-                    out.append(esc(escapeHtml(node.text.orEmpty()), atStart))
+                    out.append(if (inAutolink) node.text else esc(escapeHtml(node.text.orEmpty()), atStart))
                 } else if (node.type == "hardBreak") {
                     if ((index + 1 until nodes.size).any { nodes[it].type != "hardBreak" }) out.append('\n')
                 }
@@ -626,7 +646,8 @@ object NoteMarkdown {
         return sb.toString()
     }
 
-    private fun escapeHtml(s: String) = s.replace("<", "&lt;").replace(">", "&gt;")
+    private fun escapeHtml(s: String) =
+        ENTITY.replace(s) { m -> if (decodeEntity(m.groupValues[1]) == null) m.value else "&amp;" + m.value.drop(1) }.replace("<", "&lt;").replace(">", "&gt;")
 
     /** prosemirror-markdown's `esc`. */
     private fun esc(input: String, startOfLine: Boolean): String {

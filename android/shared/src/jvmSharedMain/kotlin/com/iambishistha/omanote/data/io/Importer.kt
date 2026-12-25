@@ -16,6 +16,10 @@ import com.iambishistha.omanote.domain.NoteFolder
 import com.iambishistha.omanote.domain.Page
 import com.iambishistha.omanote.domain.Todo
 import com.iambishistha.omanote.domain.TodoFolder
+import com.iambishistha.omanote.data.sync.Erased
+import com.iambishistha.omanote.domain.fromDateKey
+import com.iambishistha.omanote.domain.isTooLong
+import com.iambishistha.omanote.domain.isValidRecurrenceRule
 import com.iambishistha.omanote.domain.randomId
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
@@ -116,11 +120,36 @@ class Importer(
             return ImportResult.Invalid("Couldn't read the file as an omanote export")
         }
         if ((root["app"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull != "omanote") return ImportResult.Invalid("This isn't an omanote export")
+        tooLong = 0
         return when (val version = (root["version"] as? kotlinx.serialization.json.JsonPrimitive)?.intOrNull) {
             2 -> if (files == null) ImportResult.Invalid("Couldn't open the zip file") else importV2(root, files)
             1 -> importV1(root)
             else -> ImportResult.Invalid("Unsupported export version $version")
         }
+    }
+
+    // A row the file doesn't date takes the import's time and day, as the web's import does by re-creating it.
+    private fun at(createdAt: Long) = if (createdAt > 0) createdAt else clock.now()
+
+    /** The row's day; one that isn't a date (a screen would fail on it) is worked out again. */
+    private fun dayOf(dateKey: String?, createdAt: Long) = dateKey?.takeIf(::isDateKey) ?: toDateKey(at(createdAt), clock.zone)
+
+    private fun isDateKey(key: String) = runCatching { fromDateKey(key) }.isSuccess
+
+    private fun readable(t: Todo) = t.copy(
+        createdDateKey = dayOf(t.createdDateKey, t.createdAt),
+        dueDateKey = t.dueDateKey?.takeIf(::isDateKey),
+        dueTime = t.dueTime?.takeIf { time -> runCatching { java.time.LocalTime.parse(time) }.isSuccess },
+        recurrence = t.recurrence?.takeIf(::isValidRecurrenceRule),
+    )
+
+    /** Pages and notes left out of this import because they're over the size limit. */
+    private var tooLong = 0
+
+    private fun tooLongWarning(): List<String> = when (tooLong) {
+        0 -> emptyList()
+        1 -> listOf("1 page or note was too long to import.")
+        else -> listOf("$tooLong pages and notes were too long to import.")
     }
 
     private suspend fun importV2(root: JsonObject, files: java.util.zip.ZipFile): ImportResult {
@@ -154,11 +183,11 @@ class Importer(
                 counts["todoFolders"] = repos.todoFolders.mergeIn(data.todoFolders.orEmpty(), TodoFolder::id) { it.updatedAt }
                 counts["noteFolders"] = repos.noteFolders.mergeIn(data.noteFolders.orEmpty(), NoteFolder::id) { it.updatedAt }
                 counts["bookmarkCategories"] = repos.bookmarkCategories.mergeIn(data.bookmarkCategories.orEmpty(), BookmarkCategory::id) { it.updatedAt ?: it.createdAt }
-                counts["todos"] = repos.todos.mergeIn(data.todos.orEmpty(), Todo::id) { it.updatedAt }
-                counts["notes"] = repos.notes.mergeIn(data.notes.orEmpty(), Note::id) { it.updatedAt }
-                counts["pages"] = repos.pages.mergeIn(data.pages.orEmpty(), Page::id) { it.updatedAt }
-                counts["bookmarks"] = repos.bookmarks.mergeIn(data.bookmarks.orEmpty(), Bookmark::id) { it.updatedAt ?: it.createdAt }
-                counts["events"] = repos.events.mergeIn(data.events.orEmpty(), EventEntry::id) { it.updatedAt ?: it.createdAt }
+                counts["todos"] = repos.todos.mergeIn(data.todos.orEmpty(), Todo::id, ::readable) { it.updatedAt }
+                counts["notes"] = repos.notes.mergeIn(data.notes.orEmpty(), Note::id, { it.copy(createdDateKey = dayOf(it.createdDateKey, it.createdAt)) }) { it.updatedAt }
+                counts["pages"] = repos.pages.mergeIn(data.pages.orEmpty(), Page::id, { it.copy(createdDateKey = dayOf(it.createdDateKey, it.createdAt)) }) { it.updatedAt }
+                counts["bookmarks"] = repos.bookmarks.mergeIn(data.bookmarks.orEmpty(), Bookmark::id, { it.copy(createdDateKey = dayOf(it.createdDateKey, it.createdAt)) }) { it.updatedAt ?: it.createdAt }
+                counts["events"] = repos.events.mergeIn(data.events.orEmpty(), EventEntry::id, { it.copy(createdDateKey = dayOf(it.createdDateKey, it.createdAt)) }) { it.updatedAt ?: it.createdAt }
                 data.history.orEmpty().forEach { db.history().upsert(HistoryEntity(it)) }
                 counts["history"] = data.history.orEmpty().size
                 for ((key, s) in staged) images.commit(key, s)?.let { replaced += it }
@@ -183,19 +212,22 @@ class Importer(
             }
         }
         val feeds = data.rssSubscriptions?.size ?: 0
-        val warnings = if (feeds > 0) listOf("$feeds RSS ${if (feeds == 1) "feed wasn't" else "feeds weren't"} imported: the Android app has no reader yet.") else emptyList()
+        val warnings = tooLongWarning() + if (feeds > 0) listOf("$feeds RSS ${if (feeds == 1) "feed wasn't" else "feeds weren't"} imported: the Android app has no reader yet.") else emptyList()
         // History goes in straight through its table: give it change numbers so it reaches a paired device.
         repos.sync.backfill()
         return ImportResult.Done(counts, data.imageErrors.orEmpty().size, warnings)
     }
 
     /** Writes rows whose id is new, or whose updatedAt is newer than the stored copy. */
-    private suspend fun <T : Any> RecordRepository<T>.mergeIn(rows: List<T>, id: (T) -> String, updated: (T) -> Long): Int {
+    private suspend fun <T : Any> RecordRepository<T>.mergeIn(rows: List<T>, id: (T) -> String, clean: (T) -> T = { it }, updated: (T) -> Long): Int {
         var written = 0
         for (row in rows) {
+            if (isTooLong(row)) { tooLong++; continue }
             val existing = get(id(row))
             if (existing == null || updated(row) > updated(existing)) {
-                writeVerbatim(row)
+                // Emptied from Trash once: importing it is asking for it back, here and on paired devices.
+                Erased.forget(db, repos.sync, kind, id(row))
+                writeVerbatim(clean(row))
                 written++
             }
         }
@@ -209,9 +241,6 @@ class Importer(
             return ImportResult.Invalid("Couldn't read the file: ${e.message?.lineSequence()?.firstOrNull()}")
         }
         val now = clock.now()
-        // A row the file doesn't date takes the import's time and day, as the web's import does by re-creating it.
-        fun at(createdAt: Long) = if (createdAt > 0) createdAt else now
-        fun dayOf(dateKey: String?, createdAt: Long) = dateKey?.takeIf { it.isNotBlank() } ?: toDateKey(at(createdAt), clock.zone)
         val counts = linkedMapOf<String, Int>()
         // Read before the transaction: a live query inside one waits on the connection the
         // transaction holds (Room's multiplatform transactions), and never returns.
@@ -236,20 +265,22 @@ class Importer(
 
                 data.todos.orEmpty().forEach { t ->
                     repos.todos.writeVerbatim(
-                        Todo(
+                        readable(Todo(
                             id = randomId(), title = t.title, notes = t.notes, dueDateKey = t.dueDateKey, dueTime = t.dueTime, priority = t.priority,
                             status = t.status, createdAt = at(t.createdAt), updatedAt = at(t.createdAt), createdDateKey = dayOf(t.createdDateKey, t.createdAt),
                             folderId = todoFolder(t.folderName, t.folderIcon), folderName = t.folderName, recurrence = t.recurrence,
                             reminderEveryMinutes = t.reminderEveryMinutes, reminderUntil = t.reminderUntil,
-                        ),
+                        )),
                     )
                 }
                 data.notes.orEmpty().forEach { n ->
+                    if (isTooLong(n.body)) { tooLong++; return@forEach }
                     repos.notes.writeVerbatim(
                         Note(id = randomId(), title = n.title, body = n.body, tags = n.tags, folderId = noteFolder(n.folderName, n.folderIcon), folderName = n.folderName, createdAt = at(n.createdAt), updatedAt = at(n.createdAt), createdDateKey = dayOf(n.createdDateKey, n.createdAt)),
                     )
                 }
                 data.pages.orEmpty().forEach { p ->
+                    if (isTooLong(p.docJson)) { tooLong++; return@forEach }
                     repos.pages.writeVerbatim(Page(id = randomId(), title = p.title, docJson = p.docJson, preview = p.preview, hashtags = p.hashtags, createdAt = at(p.createdAt), updatedAt = at(p.createdAt), createdDateKey = dayOf(p.createdDateKey, p.createdAt)))
                 }
                 data.bookmarks.orEmpty().forEach { b ->
@@ -264,8 +295,8 @@ class Importer(
                     repos.events.writeVerbatim(EventEntry(id = randomId(), label = e.label, notes = e.notes, loggedAt = if (e.loggedAt > 0) e.loggedAt else at(e.createdAt), createdAt = at(e.createdAt), updatedAt = at(e.createdAt), createdDateKey = dayOf(e.createdDateKey, e.createdAt)))
                 }
                 counts["todos"] = data.todos.orEmpty().size
-                counts["notes"] = data.notes.orEmpty().size
-                counts["pages"] = data.pages.orEmpty().size
+                counts["notes"] = data.notes.orEmpty().count { !isTooLong(it.body) }
+                counts["pages"] = data.pages.orEmpty().count { !isTooLong(it.docJson) }
                 counts["bookmarks"] = data.bookmarks.orEmpty().size
                 counts["events"] = data.events.orEmpty().size
             }
@@ -276,7 +307,7 @@ class Importer(
         repos.sync.backfill()
         return ImportResult.Done(
             counts, 0,
-            listOf("This is an older export with no record ids: importing it again adds duplicates, and todo and bookmark blocks in pages aren't linked to their rows."),
+            tooLongWarning() + listOf("This is an older export with no record ids: importing it again adds duplicates, and todo and bookmark blocks in pages aren't linked to their rows."),
         )
     }
 

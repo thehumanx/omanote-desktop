@@ -1,5 +1,6 @@
 package com.iambishistha.omanote.ui.events
 
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -191,7 +192,11 @@ private fun RowScope.AllDay(day: WeekDay, rule: Color, onToggle: (Todo) -> Unit,
     Column(
         Modifier.weight(1f).fillMaxHeight().beside(rule)
             .pointerInput(day.dateKey) { detectTapGestures { plan(day.dateKey, null) } }
-            .semantics { contentDescription = "All day, ${LONG_DAY.format(LocalDate.parse(day.dateKey))}" }
+            .semantics {
+                contentDescription = "All day, ${LONG_DAY.format(LocalDate.parse(day.dateKey))}"
+                // The empty space takes a click; this is for whoever has no pointer.
+                onClick("Add something to this day") { plan(day.dateKey, null); true }
+            }
             .heightIn(min = 34.dp, max = 116.dp).verticalScroll(rememberScrollState()).padding(4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {

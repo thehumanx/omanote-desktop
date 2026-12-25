@@ -3,7 +3,6 @@ package com.iambishistha.omanote.ui.todos
 import com.iambishistha.omanote.data.repo.Repositories
 import com.iambishistha.omanote.data.todo.DeleteOutcome
 import com.iambishistha.omanote.data.todo.FolderActions
-import com.iambishistha.omanote.data.todo.ActionError
 import com.iambishistha.omanote.data.todo.TodoActions
 import com.iambishistha.omanote.data.todo.TodoEdit
 import com.iambishistha.omanote.domain.Clock
@@ -49,7 +48,8 @@ class TodosModel(
     private fun act(block: suspend () -> Unit) = scope.launch {
         try {
             block()
-        } catch (e: ActionError) {
+        } catch (e: Exception) {
+            if (!com.iambishistha.omanote.ui.components.isActionFailure(e)) throw e
             onError(com.iambishistha.omanote.ui.components.friendlyError(e))
         }
     }
@@ -111,14 +111,17 @@ class TodosModel(
         }
     }
 
-    fun deleteScope(choice: String) = act {
+    /** [onDeleted] gets the title and an undo, as [delete]'s does. */
+    fun deleteScope(choice: String, onDeleted: (String, () -> Unit) -> Unit) = act {
         val prompt = recurringDelete.value ?: return@act
         recurringDelete.value = null
+        val before = actions.todo(prompt.masterId) ?: return@act
         when (choice) {
             "day" -> actions.deleteOccurrence(prompt.masterId, prompt.occurrenceDateKey)
             "future" -> actions.truncateSeries(prompt.masterId, prompt.occurrenceDateKey)
             else -> actions.deleteSeries(prompt.masterId)
         }
+        onDeleted(prompt.title) { act { actions.undoSeriesDelete(before) } }
     }
 
     fun openEditor(todo: Todo) = act { editing.value = actions.todo(parseVirtualOccurrenceId(todo.id)?.first ?: todo.id) }
@@ -152,7 +155,8 @@ class TodosModel(
     private suspend fun attempt(block: suspend () -> Unit): String? = try {
         block()
         null
-    } catch (e: ActionError) {
+    } catch (e: Exception) {
+        if (!com.iambishistha.omanote.ui.components.isActionFailure(e)) throw e
         com.iambishistha.omanote.ui.components.friendlyError(e)
     }
 

@@ -39,6 +39,7 @@ fun desktopUpdates(graph: AppGraph, scope: CoroutineScope, exit: (relaunch: List
         syncBusy = graph.sync.status.map { it is SyncStatus.Syncing }.stateIn(scope, SharingStarted.Eagerly, false),
         scope = scope,
         exit = exit,
+        unsaved = graph::saveOpenEditors,
         version = graph.platform.version,
         initialAutoCheck = prefs.getBoolean("autoCheck", true),
         saveAutoCheck = { prefs.edit().putBoolean("autoCheck", it).apply() },

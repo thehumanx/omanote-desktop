@@ -73,9 +73,11 @@ object TlsChannel {
     private fun SSLContext.over(plain: Socket): SSLSocket =
         (socketFactory.createSocket(plain, plain.inetAddress.hostAddress, plain.port, true) as SSLSocket).apply { enabledProtocols = protocols(supportedProtocols) }
 
-    /** TLS 1.3, or 1.2 where the platform has no 1.3 (Android before 10). */
-    private fun protocols(supported: Array<String>): Array<String> =
-        if ("TLSv1.3" in supported) arrayOf("TLSv1.3") else arrayOf("TLSv1.2")
+    /**
+     * TLS 1.3, and 1.2 for a device whose platform has no 1.3 (Android 8 and 9): the handshake
+     * takes the newer one both have. Either way each side checks the other's pinned certificate.
+     */
+    private fun protocols(supported: Array<String>): Array<String> = arrayOf("TLSv1.3", "TLSv1.2").filter { it in supported }.toTypedArray()
 
     private class PinnedTrust(private val accepts: (String) -> Boolean) : X509TrustManager {
         private fun check(chain: Array<out X509Certificate>?) {
@@ -88,6 +90,13 @@ object TlsChannel {
     }
 }
 
+/**
+ * Where a connecting device's handshake waits. Its own few threads: anyone on the Wi-Fi can connect
+ * and say nothing, and on the shared ones enough of them held up saving.
+ */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+private val handshakes = Dispatchers.IO.limitedParallelism(8)
+
 class TlsServer internal constructor(private val socket: ServerSocket, private val handshakeTimeoutMs: Int, private val secure: (Socket) -> SSLSocket) : SyncListener {
     override val port: Int get() = socket.localPort
 
@@ -99,7 +108,7 @@ class TlsServer internal constructor(private val socket: ServerSocket, private v
     override suspend fun accept(): Incoming {
         val plain = withContext(Dispatchers.IO) { socket.accept() }
         return Incoming {
-            withContext(Dispatchers.IO) {
+            withContext(handshakes) {
                 try {
                     plain.soTimeout = handshakeTimeoutMs
                     val client = secure(plain)

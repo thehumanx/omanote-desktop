@@ -22,10 +22,10 @@ Bookmarks sit in folders, which you can sort, pin, rename or delete.
 ## Opening links
 
 <!-- phone -->
-Tap a bookmark to open it. Links open in a sheet inside omanote, with **Open in browser** one tap away. To open them in your browser instead, turn off **Open links in app** in Settings.
+Tap a bookmark to open it. Links open in a sheet inside omanote, with **Open in browser** one tap away. Once you've paired a computer, **Open on** it shows the page there: see **Syncing your devices**. To open them in your browser instead, turn off **Open links in app** in Settings.
 <!-- /phone -->
 <!-- desktop -->
-Click a bookmark to open it in a panel beside omanote. Its bar can pin the link to the sidebar or open it in your browser. To open links in your browser instead, turn off **Open links in app** in Settings.
+Click a bookmark to open it in a panel beside omanote. Its bar can pin the link to the sidebar, open it on your phone once you've paired it, or open it in your browser. To open links in your browser instead, turn off **Open links in app** in Settings.
 
 To keep a link at hand, choose **Pin to sidebar** on its **⋯** menu. It stays in the sidebar under **Pinned** until you unpin it.
 <!-- /desktop -->

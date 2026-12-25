@@ -7,6 +7,7 @@ import java.io.FileOutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.nio.file.attribute.PosixFilePermissions
 import java.util.UUID
 
 private val SAVE_ID = Regex("[A-Za-z0-9-]{8,64}")
@@ -78,8 +79,12 @@ class Inbox(dataDir: File) {
 
     private fun write(to: File, text: String) {
         dir.mkdirs()
+        // What someone saved is theirs to read, on a computer with other accounts too. (Windows keeps its own rules.)
+        runCatching { Files.setPosixFilePermissions(dir.toPath(), PosixFilePermissions.fromString("rwx------")) }
         val part = File(dir, "${UUID.randomUUID()}.tmp")
         try {
+            part.createNewFile()
+            runCatching { Files.setPosixFilePermissions(part.toPath(), PosixFilePermissions.fromString("rw-------")) }
             // On the disk before anyone is told it's safe: the browser lets go of its copy on that word.
             FileOutputStream(part).use { it.write(text.toByteArray()); it.fd.sync() }
             Files.move(part.toPath(), to.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)

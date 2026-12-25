@@ -15,6 +15,8 @@
 
     <application>
         <service android:name="com.iambishistha.omanote.system.files.TransferService" android:exported="false" android:foregroundServiceType="connectedDevice" />
+        <!-- Books reminders again now and then: some phones drop the alarms of an app they have frozen. -->
+        <service android:name="com.iambishistha.omanote.system.reminders.RebookService" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name="com.iambishistha.omanote.system.reminders.ReminderReceiver" android:exported="false" />
         <receiver android:name="com.iambishistha.omanote.system.reminders.ReminderActionReceiver" android:exported="false" />
         <receiver android:name="com.iambishistha.omanote.system.reminders.RescheduleReceiver" android:exported="false">

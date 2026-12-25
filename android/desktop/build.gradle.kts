@@ -32,6 +32,9 @@ dependencies {
     // libc's setenv, so GTK (started inside this process) gets the desktop's cursor theme: CursorTheme.kt.
     implementation(libs.jna)
     implementation(libs.nucleus.application)
+    // Reminders with Done and Snooze (SystemNotifiers.kt); Linux uses notify-send.
+    implementation(libs.nucleus.notification.windows)
+    implementation(libs.nucleus.notification.macos)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
@@ -50,26 +53,35 @@ val googleClient by tasks.registering(WriteProperties::class) {
 }
 sourceSets.main { resources.srcDir(files(layout.buildDirectory.dir("generated/google")).builtBy(googleClient)) }
 
+// The Java inside the desktop app: 25, the long-term version after 21, whose launcher crashed in a helper
+// process at every start on Linux (JDK-8274856, fixed in 22).
+val shippedJava = 25
+val shippedJavaHome: String? = runCatching {
+    javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(shippedJava)) }.get().metadata.installationPath.asFile.absolutePath
+}.getOrNull()
+
 compose.desktop {
     application {
         mainClass = "com.iambishistha.omanote.desktop.MainKt"
-        // The app ships Java 21, whatever JDK runs Gradle: its class-data sharing archive (below)
-        // needs 21. Measured on Linux: first frame 2.41 s -> 1.23 s (docs/perf-baseline-2026-12-13.md).
-        // Without a JDK 21 installed, Gradle's own JDK, so builds that don't package still configure
-        // (the release build then stops at its archive step, which checks for 21).
-        runCatching {
-            javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) }.get()
-                .metadata.installationPath.asFile.absolutePath
-        }.getOrNull()?.let { javaHome = it }
+        // The app ships its own Java, whatever JDK runs Gradle. Without that one installed, Gradle's own,
+        // so builds that don't package still configure; checkShippedJava stops the ones that do.
+        shippedJavaHome?.let { javaHome = it }
         // The release build (createReleaseDistributable, packageReleaseDistributionForCurrentOS) runs
-        // the packaged app once (Main.kt's training run) and keeps the classes it loaded as app.jsa,
-        // which every launch maps instead of loading and verifying them again.
+        // the packaged app once (Main.kt's training run) and keeps the classes it loaded as app.aot, which
+        // every launch maps instead of loading and linking them again. Java uses it only while the jars keep
+        // their dates, so whatever copies the app must too (packageLinuxTarGz, install.sh, release.yml).
+        // On an installed Linux copy, content on screen: 0.74 s with it, 2.3 s without.
         buildTypes.release {
             // ProGuard measured -3% start, -14 MB, -25 MB installed: within noise, and it breaks sync's
             // certificates (Bouncy Castle's signed jars fail their digest once rewritten). Off.
             proguard { isEnabled.set(false) }
-            aot { mode = AotMode.AppCdsPrebuild }
+            aot { mode = AotMode.AotPrebuild }
         }
+        // Skia, the database and the window load their own native code, which Java 24 and later warn about unless told.
+        jvmArgs += "--enable-native-access=ALL-UNNAMED"
+        // Java's own warnings go to standard error. On standard output, where it puts them, they'd come
+        // before the answer the browser's extension reads there (BrowserHelper.kt), and it would refuse it.
+        jvmArgs += listOf("-Xlog:disable", "-Xlog:all=warning:stderr")
         // Lets the app name its window class (WindowClass.kt), which docks match to its icon. X11 only.
         if (org.gradle.internal.os.OperatingSystem.current().isLinux) {
             jvmArgs += listOf("--add-opens", "java.desktop/sun.awt.X11=ALL-UNNAMED")
@@ -89,7 +101,12 @@ compose.desktop {
             description = "A canvas for your thoughts"
             vendor = "omanote"
             // The whole Java runtime: JmDNS, TLS and the database each pull in modules a trimmed one can miss.
-            includeAllModules = true
+            // All but Java's own packaging tools: Temurin comes without the files (jmods) to pack those again,
+            // and `includeAllModules` asks for them.
+            shippedJavaHome?.let { home ->
+                val all = Regex("MODULES=\"(.+)\"").find(file("$home/release").readText())!!.groupValues[1].split(" ")
+                modules(*(all - setOf("jdk.jlink", "jdk.jpackage")).toTypedArray())
+            }
             linux {
                 iconFile.set(project.file("packaging/omanote.png"))
                 shortcut = true
@@ -104,6 +121,7 @@ compose.desktop {
                 // Installs for the user, with no admin prompt, so the updater can run the next .msi itself.
                 perUserInstall = true
                 menu = true
+                // Reminders name this shortcut to Windows by its place (WindowsToasts in SystemNotifiers.kt).
                 menuGroup = "omanote"
                 shortcut = true
             }
@@ -126,6 +144,14 @@ compose.desktop {
         }
     }
 }
+
+// A release never quietly ships another Java.
+val checkShippedJava by tasks.registering {
+    val found = shippedJavaHome != null
+    val wanted = shippedJava
+    doLast { if (!found) throw GradleException("The desktop app ships Java $wanted, and Gradle can't find a JDK $wanted. Install one (README.md), or see what it finds: ./gradlew javaToolchains") }
+}
+tasks.matching { it.name == "createReleaseDistributable" || it.name == "createReleaseRuntimeImage" }.configureEach { dependsOn(checkShippedJava) }
 
 // Java's windowing draws only the window's first size under a tiling Wayland compositor
 // (Hyprland, sway) unless it is told the window manager doesn't reparent: the rest stays black.
@@ -153,6 +179,9 @@ val packageLinuxTarGz by tasks.registering(Tar::class) {
     archiveFileName.set("omanote-$version-linux-x64.tar.gz")
     destinationDirectory.set(layout.buildDirectory.dir("compose/binaries/main-release/tar"))
     compression = Compression.GZIP
+    // Gradle 9 would give every file the same date and none leave to run: app.aot counts on the real dates.
+    isPreserveFileTimestamps = true
+    useFileSystemPermissions()
     into("omanote-$version") {
         from(layout.buildDirectory.dir("compose/binaries/main-release/app/omanote"))
         from("packaging") {

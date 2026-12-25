@@ -12,10 +12,35 @@ data class ReminderFire(
     /** The series occurrence (or the due date) this fire is for; Done completes this one. */
     val occurrenceDateKey: String,
     val slotKey: String,
-)
+) {
+    /** Missed when it was due (omanote closed, the phone off): it shows now, saying when it was for. */
+    fun isLate(now: Long) = now - atMillis > STALE_REMINDER_THRESHOLD_MS
+}
 
-/** A one-shot reminder this far past its trigger is stale and never fires (laptop-asleep grace on the web). */
+/** A reminder this far past its trigger is late. */
 const val STALE_REMINDER_THRESHOLD_MS = 5 * 60 * 1000L
+
+/** A late reminder older than this isn't worth showing: the todo itself is on the canvas as overdue. */
+const val LATE_REMINDER_LIMIT_MS = 7 * 86_400_000L
+
+/**
+ * How long a late reminder waits on a device that's paired: another one may have shown it already,
+ * and says so in the first sync.
+ */
+const val LATE_REMINDER_SYNC_WAIT_MS = 30_000L
+
+/**
+ * Whether a reminder missed at [at] should still show. Not when the todo was written or changed
+ * after that ("gym at 6am", typed at 2pm): then nothing was missed.
+ */
+private fun wasMissed(todo: Todo, at: Long, now: Long) = todo.updatedAt in 1 until at && now - at in 0..LATE_REMINDER_LIMIT_MS
+
+/** The notification's title: "Reminder", or for a late one "Reminder from yesterday 3PM". */
+fun reminderTitle(fire: ReminderFire, todo: Todo, now: Long, zone: ZoneId): String = when {
+    !fire.isLate(now) -> "Reminder"
+    fire.occurrenceDateKey == toDateKey(now, zone) -> "Reminder from ${formatTimeLabel(todo.dueTime)}"
+    else -> "Reminder from ${formatNaturalLanguageDueInput(fire.occurrenceDateKey, todo.dueTime, now, zone)}"
+}
 
 private const val MAX_SERIES_STEPS = 1000
 
@@ -49,6 +74,11 @@ fun nextReminderFire(todo: Todo, now: Long, zone: ZoneId, leadMinutes: Int): Rem
     if (rule != null) {
         // A series fires once per occurrence, whether or not earlier ones were ticked.
         val today = toDateKey(now, zone)
+        // The latest one, if it was missed; never each missed one before it.
+        val latest = previousOccurrenceOnOrBefore(rule, today)?.let { if (trigger(it) <= now) it else previousOccurrenceOnOrBefore(rule, addDaysToDateKey(it, -1)) }
+        if (latest != null && latest >= due && unfired(trigger(latest)) && wasMissed(todo, trigger(latest), now)) {
+            return ReminderFire(trigger(latest), latest, "${todo.id}:$latest:$time")
+        }
         val yesterday = addDaysToDateKey(today, -1)
         var date = nextOccurrenceOnOrAfter(rule, if (due > yesterday) due else yesterday)
         var steps = 0
@@ -62,6 +92,6 @@ fun nextReminderFire(todo: Todo, now: Long, zone: ZoneId, leadMinutes: Int): Rem
 
     if (fired != null) return null
     val t = trigger(due)
-    if (now - t > STALE_REMINDER_THRESHOLD_MS) return null
+    if (now - t > STALE_REMINDER_THRESHOLD_MS && !wasMissed(todo, t, now)) return null
     return ReminderFire(t, due, "${todo.id}:$due:$time")
 }

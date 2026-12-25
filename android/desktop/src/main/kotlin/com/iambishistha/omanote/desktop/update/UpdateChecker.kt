@@ -2,7 +2,8 @@ package com.iambishistha.omanote.desktop.update
 
 import com.iambishistha.omanote.ui.update.UpdateState
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -18,7 +19,7 @@ class UpdateChecker(
     private val currentVersion: String,
     private val platform: String,
 ) {
-    suspend fun check(): UpdateState = withContext(Dispatchers.IO) {
+    suspend fun check(): UpdateState = http.stoppable {
         runCatching {
             val manifest = get("latest.json") ?: return@runCatching UpdateState.Idle
             val signature = get("latest.json.sig") ?: return@runCatching UpdateState.Idle
@@ -37,4 +38,15 @@ class UpdateChecker(
         /** Where releases live: the latest release of the public repo, by fixed file names. */
         const val RELEASES_BASE = "https://github.com/thehumanx/omanote-desktop/releases/latest/download/"
     }
+}
+
+/**
+ * Runs [work], which makes blocking requests on this client, and lets go of it at once when it's
+ * cancelled: closing omanote waits for its work to stop, and a request to a server that doesn't answer
+ * would hold it up for the network's own time limit. The client is the updates' own, so ending all its
+ * requests ends only this.
+ */
+internal suspend fun <T> OkHttpClient.stoppable(work: () -> T): T = suspendCancellableCoroutine { cont ->
+    cont.invokeOnCancellation { dispatcher.cancelAll() }
+    Dispatchers.IO.asExecutor().execute { cont.resumeWith(runCatching(work)) }
 }

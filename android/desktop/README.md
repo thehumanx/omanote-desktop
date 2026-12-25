@@ -55,7 +55,7 @@ user, adds an `omanote` command and a menu entry. CI also builds a `.deb` (`desk
 cd android && ./gradlew :desktop:run
 ```
 
-Needs JDK 17. There is no installer yet.
+Needs JDK 17. Packaging the app (`createReleaseDistributable` and the installers) also needs JDK 25, the Java it ships.
 
 ## Where its data lives
 

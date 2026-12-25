@@ -1,5 +1,10 @@
 package com.iambishistha.omanote.ui.explore
 
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.requiredSize
+import kotlinx.coroutines.launch
 import com.iambishistha.omanote.platform.typing
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
@@ -34,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -330,7 +336,12 @@ private fun ComboTrigger(tags: List<HashtagCount>, selected: List<String>, onOpe
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(label, color = c.inkMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-        if (selected.isNotEmpty()) Icon(Phosphor.X, contentDescription = "Clear selection", tint = c.inkFaint, modifier = Modifier.size(12.dp).clickable(onClick = onClear))
+        // Its tap area is as tall as the pill, without making the pill bigger.
+        if (selected.isNotEmpty()) Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.requiredSize(28.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClear).semantics { contentDescription = "Clear selection" }, contentAlignment = Alignment.Center) {
+                Icon(Phosphor.X, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(12.dp))
+            }
+        }
         Icon(Phosphor.CaretDown, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(12.dp))
     }
 }
@@ -403,7 +414,7 @@ private fun TaggedSheetContent(tag: String, artifacts: List<TaggedArtifact>, can
     val c = Omanote.colors
     val today = canvas.state.collectAsState().value.todayKey
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - slide() }.background(Color.Black.copy(alpha = 0.32f)).then(if (open) Modifier.clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClose) else Modifier))
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - slide() }.background(Color.Black.copy(alpha = com.iambishistha.omanote.ui.components.SCRIM)).then(if (open) Modifier.clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClose) else Modifier))
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -433,17 +444,39 @@ private fun TaggedSheetContent(tag: String, artifacts: List<TaggedArtifact>, can
     }
 }
 
-/** Every item using a tag, newest first: todos read-only (as on the web), notes and events editable. */
+/** Every item using a tag, newest first. Each does here what it does on the canvas. */
 @Composable
 private fun TaggedList(artifacts: List<TaggedArtifact>, canvas: CanvasModel, toasts: ToastQueue, today: String, modifier: Modifier) {
     val c = Omanote.colors
-    Column(modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (artifacts.isEmpty()) Text("Nothing uses this tag right now.", Modifier.padding(vertical = 40.dp), color = c.inkFaint, fontSize = 14.sp)
-        for (a in artifacts) when (a) {
-            is TaggedArtifact.TodoItem -> TodoRow(a.todo, a.todo.dueDateKey ?: a.todo.createdDateKey, today, onToggle = {}, onOpenEditor = {}, onDelete = {})
-            is TaggedArtifact.NoteItem -> CanvasNoteBlock(a.note, onSave = canvas::saveNote, onDelete = { n -> canvas.deleteNote(n) { title, undo -> toasts.showDeleted("note", title, undo) } })
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val folders by canvas.todoFolders.collectAsState(emptyList())
+    // Its own, not the canvas's: the canvas may not be on screen to show them.
+    var editing by remember { mutableStateOf<com.iambishistha.omanote.domain.Todo?>(null) }
+    var deleting by remember { mutableStateOf<com.iambishistha.omanote.ui.canvas.RecurringDeletePrompt?>(null) }
+    LazyColumn(modifier, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (artifacts.isEmpty()) item { Text("Nothing uses this tag right now.", Modifier.padding(vertical = 40.dp), color = c.inkFaint, fontSize = 14.sp) }
+        // Keyed: a row's open editor belongs to its item, not to its place in a list that can grow.
+        items(artifacts, key = { it.key }) { a -> when (a) {
+            is TaggedArtifact.TodoItem -> TodoRow(
+                a.todo, a.todo.dueDateKey ?: a.todo.createdDateKey, today,
+                onToggle = canvas::toggle,
+                onOpenEditor = { t -> scope.launch { editing = canvas.todoFor(t.id) } },
+                onDelete = { t -> canvas.delete(t, onAsk = { deleting = it }) { title, undo -> toasts.showDeleted("todo", title, undo) } },
+            )
+            is TaggedArtifact.NoteItem -> CanvasNoteBlock(a.note, edits = canvas.noteEdits, onDelete = { n -> canvas.deleteNote(n) { title, undo -> toasts.showDeleted("note", title, undo) } })
             is TaggedArtifact.EventItem -> CanvasEventBlock(a.event, onSave = canvas::saveEvent, onDelete = { e -> canvas.deleteEvent(e) { title, undo -> toasts.showDeleted("event", title, undo) } })
-        }
+        } }
+    }
+    deleting?.let { ask ->
+        fun delete(choice: String) { deleting = null; canvas.deleteScope(choice, ask) { title, undo -> toasts.showDeleted("todo", title, undo) } }
+        com.iambishistha.omanote.ui.todo.RecurringDeleteDialog(ask.title, onThisDay = { delete("day") }, onThisAndFuture = { delete("future") }, onAll = { delete("all") }, onClose = { deleting = null })
+    }
+    editing?.let { todo ->
+        val clock = com.iambishistha.omanote.ui.components.LocalClock.current
+        com.iambishistha.omanote.ui.todo.TodoEditorSheet(
+            todo = todo, folders = folders, selectedDateKey = todo.dueDateKey ?: todo.createdDateKey, now = clock.now(), zone = clock.zone,
+            onSave = { editing = null; canvas.save(todo.id, it) }, onToggle = { editing = null; canvas.toggle(it) }, onClose = { editing = null },
+        )
     }
 }
 

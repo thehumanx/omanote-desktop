@@ -1,7 +1,7 @@
 package com.iambishistha.omanote.desktop.update
 
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.iambishistha.omanote.platform.MenuHost
@@ -45,6 +45,23 @@ class UpdateLineTest {
         rule.onNodeWithText("Faster sync.").assertExists()
         rule.onNodeWithText("Install and restart").performClick()
         assertEquals(1, updates.installs)
+    }
+
+    @Test fun theNotesStayWhileItDownloads() {
+        val release = Release("1.0.1", "Faster sync.", mapOf("linux-appimage" to ReleaseAsset("u", 1, "00")))
+        val updates = FakeUpdates(UpdateState.Available(release, release.assets.getValue("linux-appimage")))
+        rule.setContent {
+            CompositionLocalProvider(LocalUpdates provides updates) {
+                UpdateLine(full = true)
+                MenuHost()
+            }
+        }
+        rule.onNodeWithText("Update ready, v1.0.1").performClick()
+        for (state in listOf(UpdateState.Downloading(0.4f), UpdateState.Failed("No connection."))) {
+            updates.state.value = state
+            rule.onNodeWithText("omanote 1.0.1").assertExists()
+            rule.onNodeWithText("Faster sync.").assertExists()
+        }
     }
 
     @Test fun nothingShowsWithoutAnUpdate() {

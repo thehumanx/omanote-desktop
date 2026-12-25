@@ -14,6 +14,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import java.time.ZoneId
 
 /**
@@ -28,7 +29,9 @@ internal class CalendarPush(
     private val clock: Clock,
 ) {
     /** What Google refused, by item: not asked again until the item changes. */
-    private val refused = mutableMapOf<String, SentShape?>()
+    private val refused = mutableMapOf<String, SentShape>()
+    /** Deletions Google refused, by item: not asked again while omanote stays open. */
+    private val refusedDeletions = mutableSetOf<String>()
 
     private class Item(val kind: String, val id: String, val shape: SentShape, val updatedAt: Long, val deletedAt: Long?, val exportable: Boolean)
 
@@ -45,12 +48,13 @@ internal class CalendarPush(
         for (link in mine.values) {
             if (link.deletedAt != null) continue
             val item = items[link.itemId]
+            if (item == null || item.deletedAt != null) { if (link.itemId in refusedDeletions) continue } else refusedDeletions -= link.itemId
             if (item == null) {
                 // Emptied from Trash. Without a mark saying so, it's an item Wi-Fi sync hasn't brought yet.
-                if (db.sync().tombstone(if (link.itemKind == "event") "events" else "todos", link.itemId) != null) attempt(link.itemId, null) { remove(link, clock.now()) }
+                if (db.sync().tombstone(if (link.itemKind == "event") "events" else "todos", link.itemId) != null) attemptDeletion(link.itemId) { remove(link, clock.now()) }
             } else if (item.deletedAt != null) {
                 val wait = item.deletedAt + UNDO_MS - clock.now()
-                if (wait > 0) later = minOf(later ?: wait, wait) else attempt(link.itemId, null) { remove(link, item.updatedAt) }
+                if (wait > 0) later = minOf(later ?: wait, wait) else attemptDeletion(link.itemId) { remove(link, item.updatedAt) }
             }
         }
         for (item in items.values) {
@@ -89,17 +93,22 @@ internal class CalendarPush(
     private fun timeDiffers(a: SentShape, b: SentShape) = a.date != b.date || a.time != b.time || a.rule != b.rule || a.at != b.at
 
     /** One item's trouble doesn't stop the others; the network's or the account's does. */
-    private suspend fun attempt(id: String, shape: SentShape?, block: suspend () -> Unit) {
+    private suspend fun attempt(id: String, shape: SentShape, block: suspend () -> Unit) {
         try { block(); refused.remove(id) } catch (e: CalendarTrouble.Refused) { refused[id] = shape }
+    }
+
+    private suspend fun attemptDeletion(id: String, block: suspend () -> Unit) {
+        try { block() } catch (e: CalendarTrouble.Refused) { refusedDeletions += id }
     }
 
     private suspend fun calendar(): String = state.get().omanoteCalendar ?: api.omanoteCalendar().also { state.set(CalendarStateStore.CALENDAR, it) }
 
-    private fun body(item: Item): JsonObject = buildJsonObject {
+    /** [minutes]: how long it was made in Google, or 0. */
+    private fun body(item: Item, minutes: Int = 0): JsonObject = buildJsonObject {
         put("status", str("confirmed"))
         put("summary", str(item.shape.title))
         if (item.kind == "event") put("description", item.shape.notes?.let(::str) ?: JsonNull)
-        for ((k, v) in timeFields(item.shape, BLOCK_MINUTES, clock.zone)) put(k, v)
+        for ((k, v) in timeFields(item.shape, minutes.takeIf { it > 0 } ?: BLOCK_MINUTES, clock.zone)) put(k, v)
         put("extendedProperties", buildJsonObject { put("private", buildJsonObject { put("omanoteOrigin", str("omanote")) }) })
     }
 
@@ -133,8 +142,14 @@ internal class CalendarPush(
         val there = api.guests(link.calendarId, link.eventId)
         fun JsonObject.email() = (get("email") as? JsonPrimitive)?.content?.lowercase()
         val stay = there.filter { it.email() !in removed }
-        return JsonArray(stay + (added - stay.mapNotNull { it.email() }.toSet()).map(::guest))
+        val next = stay + (added - stay.mapNotNull { it.email() }.toSet()).map(::guest)
+        // Another device has done it already: Google would write to them all again.
+        return if (next == there) null else JsonArray(next)
     }
+
+    /** Whether Google already has [event] at the time [body] says. */
+    private fun sameTime(event: GoogleEvent, body: JsonObject) = momentOf(event.start, clock.zone) == momentOf(body["start"]) && momentOf(event.end, clock.zone) == momentOf(body["end"])
+    private fun momentOf(time: Any?): Any? = (time as JsonObject).let { t -> momentOf(GoogleTime((t["date"] as? JsonPrimitive)?.contentOrNull, (t["dateTime"] as? JsonPrimitive)?.contentOrNull, (t["timeZone"] as? JsonPrimitive)?.contentOrNull), clock.zone) }
 
     private fun guest(email: String) = JsonObject(mapOf("email" to str(email)))
 
@@ -151,7 +166,15 @@ internal class CalendarPush(
         return try {
             api.insert(calendar, JsonObject(body.filterValues { it !is JsonNull } + ("id" to str(id)) + ("start" to clean(body["start"])) + ("end" to clean(body["end"]))))
         } catch (e: CalendarTrouble.Exists) {
-            api.patch(calendar, id, body, tell = guests != null)
+            val there = api.event(calendar, id)
+            if (guests == null || there.status == "cancelled") return api.patch(calendar, id, body, tell = guests != null)
+            // Another device sent it first, or this one did and was cut off: its guests were written to then,
+            // and may have answered. Only what differs goes, and only that is told.
+            val invited = api.guests(calendar, id)
+            val new = guests - invited.mapNotNull { (it["email"] as? JsonPrimitive)?.content?.lowercase() }.toSet()
+            val same = sameTime(there, body)
+            if (new.isEmpty() && same && there.summary == item.shape.title && there.recurrence.orEmpty() == (body["recurrence"] as? JsonArray).orEmpty().map { (it as JsonPrimitive).content }) return there
+            api.patch(calendar, id, JsonObject(body + ("attendees" to JsonArray(invited + new.map(::guest)))), tell = new.isNotEmpty() || !same)
         }
     }
 
@@ -162,8 +185,10 @@ internal class CalendarPush(
         if (!link.fromGoogle) {
             val sent = try {
                 val guests = guestChange(item, link)
-                val tell = guests != null || link.guests != null && timeDiffers(link.sent, item.shape)
-                api.patch(link.calendarId, link.eventId, JsonObject(body(item) + (guests?.let { mapOf("attendees" to it) } ?: emptyMap())), tell)
+                val body = body(item, link.minutes)
+                // Asked first: another device may have moved it, and told them, already.
+                val tell = guests != null || link.guests != null && timeDiffers(link.sent, item.shape) && !(link.sent.rule == item.shape.rule && sameTime(api.event(link.calendarId, link.eventId), body))
+                api.patch(link.calendarId, link.eventId, JsonObject(body + (guests?.let { mapOf("attendees" to it) } ?: emptyMap())), tell)
             } catch (e: CalendarTrouble.NotFound) { add(item, link.account); return }
             save(link.copy(sent = item.shape, googleUpdated = sent.updated, guests = invited(item, link)))
             return

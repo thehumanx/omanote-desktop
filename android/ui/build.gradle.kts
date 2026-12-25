@@ -93,7 +93,8 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.forkEvery = 1
-            it.maxParallelForks = 2
+            // Each class starts its own Robolectric: the long part of the suite, so it spreads out.
+            it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 4).coerceIn(2, 5)
             if (project.hasProperty("gallery")) {
                 it.systemProperty("gallery", "1")
                 it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")

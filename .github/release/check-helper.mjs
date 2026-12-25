@@ -2,6 +2,7 @@
 // 2026-12-24-extension-to-app) and checks the answer: node check-helper.mjs <the app folder>
 // Fails when nothing, or anything besides the one message, comes back on standard output. That is
 // what a Windows program built without a console could do.
+// With --cached it also fails when Java couldn't use the app's start-up cache, which it says on standard error.
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync } from "node:fs";
 import { endianness, tmpdir } from "node:os";
@@ -20,10 +21,12 @@ if (little) length.writeUInt32LE(message.length); else length.writeUInt32BE(mess
 const started = Date.now();
 const helper = spawn(program, ["chrome-extension://foafmfgfdbdiiggmmfdoalgpfhkejbjn/"], {
   env: { ...process.env, APPDATA: data, XDG_DATA_HOME: data, HOME: data },
-  stdio: ["pipe", "pipe", "inherit"],
+  stdio: ["pipe", "pipe", "pipe"],
 });
 const heard = [];
 helper.stdout.on("data", (chunk) => heard.push(chunk));
+let complaints = "";
+helper.stderr.on("data", (chunk) => { complaints += chunk; process.stderr.write(chunk); });
 helper.stdin.end(Buffer.concat([length, message]));
 const giveUp = setTimeout(() => { console.error("no answer in 30 seconds"); helper.kill(); process.exit(1); }, 30_000);
 
@@ -34,5 +37,6 @@ helper.on("close", (code) => {
   if (size !== answer.length - 4) { console.error(`not one message (exit ${code}, ${answer.length} bytes): ${answer}`); process.exit(1); }
   const said = JSON.parse(answer.subarray(4).toString());
   if (!said.ok) { console.error("refused:", said); process.exit(1); }
+  if (process.argv.includes("--cached") && complaints.includes("[aot]")) { console.error("the start-up cache wasn't used"); process.exit(1); }
   console.log(`answered in ${Date.now() - started} ms:`, said);
 });

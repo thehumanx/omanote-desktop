@@ -78,7 +78,7 @@ class LinkCursorTest {
     }
 
     @Test fun aLinkInANotesWords() {
-        val seen = cursors((4..40 step 4).map { Offset(60f, it.toFloat()) }) { CanvasNoteBlock(Note(id = "n1", body = "https://example.com/b"), onSave = { _, _ -> }, onDelete = {}) }
+        val seen = cursors((4..40 step 4).map { Offset(60f, it.toFloat()) }) { CanvasNoteBlock(Note(id = "n1", body = "https://example.com/b"), edits = com.iambishistha.omanote.ui.notes.NoteEdits(null, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)), onDelete = {}) }
         assertEquals(true, PointerIcon.Hand in seen)
     }
 }

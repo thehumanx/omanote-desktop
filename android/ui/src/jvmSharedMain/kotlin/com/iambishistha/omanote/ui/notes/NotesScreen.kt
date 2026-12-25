@@ -199,9 +199,8 @@ private fun FolderContents(model: NotesModel, row: NoteFolderRow, toasts: ToastQ
     val notes = model.notesIn(row)
     val summary = model.summary(row)
     val editing = notes.firstOrNull { it.id == editingId }
-    // Leaving the note being edited (back, or a tap outside it) saves it, as the web's outside click does.
-    var pendingBody by remember(editingId) { mutableStateOf<String?>(null) }
-    val leave = { editing?.let { model.save(it, pendingBody ?: it.body) } ?: Unit }
+    // Leaving the note being edited (back, or a tap outside it) closes its editor, which saves.
+    val leave = { model.editingId.value = null }
     val currentLeave by androidx.compose.runtime.rememberUpdatedState(leave)
     BackHandler(enabled = editing != null) { leave() }
     val fmt = { at: Long -> FOLDER_DATE.format(Instant.ofEpochMilli(at).atZone(zone)) }
@@ -234,7 +233,7 @@ private fun FolderContents(model: NotesModel, row: NoteFolderRow, toasts: ToastQ
         }
         items(notes, key = { it.id }) { note ->
             if (note.id == editingId) {
-                NoteInlineEditor(note.body, onAutosave = { model.autosave(note, it) }, onChange = { pendingBody = it })
+                NoteInlineEditor(note, model.noteEdits)
             } else {
                 NoteCard(
                     note,

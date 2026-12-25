@@ -32,7 +32,8 @@ interface CalendarAuth {
 sealed class CalendarTrouble(message: String) : Exception(message) {
     class SignInNeeded : CalendarTrouble("Google needs you to sign in again")
     class Offline : CalendarTrouble("Google Calendar can't be reached")
-    class SlowDown(val waitMs: Long) : CalendarTrouble("Google asked to wait")
+    /** [waitMs]: how long Google said, if it did. */
+    class SlowDown(val waitMs: Long?) : CalendarTrouble("Google asked to wait")
     /** The sync token has expired: read everything again. */
     class TokenExpired : CalendarTrouble("Google asked for a fresh start")
     class NotFound : CalendarTrouble("No longer in Google Calendar")
@@ -75,10 +76,10 @@ data class GoogleEvent(
 class GoogleCalendarApi(private val http: CalendarHttp, private val auth: CalendarAuth) {
     suspend fun primary(): GoogleCalendar = call("GET", "/calendars/primary", GoogleCalendar.serializer())
 
-    /** One page of the main calendar: what changed since [syncToken], or everything from [timeMin] on. */
-    suspend fun events(syncToken: String?, timeMin: String?, pageToken: String?): GoogleEvents = call(
+    /** One page of a calendar: what changed since [syncToken], or everything from [timeMin] on. */
+    suspend fun events(calendarId: String, syncToken: String?, timeMin: String?, pageToken: String?): GoogleEvents = call(
         "GET",
-        "/calendars/primary/events" + query("singleEvents" to "false", "maxResults" to "250", "syncToken" to syncToken, "timeMin" to timeMin.takeIf { syncToken == null }, "pageToken" to pageToken),
+        path(calendarId) + query("singleEvents" to "false", "maxResults" to "250", "syncToken" to syncToken, "timeMin" to timeMin.takeIf { syncToken == null }, "pageToken" to pageToken),
         GoogleEvents.serializer(),
     )
 
@@ -147,12 +148,12 @@ class GoogleCalendarApi(private val http: CalendarHttp, private val auth: Calend
         return when (reply.status) {
             in 200..299 -> reply.body
             401 -> throw CalendarTrouble.SignInNeeded()
-            403 -> throw if (SLOW.any { it in reply.body }) CalendarTrouble.SlowDown(wait ?: 60_000) else if ("insufficientPermissions" in reply.body) CalendarTrouble.SignInNeeded() else CalendarTrouble.Refused(403)
+            403 -> throw if (SLOW.any { it in reply.body }) CalendarTrouble.SlowDown(wait) else if ("insufficientPermissions" in reply.body) CalendarTrouble.SignInNeeded() else CalendarTrouble.Refused(403)
             404 -> throw CalendarTrouble.NotFound()
             409 -> throw CalendarTrouble.Exists()
             410 -> throw if ("syncToken=" in path) CalendarTrouble.TokenExpired() else CalendarTrouble.NotFound()
-            429 -> throw CalendarTrouble.SlowDown(wait ?: 60_000)
-            in 500..599 -> throw CalendarTrouble.SlowDown(wait ?: 60_000)
+            429 -> throw CalendarTrouble.SlowDown(wait)
+            in 500..599 -> throw CalendarTrouble.SlowDown(wait)
             else -> throw CalendarTrouble.Refused(reply.status)
         }
     }

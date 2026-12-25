@@ -1,6 +1,5 @@
 package com.iambishistha.omanote.desktop
 
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.iambishistha.omanote.OmanoteApp
@@ -35,7 +34,7 @@ class ScreenshotTest {
         for (theme in listOf("light", "dark")) {
             runBlocking { graph.userSettings.update { it.copy(themeMode = theme) } }
             for ((name, route) in routes) {
-                val scene = ImageComposeScene(480, 900, Density(1f)) { OmanoteApp(graph, DesktopHost(graph), startRoute = route) }
+                val scene = TestScene(480, 900, Density(1f)) { OmanoteApp(graph, DesktopHost(graph), startRoute = route) }
                 var image = scene.render(0)
                 repeat(8) { i -> Thread.sleep(150); image = scene.render((i + 1) * 100_000_000L) }
                 val file = File(out, "$name-$theme.png")
@@ -80,7 +79,7 @@ class ScreenshotTest {
     /** [clicks]: (x, y, right-click) pressed and released in order after the first frames, to open menus. */
     @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     private fun wide(graph: com.iambishistha.omanote.AppGraph, out: File, name: String, width: Int = 1280, clicks: List<Triple<Float, Float, Boolean>> = emptyList(), content: @androidx.compose.runtime.Composable () -> Unit) {
-        val scene = ImageComposeScene(width, 860, Density(1f)) {
+        val scene = TestScene(width, 860, Density(1f)) {
             androidx.compose.runtime.CompositionLocalProvider(
                 com.iambishistha.omanote.ui.shell.LocalContentMaxWidth provides 720.dp,
                 com.iambishistha.omanote.ui.shell.LocalSideNav provides true,

@@ -55,12 +55,14 @@ fun merge(
     contentDiffers: Boolean,
     keepsBoth: Boolean,
     rowId: String,
+    /** This device's copy was edited after its database was put back from an older one, so neither version has seen the other, whatever the vectors say. */
+    apart: Boolean = false,
 ): MergeResult {
     if (local == null) return MergeResult(MergeOutcome.TakeIncoming, incomingVector)
     // The same version (perhaps reached by two routes): keep it, knowing what both have seen.
     if (incoming == local) return MergeResult(MergeOutcome.KeepLocal, mergeVectors(localVector, incomingVector))
-    if (dominates(localVector, incomingVector)) return MergeResult(MergeOutcome.KeepLocal, localVector)
-    if (dominates(incomingVector, localVector)) return MergeResult(MergeOutcome.TakeIncoming, incomingVector)
+    if (!apart && dominates(localVector, incomingVector)) return MergeResult(MergeOutcome.KeepLocal, localVector)
+    if (!apart && dominates(incomingVector, localVector)) return MergeResult(MergeOutcome.TakeIncoming, incomingVector)
     val merged = mergeVectors(localVector, incomingVector)
     val incomingWins = newer(incoming, local)
     if (keepsBoth && contentDiffers) return MergeResult(MergeOutcome.KeepBoth(incomingWins, conflictCopyId(if (incomingWins) local else incoming, rowId)), merged)

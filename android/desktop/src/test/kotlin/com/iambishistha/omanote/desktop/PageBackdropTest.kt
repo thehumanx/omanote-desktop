@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Density
@@ -23,7 +22,7 @@ import org.junit.Test
 class PageBackdropTest {
     @Test fun theBackgroundStaysPutWhileThePageRises() {
         var page by mutableStateOf<Route.Page?>(null)
-        val scene = ImageComposeScene(400, 700, Density(1f)) {
+        val scene = TestScene(400, 700, Density(1f)) {
             PageLayer(
                 page,
                 beneath = { Box(Modifier.fillMaxSize().background(Color.Red)) },

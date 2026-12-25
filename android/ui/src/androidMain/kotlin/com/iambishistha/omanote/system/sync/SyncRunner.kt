@@ -14,6 +14,7 @@ import com.iambishistha.omanote.domain.Clock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -37,6 +38,11 @@ class SyncRunner(
     override val status: StateFlow<SyncStatus> = _status
     private val _connected = MutableStateFlow<Set<String>>(emptySet())
     override val connected: StateFlow<Set<String>> = _connected
+    private val _takesLinks = MutableStateFlow<Set<String>>(emptySet())
+    override val takesLinks: StateFlow<Set<String>> = _takesLinks
+    private val arrived = kotlinx.coroutines.channels.Channel<LinkIn>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    override val linksIn = arrived.receiveAsFlow()
+    override suspend fun openLink(peerId: String, url: String): Boolean = coordinator?.openLink(peerId, url) ?: false
 
     /** The paired devices, for Settings → Sync. */
     override val peers = db.sync().observePeers()
@@ -84,12 +90,14 @@ class SyncRunner(
                 connect = { found, peer -> TlsChannel.connect(identity, found.host, found.port, peer.certSha256) },
                 clock = clock::now,
                 files = files,
+                onOpenLink = { peer, url -> arrived.trySend(LinkIn(peer.name, url)) },
             )
             coordinator = c
             // On this job, so stopping it can't leave the coordinator running.
             c.start(this@coroutineScope)
             launch { c.status.collect { _status.value = it } }
             launch { c.connected.collect { _connected.value = it } }
+            launch { c.takesLinks.collect { _takesLinks.value = it } }
         }
     }
 
@@ -99,6 +107,7 @@ class SyncRunner(
         running?.cancel()
         running = null
         _connected.value = emptySet()
+        _takesLinks.value = emptySet()
         if (_status.value == SyncStatus.Syncing) _status.value = SyncStatus.Idle
     }
 
@@ -109,17 +118,22 @@ class SyncRunner(
 
     /** After a long time apart: whose copy wins on the next connection with [peerId]. */
     override fun choose(peerId: String, recopy: com.iambishistha.omanote.data.sync.Recopy) {
-        coordinator?.choose(peerId, recopy)
-        _status.value = SyncStatus.Idle
-        // Reconnect so the choice is used now; the coordinator keeps it across the restart.
-        coordinator?.let { c -> c.stop(); c.start(scope) }
+        val c = coordinator ?: return
+        scope.launch {
+            c.choose(peerId, recopy)
+            _status.value = SyncStatus.Idle
+            // Reconnect so the choice is used now.
+            c.stop()
+            c.start(scope)
+        }
     }
 
-    /** Stops syncing with [peerId] on this device; the other device finds out when it can't connect. */
+    /** Stops syncing with [peerId] on this device; the other is told if it's connected, or else can't connect any more. */
     override fun unpair(peerId: String) {
         scope.launch {
             com.iambishistha.omanote.data.transfer.cancelOpenFiles(db, repos, peerId)
             files?.tidy(peerId)
+            coordinator?.sayUnpaired(peerId)
             db.sync().deletePeer(peerId)
             restart()
         }

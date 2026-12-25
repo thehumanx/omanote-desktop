@@ -1,7 +1,7 @@
 package com.iambishistha.omanote.desktop.tags
 
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.text.AnnotatedString
 import com.iambishistha.omanote.ui.components.TAG_WASH
 import com.iambishistha.omanote.ui.components.hashtagAnnotated

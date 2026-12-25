@@ -1,10 +1,8 @@
 package com.iambishistha.omanote.ui.notes
 
 import com.iambishistha.omanote.data.note.NoteActions
-import com.iambishistha.omanote.data.note.NoteEdit
 import com.iambishistha.omanote.data.note.NoteFolderActions
 import com.iambishistha.omanote.data.repo.Repositories
-import com.iambishistha.omanote.data.todo.ActionError
 import com.iambishistha.omanote.domain.Clock
 import com.iambishistha.omanote.domain.Note
 import com.iambishistha.omanote.domain.NoteFolder
@@ -48,11 +46,13 @@ class NotesModel(
     @Suppress("UNUSED_PARAMETER") todayKey: StateFlow<String>,
     private val scope: CoroutineScope,
     private val onError: (String) -> Unit = {},
+    val noteEdits: NoteEdits = NoteEdits(actions, scope, onError),
 ) {
     private fun act(block: suspend () -> Unit) = scope.launch {
         try {
             block()
-        } catch (e: ActionError) {
+        } catch (e: Exception) {
+            if (!com.iambishistha.omanote.ui.components.isActionFailure(e)) throw e
             onError(com.iambishistha.omanote.ui.components.friendlyError(e))
         }
     }
@@ -106,21 +106,6 @@ class NotesModel(
         return NoteFolderSummary(created, updated, tags.size, links.size)
     }
 
-    /** Leaving the editor: written only if the body changed, so opening and closing doesn't count as an edit. */
-    fun save(note: Note, body: String) {
-        if (editingId.value == note.id) editingId.value = null
-        val trimmed = body.trim()
-        if (trimmed.isEmpty() || trimmed == note.body.trim()) return
-        act { actions.update(note.id, NoteEdit(body = trimmed, title = note.title, folderId = note.folderId, folderName = note.folderName)) }
-    }
-
-    /** Saving while still editing (a pause in typing): written if changed, and the editor stays open. */
-    fun autosave(note: Note, body: String) {
-        val trimmed = body.trim()
-        if (trimmed.isEmpty() || trimmed == note.body.trim()) return
-        act { actions.update(note.id, NoteEdit(body = trimmed, title = note.title, folderId = note.folderId, folderName = note.folderName)) }
-    }
-
     fun delete(note: Note, onDeleted: (String, () -> Unit) -> Unit) = act {
         actions.delete(note.id)
         onDeleted(note.title ?: note.body) { act { actions.restore(note.id) } }
@@ -138,7 +123,8 @@ class NotesModel(
     private suspend fun attempt(block: suspend () -> Unit): String? = try {
         block()
         null
-    } catch (e: ActionError) {
+    } catch (e: Exception) {
+        if (!com.iambishistha.omanote.ui.components.isActionFailure(e)) throw e
         com.iambishistha.omanote.ui.components.friendlyError(e)
     }
 }

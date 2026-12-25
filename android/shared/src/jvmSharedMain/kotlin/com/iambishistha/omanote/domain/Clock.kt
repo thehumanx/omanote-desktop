@@ -14,6 +14,6 @@ object SystemClock : Clock {
 }
 
 /** For tests: a clock that only moves when told to. */
-class FixedClock(var millis: Long, override val zone: ZoneId) : Clock {
+class FixedClock(var millis: Long, override var zone: ZoneId) : Clock {
     override fun now(): Long = millis
 }

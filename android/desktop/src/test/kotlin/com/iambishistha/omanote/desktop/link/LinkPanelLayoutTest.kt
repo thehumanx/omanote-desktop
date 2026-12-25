@@ -3,7 +3,7 @@ package com.iambishistha.omanote.desktop.link
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.ImageComposeScene
+import com.iambishistha.omanote.desktop.TestScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
@@ -25,8 +25,8 @@ class LinkPanelLayoutTest {
     private var app: Rect? = null
     private var page: Rect? = null
 
-    private fun layout(width: Int, panel: LinkPanelState, back: DesktopBackDispatcher = DesktopBackDispatcher(), extra: @androidx.compose.runtime.Composable () -> Unit = {}): ImageComposeScene =
-        ImageComposeScene(width, 800, Density(1f)) {
+    private fun layout(width: Int, panel: LinkPanelState, back: DesktopBackDispatcher = DesktopBackDispatcher(), extra: @androidx.compose.runtime.Composable () -> Unit = {}): TestScene =
+        TestScene(width, 800, Density(1f)) {
             CompositionLocalProvider(LocalDesktopBack provides back) {
                 DesktopWindowContent(
                     panel,
@@ -37,7 +37,7 @@ class LinkPanelLayoutTest {
         }
 
     /** Frames over [ms] milliseconds of the scene's clock, from [from]. */
-    private fun ImageComposeScene.run(from: Long = 0, ms: Long = 1_000): Long {
+    private fun TestScene.run(from: Long = 0, ms: Long = 1_000): Long {
         var t = from
         while (t <= from + ms * 1_000_000) { render(t); t += 16_000_000 }
         return t
@@ -47,7 +47,7 @@ class LinkPanelLayoutTest {
     @Test fun resizingPastTheSidebarsWidthKeepsThePage() {
         val panel = LinkPanelState().apply { open("https://example.com") }
         var built = 0
-        val s = ImageComposeScene(1400, 800, Density(1f)) {
+        val s = TestScene(1400, 800, Density(1f)) {
             DesktopWindowContent(panel, app = {}, page = { _, m ->
                 androidx.compose.runtime.remember { built++ }
                 Box(m.fillMaxSize())
@@ -153,7 +153,7 @@ class LinkPanelLayoutTest {
     }
 
     @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
-    private fun ImageComposeScene.mouse(type: androidx.compose.ui.input.pointer.PointerEventType, x: Float, pressed: Boolean) =
+    private fun TestScene.mouse(type: androidx.compose.ui.input.pointer.PointerEventType, x: Float, pressed: Boolean) =
         sendPointerEvent(
             type, androidx.compose.ui.geometry.Offset(x, 400f),
             buttons = androidx.compose.ui.input.pointer.PointerButtons(isPrimaryPressed = pressed),

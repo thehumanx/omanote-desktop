@@ -1,6 +1,6 @@
 package com.iambishistha.omanote.desktop.files
 
-import androidx.compose.ui.ImageComposeScene
+import com.iambishistha.omanote.desktop.TestScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerButtons
@@ -84,7 +84,7 @@ class FilesScreensTest {
         shot(graph, "chooser", Route.Files)
         graph.sendFiles.dismiss()
         for (dark in listOf(false, true)) {
-            val scene = ImageComposeScene(700, 420, Density(1f)) { com.iambishistha.omanote.ui.theme.OmanoteTheme(dark = dark) { com.iambishistha.omanote.ui.files.DropHint(3) } }
+            val scene = TestScene(700, 420, Density(1f)) { com.iambishistha.omanote.ui.theme.OmanoteTheme(dark = dark) { com.iambishistha.omanote.ui.files.DropHint(3) } }
             File(out, "drop-$dark.png").writeBytes(scene.render(0).encodeToData(EncodedImageFormat.PNG)!!.bytes)
             scene.close()
         }
@@ -94,7 +94,7 @@ class FilesScreensTest {
 
     @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     private fun shot(graph: com.iambishistha.omanote.AppGraph, name: String, route: Route, width: Int = 1200, click: Offset? = null, hover: Offset? = null) {
-        val scene = ImageComposeScene(width, 900, Density(1f)) {
+        val scene = TestScene(width, 900, Density(1f)) {
             androidx.compose.runtime.CompositionLocalProvider(LocalContentMaxWidth provides 720.dp, LocalSideNav provides (width > 700)) {
                 com.iambishistha.omanote.platform.OverlayArea { OmanoteApp(graph, DesktopHost(graph), startRoute = route) }
             }

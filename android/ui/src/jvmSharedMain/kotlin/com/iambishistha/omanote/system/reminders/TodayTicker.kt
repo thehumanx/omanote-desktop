@@ -30,11 +30,14 @@ class TodayTicker(private val clock: Clock, zoneChanges: Flow<Unit>, scope: Coro
             merge(flowOf(Unit), zoneChanges).collectLatest {
                 while (true) {
                     key.value = current()
-                    delay(millisToNextMidnight())
+                    // Checked each minute too: a delay stops while a computer sleeps, and the date doesn't.
+                    delay(minOf(millisToNextMidnight(), CHECK_MS))
                 }
             }
         }
     }
+
+    private companion object { const val CHECK_MS = 60_000L }
 
     private fun current() = toDateKey(clock.now(), clock.zone)
 

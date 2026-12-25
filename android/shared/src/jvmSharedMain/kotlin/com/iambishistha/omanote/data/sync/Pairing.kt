@@ -2,6 +2,9 @@ package com.iambishistha.omanote.data.sync
 
 import com.iambishistha.omanote.data.db.OmanoteDb
 import com.iambishistha.omanote.data.repo.Repositories
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -60,7 +63,7 @@ private fun decodePair(frame: ByteArray) = PairJson.decodeFromString(PairMsg.ser
  * scans it and [accept]s, connecting only to the certificate in the code and proving it saw the
  * code. Both then store each other's certificate; from then on only those certificates sync.
  */
-class Pairing(private val db: OmanoteDb, private val repos: Repositories, private val identity: DeviceIdentity, private val clock: () -> Long) {
+class Pairing(private val db: OmanoteDb, private val repos: Repositories, private val identity: DeviceIdentity, private val clock: () -> Long, private val answerMs: Long = 10_000) {
     /** An offer being shown: [awaitPaired] waits for the device that scans it. */
     inner class Open internal constructor(val offer: PairOffer, private val server: TlsServer, private val shownAt: Long) {
         /**
@@ -74,7 +77,7 @@ class Pairing(private val db: OmanoteDb, private val repos: Repositories, privat
                 val incoming = runCatching { server.accept() }.getOrElse { return PairResult.Failed(it.message ?: "Stopped") }
                 val (channel, sha) = runCatching { incoming.open() }.getOrNull() ?: continue
                 try {
-                    val hello = channel.receive()?.let(::decodePair) as? PairMsg.Hello ?: continue
+                    val hello = channel.receiveSoon()?.let(::decodePair) as? PairMsg.Hello ?: continue
                     if (clock() - shownAt > PAIR_CODE_VALID_MS) {
                         channel.send(PairMsg.Refused.encode())
                         return PairResult.Refused
@@ -112,7 +115,7 @@ class Pairing(private val db: OmanoteDb, private val repos: Repositories, privat
             .getOrElse { return PairResult.Failed("Couldn't reach ${offer.name}. Are both on the same Wi-Fi?") }
         try {
             channel.send(PairMsg.Hello(offer.code, repos.sync.deviceId(), repos.sync.deviceName()).encode())
-            return when (val reply = channel.receive()?.let(::decodePair)) {
+            return when (val reply = channel.receiveSoon()?.let(::decodePair)) {
                 is PairMsg.Welcome -> {
                     db.sync().upsertPeer(PeerEntity(offer.deviceId, reply.name, offer.certSha256, (channel as TlsFrameChannel).peerCertificateDer, pairedAt = clock()))
                     PairResult.Paired(reply.name)
@@ -125,6 +128,13 @@ class Pairing(private val db: OmanoteDb, private val repos: Repositories, privat
         } finally {
             channel.close()
         }
+    }
+
+    /** The next frame, or null when the other device says nothing for [answerMs]: one that goes quiet can't hold up pairing. */
+    private suspend fun FrameChannel.receiveSoon(): ByteArray? = coroutineScope {
+        // A read waits on the socket, so only closing it ends the wait.
+        val limit = launch { delay(answerMs); close() }
+        try { receive() } finally { limit.cancel() }
     }
 
     private fun newCode(): String {

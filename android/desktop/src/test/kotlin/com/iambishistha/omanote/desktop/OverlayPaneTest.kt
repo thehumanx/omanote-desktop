@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -31,7 +30,7 @@ import org.junit.Test
 /** omanote's menus and dialogs stay in omanote's pane when a page is open beside it. */
 class OverlayPaneTest {
     private fun render(content: @Composable () -> Unit) {
-        val scene = ImageComposeScene(1200, 800, Density(1f)) {
+        val scene = TestScene(1200, 800, Density(1f)) {
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.width(600.dp).fillMaxHeight()) { OverlayArea { content() } }
                 Box(Modifier.width(600.dp).fillMaxHeight())
@@ -72,7 +71,7 @@ class OverlayPaneTest {
         PointerAnchor.at = Offset.Unspecified
         var menu: Rect? = null
         var show by androidx.compose.runtime.mutableStateOf(false)
-        val scene = ImageComposeScene(1200, 800, Density(1f)) {
+        val scene = TestScene(1200, 800, Density(1f)) {
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.width(600.dp).fillMaxHeight()) {
                     OverlayArea {
@@ -113,7 +112,7 @@ class OverlayPaneTest {
         val window = com.iambishistha.omanote.platform.OverlayStack()
         val other = com.iambishistha.omanote.platform.OverlayStack()
         var shown: Rect? = null
-        val scene = ImageComposeScene(600, 800, Density(1f)) {
+        val scene = TestScene(600, 800, Density(1f)) {
             OverlayArea(window) {}
             Box(Modifier.size(1.dp)) {
                 OverlayArea(other) {

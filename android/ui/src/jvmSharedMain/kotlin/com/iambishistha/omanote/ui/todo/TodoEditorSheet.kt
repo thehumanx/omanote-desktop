@@ -120,9 +120,10 @@ fun TodoEditorSheet(
     if (todo.status == "done") {
         EditorPanel(title = "Completed todo", folder = choiceFor(folderName.orEmpty()), onDismiss = onClose, onSave = null) {
             Row(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 20.dp, bottom = 20.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TodoCheckmark(checked = true, onClick = { onToggle(todo) })
-                Column(Modifier.weight(1f).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(todo.title, color = c.inkMuted, fontSize = 16.sp, textDecoration = TextDecoration.LineThrough)
+                val firstLine = rememberFirstLine()
+                TodoCheckmark(checked = true, onClick = { onToggle(todo) }, modifier = onFirstLine(16.sp, firstLine))
+                Column(Modifier.weight(1f).alignBy(androidx.compose.ui.layout.FirstBaseline).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(todo.title, color = c.inkMuted, fontSize = 16.sp, textDecoration = TextDecoration.LineThrough, onTextLayout = firstLine.onTextLayout)
                     val chip = formatDueChip(todo.dueDateKey, todo.dueTime, selectedDateKey, todo.createdDateKey)
                     if (chip.isNotEmpty()) Text(chip, Modifier.clip(RoundedCornerShape(Radius.appBadge)).background(c.surfaceMuted).padding(horizontal = 8.dp, vertical = 2.dp), color = c.inkMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     val completed = formatCompletedAt(todo.completedAt, zone)
@@ -132,7 +133,7 @@ fun TodoEditorSheet(
                             Text(completed, color = c.inkMuted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         }
                     }
-                    if (inCalendar?.meeting == true) com.iambishistha.omanote.ui.calendar.MeetingDetailRows(todo, Modifier.padding(top = 8.dp))
+                    if (inCalendar?.meeting == true) com.iambishistha.omanote.ui.calendar.MeetingDetailRows(todo, inCalendar.zone, Modifier.padding(top = 8.dp))
                 }
             }
         }
@@ -142,7 +143,8 @@ fun TodoEditorSheet(
     val initialFolder = folderName
         ?: folders.firstOrNull { it.name.lowercase() == "others" }?.name ?: folders.firstOrNull()?.name ?: ""
     var title by remember(todo.id) { mutableStateOf(todo.title) }
-    var whenText by remember(todo.id) { mutableStateOf(formatNaturalLanguageDueInput(todo.dueDateKey ?: selectedDateKey, todo.dueTime, now, zone)) }
+    val initialWhen = remember(todo.id) { formatNaturalLanguageDueInput(todo.dueDateKey ?: selectedDateKey, todo.dueTime, now, zone) }
+    var whenText by remember(todo.id) { mutableStateOf(initialWhen) }
     var folderText by remember(todo.id) { mutableStateOf(initialFolder) }
     val initialRepeat = remember(todo.id) {
         todo.recurrence?.let { ruleToEditablePhrase(it) } ?: todo.reminderEveryMinutes?.let { "every $it minutes" } ?: ""
@@ -160,7 +162,10 @@ fun TodoEditorSheet(
             return
         }
         val dueWhen = whenText.trim()
-        val parsedDue = if (dueWhen.isNotEmpty()) parseNaturalLanguageDueInput(dueWhen, now, zone) else null
+        val parsedDue = if (dueWhen.isNotEmpty()) parseNaturalLanguageDueInput(dueWhen, now, zone)?.let {
+            // Untouched, it keeps its day: "tomorrow" is another one when midnight has passed meanwhile.
+            if (dueWhen == initialWhen.trim()) it.copy(dateKey = todo.dueDateKey ?: selectedDateKey, time = todo.dueTime) else it
+        } else null
         if (dueWhen.isNotEmpty() && parsedDue == null) {
             error = "Couldn't read that date. Try tomorrow 9pm or in 5 days."
             return
@@ -217,11 +222,13 @@ fun TodoEditorSheet(
         canSave = title.isNotBlank(),
         folders = folders.map { FolderChoice(it.name, it.name, it.icon, it.color, it.pinned == true) },
         onPickFolder = { folderText = it },
+        edits = listOf(title, whenText, folderText, repeatText),
     ) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 20.dp, bottom = 20.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-                TodoCheckmark(checked = false, onClick = { onToggle(todo) }, modifier = Modifier.padding(start = 0.dp))
-                Field(title, { title = it; error = "" }, "Todo title", "Todo title", 16.sp, c.ink, Modifier.weight(1f).padding(top = 4.dp).focusRequester(titleFocus), singleLine = false)
+                val firstLine = rememberFirstLine()
+                TodoCheckmark(checked = false, onClick = { onToggle(todo) }, modifier = onFirstLine(16.sp, firstLine))
+                Field(title, { title = it; error = "" }, "Todo title", "Todo title", 16.sp, c.ink, Modifier.weight(1f).alignBy(androidx.compose.ui.layout.FirstBaseline).padding(top = 4.dp).focusRequester(titleFocus), singleLine = false, onTextLayout = firstLine.onTextLayout)
             }
             Column(Modifier.padding(start = 8.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Field(whenText, { whenText = it; error = "" }, "Todo due date", "Tomorrow 9:30pm, 1 hour later, 5 days later", 15.sp, c.inkFaint, Modifier.fillMaxWidth())
@@ -250,7 +257,7 @@ fun TodoEditorSheet(
                         OButton(label, { whenText = value; error = "" }, variant = if (whenText.trim().lowercase() == value) ButtonVariant.Default else ButtonVariant.Soft)
                     }
                 }
-                if (inCalendar?.meeting == true) com.iambishistha.omanote.ui.calendar.MeetingDetailRows(todo, Modifier.padding(top = 4.dp))
+                if (inCalendar?.meeting == true) com.iambishistha.omanote.ui.calendar.MeetingDetailRows(todo, inCalendar.zone, Modifier.padding(top = 4.dp))
             }
         }
         inCalendar?.line?.let { com.iambishistha.omanote.ui.calendar.InCalendarLine(it) }
@@ -268,6 +275,7 @@ private fun Field(
     color: androidx.compose.ui.graphics.Color,
     modifier: Modifier,
     singleLine: Boolean = true,
+    onTextLayout: (androidx.compose.ui.text.TextLayoutResult) -> Unit = {},
 ) {
     val c = Omanote.colors
     var focused by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -277,6 +285,7 @@ private fun Field(
         value = value,
         onValueChange = onChange,
         singleLine = singleLine,
+        onTextLayout = onTextLayout,
         textStyle = TextStyle(color = color, fontSize = size, lineHeight = 24.sp, fontFamily = androidx.compose.material3.MaterialTheme.typography.bodyLarge.fontFamily),
         cursorBrush = SolidColor(c.ink),
         modifier = Modifier.typing().then(modifier)

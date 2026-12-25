@@ -115,7 +115,7 @@ fun ComposerPanel(
                 Modifier
                     .fillMaxSize()
                     .alpha(1f - enter.value)
-                    .background(Color.Black.copy(alpha = 0.35f))
+                    .background(Color.Black.copy(alpha = com.iambishistha.omanote.ui.components.SCRIM))
                     .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
             )
             // The space the panel may use: above the keyboard and the system bars.
@@ -179,7 +179,12 @@ fun ComposerPanel(
                                         rememberDraggableState { delta -> scope.launch { drag.snapTo((drag.value + delta).coerceAtLeast(0f)) } },
                                         Orientation.Vertical,
                                         onDragStopped = { velocity ->
-                                            if (drag.value > dismissPx || velocity > 1200f) onDismiss() else drag.animateTo(0f, tween(Motion.BASE, easing = Motion.EaseOut))
+                                            if (drag.value > dismissPx || velocity > 1200f) {
+                                                onDismiss()
+                                                // Still here after that: a save was refused, so the panel goes back up.
+                                                kotlinx.coroutines.delay(CLOSED_BY_MS)
+                                            }
+                                            drag.animateTo(0f, tween(Motion.BASE, easing = Motion.EaseOut))
                                         },
                                     )
                                     .padding(top = 10.dp, bottom = 8.dp),
@@ -244,3 +249,6 @@ internal fun composerRiseOffset(enter: Float, roomPx: Int): Float = enter * room
 
 /** The panel's opacity at [enter]: fully there a third of the way in, as a lifted folder is. */
 internal fun composerRiseAlpha(enter: Float): Float = ((1f - enter) * 3f).coerceIn(0f, 1f)
+
+/** By when a panel dragged down to close has gone. */
+private const val CLOSED_BY_MS = 500L

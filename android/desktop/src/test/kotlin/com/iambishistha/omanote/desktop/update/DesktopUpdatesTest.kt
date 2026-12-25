@@ -44,7 +44,7 @@ class DesktopUpdatesTest {
         assertEquals(1, installed.size)
     }
 
-    private fun updates(scope: TestScope, downloads: MutableList<Int>, verify: (File, ReleaseAsset) -> Boolean, installed: MutableList<File>, exits: MutableList<List<String>?>): DesktopUpdates {
+    private fun updates(scope: TestScope, downloads: MutableList<Int>, verify: (File, ReleaseAsset) -> Boolean, installed: MutableList<File>, exits: MutableList<List<String>?>, unsaved: suspend () -> String? = { null }): DesktopUpdates {
         val release = Release("1.0.1", "notes", mapOf("linux-appimage" to ReleaseAsset("https://x/f", 1, "00")))
         return DesktopUpdates(
             check = { UpdateState.Available(release, release.assets.getValue("linux-appimage")) },
@@ -54,7 +54,23 @@ class DesktopUpdatesTest {
             syncBusy = MutableStateFlow(false),
             scope = scope,
             exit = { exits += it },
+            unsaved = unsaved,
         )
+    }
+
+    @Test fun anUpdateWaitsForTextThatCantBeSaved() = runTest(StandardTestDispatcher()) {
+        val installed = mutableListOf<File>()
+        val exits = mutableListOf<List<String>?>()
+        var why: String? = "This note is too long to save."
+        val u = updates(this as TestScope, mutableListOf(), { _, _ -> true }, installed, exits) { why }
+        u.checkNow(); advanceUntilIdle()
+        u.install(); advanceUntilIdle()
+        assertEquals(UpdateState.Failed("This note is too long to save. Then update again."), u.state.value)
+        assertEquals(0, installed.size + exits.size)
+        why = null
+        u.checkNow(); advanceUntilIdle()
+        u.install(); advanceUntilIdle()
+        assertEquals(1, exits.size)
     }
 
     @Test fun aDoubleClickDownloadsOnce() = runTest(StandardTestDispatcher()) {

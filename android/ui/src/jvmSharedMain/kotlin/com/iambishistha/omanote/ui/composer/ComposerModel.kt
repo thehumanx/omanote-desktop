@@ -24,6 +24,7 @@ import com.iambishistha.omanote.domain.normalizeLinkUrl
 import com.iambishistha.omanote.domain.parseEventDraftInput
 import com.iambishistha.omanote.data.note.NoteActions
 import com.iambishistha.omanote.domain.Note
+import kotlinx.coroutines.flow.collectLatest
 import com.iambishistha.omanote.domain.NoteFolder
 import com.iambishistha.omanote.domain.hasMeaningfulNoteInput
 import com.iambishistha.omanote.domain.isUncategorizedFolderName
@@ -76,10 +77,20 @@ class ComposerModel(
     /** Where the draft survives closing and process death; null in tests that don't care. */
     private val drafts: ComposerDraftStore? = null,
 ) {
+    private fun draft() = ComposerDraft(mode, lines.map { it.text }, noteBody(), eventLines.map { it.text }, bookmarkUrl)
+
+    /** Stores the draft whenever typing pauses, so a crash or a flat battery doesn't take it. */
+    suspend fun keepDraft() {
+        if (drafts != null) androidx.compose.runtime.snapshotFlow { draft() }.collectLatest {
+            kotlinx.coroutines.delay(1_000)
+            persistDraft()
+        }
+    }
+
     /** Stores what the composer holds, or clears the store when every mode is blank. */
     fun persistDraft() {
         val store = drafts ?: return
-        val draft = ComposerDraft(mode, lines.map { it.text }, noteBody(), eventLines.map { it.text }, bookmarkUrl)
+        val draft = draft()
         val blank = draft.todoLines.all { it.isBlank() } && !hasMeaningfulNoteInput(draft.noteMarkdown) && draft.eventLines.all { it.isBlank() } && draft.bookmarkUrl.isBlank()
         if (blank) store.clear() else store.write(draft)
     }
@@ -91,6 +102,15 @@ class ComposerModel(
     fun openIn(next: DraftMode) {
         mode = next
         slot = null
+        if (next == DraftMode.EVENT) startEvents()
+    }
+
+    /**
+     * "Now", for an event with no time of its own, is when it's written: the composer can sit open,
+     * or closed, for hours before. A line already there keeps the time it was started.
+     */
+    fun startEvents() {
+        if (eventLines.all { it.text.isBlank() }) eventStartedAt = clock.now()
     }
 
     /** The day and time picked in the week: new todos go there unless their own words say otherwise. */
@@ -145,6 +165,7 @@ class ComposerModel(
     /** Event mode's lines, each parsed from the moment the mode opened (eventStartedAtRef). */
     val eventLines = mutableStateListOf(DraftLine())
     var eventStartedAt by mutableStateOf(clock.now())
+        private set
 
     /** Bookmark mode: the link, and its category (readLastBookmarkCategory; blank is the first category). */
     var bookmarkUrl by mutableStateOf("")

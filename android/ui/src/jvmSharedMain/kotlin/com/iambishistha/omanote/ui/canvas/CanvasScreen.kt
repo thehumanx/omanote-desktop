@@ -1,10 +1,10 @@
 package com.iambishistha.omanote.ui.canvas
 
+import androidx.compose.foundation.lazy.itemsIndexed
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.iambishistha.omanote.ui.components.ShowAtTop
 import com.iambishistha.omanote.ui.tour.tourAnchor
-import com.iambishistha.omanote.ui.hints.hintAnchor
 
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.iambishistha.omanote.ui.components.quickReturn
@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.animation.core.animateFloatAsState
 import com.iambishistha.omanote.ui.components.LocalClock
 import com.iambishistha.omanote.ui.bookmarks.BookmarkEditorSheet
@@ -23,27 +22,22 @@ import com.iambishistha.omanote.ui.bookmarks.BookmarkCard
 import com.iambishistha.omanote.ui.pages.ContinueLine
 import com.iambishistha.omanote.domain.FolderTarget
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import com.iambishistha.omanote.ui.components.edgeDissolve
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -73,7 +67,6 @@ import com.iambishistha.omanote.ui.shell.SystemNotice
 import com.iambishistha.omanote.ui.shell.ToastQueue
 import com.iambishistha.omanote.ui.theme.Motion
 import com.iambishistha.omanote.ui.theme.Omanote
-import com.iambishistha.omanote.ui.theme.Radius
 import com.iambishistha.omanote.ui.todo.RecurringDeleteDialog
 import com.iambishistha.omanote.ui.todo.TodoEditorSheet
 import com.iambishistha.omanote.ui.todo.TodoRow
@@ -139,7 +132,7 @@ fun CanvasScreen(
     // (a page sliding in beside it).
     Box(Modifier.fillMaxSize()) {
         // Lazy, so a long day draws only what's on screen (a 650-item day cost 8.6 ms of drawing
-        // per frame as a scrolling column, docs/perf-baseline-2026-12-13.md).
+        // per frame as a scrolling column, docs/archive/perf-baseline-2026-12-13.md).
         val list = androidx.compose.foundation.lazy.rememberLazyListState()
         com.iambishistha.omanote.platform.ScrollProbe("canvas", list)
         val rows = remember(state.groups) { feedRows(state.groups) }
@@ -288,7 +281,8 @@ fun CanvasScreen(
     }
 
     prompt?.let {
-        RecurringDeleteDialog(it.title, onThisDay = { model.deleteScope("day") }, onThisAndFuture = { model.deleteScope("future") }, onAll = { model.deleteScope("all") }, onClose = { model.recurringDelete.value = null })
+        val deleted = { title: String, undo: () -> Unit -> toasts.showDeleted("todo", title, undo) }
+        RecurringDeleteDialog(it.title, onThisDay = { model.deleteScope("day", onDeleted = deleted) }, onThisAndFuture = { model.deleteScope("future", onDeleted = deleted) }, onAll = { model.deleteScope("all", onDeleted = deleted) }, onClose = { model.recurringDelete.value = null })
     }
     editing?.let { todo ->
         TodoEditorSheet(
@@ -356,7 +350,7 @@ private fun CanvasArtifact(
         )
         is FeedItem.NoteItem -> CanvasNoteBlock(
             item.note,
-            onSave = model::saveNote,
+            edits = model.noteEdits,
             onDelete = { n -> model.deleteNote(n) { title, undo -> toasts.showDeleted("note", title, undo) } },
             onEditingChange = onEditingChange,
         )
@@ -474,15 +468,25 @@ private fun OverdueRows(
 ) {
     todos.forEachIndexed { i, todo ->
         if (i > 0) DottedRule()
-        TodoRow(
-            todo, todayKey, todayKey,
-            onToggle = onToggle, onOpenEditor = onOpenEditor, onDelete = onDelete,
-            // One day of a series can't be moved on its own; tick it or open the series.
-            onReschedule = if (todo.recurrence != null) null else onReschedule,
-            missed = todo.recurrence != null,
-        )
+        OverdueRow(todo, todayKey, onToggle, onOpenEditor, onDelete, onReschedule)
     }
 }
+
+@Composable
+private fun OverdueRow(
+    todo: Todo,
+    todayKey: String,
+    onToggle: (Todo) -> Unit,
+    onOpenEditor: (Todo) -> Unit,
+    onDelete: (Todo) -> Unit,
+    onReschedule: (Todo, com.iambishistha.omanote.ui.todo.RescheduleTarget) -> Unit,
+) = TodoRow(
+    todo, todayKey, todayKey,
+    onToggle = onToggle, onOpenEditor = onOpenEditor, onDelete = onDelete,
+    // One day of a series can't be moved on its own; tick it or open the series.
+    onReschedule = if (todo.recurrence != null) null else onReschedule,
+    missed = todo.recurrence != null,
+)
 
 /**
  * Every overdue todo, for sorting through a long list at once: each row works as on the canvas,
@@ -515,8 +519,8 @@ private fun OverdueSheet(
                 com.iambishistha.omanote.ui.components.OButton("Tick all", { confirmingTick = true }, Modifier.testTag("overdue-tick-all"), variant = com.iambishistha.omanote.ui.components.ButtonVariant.Soft, icon = Phosphor.Checks)
             }
         }
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp)) {
-            OverdueRows(overdue, todayKey, onToggle, onOpenEditor, onDelete, onReschedule)
+        androidx.compose.foundation.lazy.LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp)) {
+            itemsIndexed(overdue, key = { _, todo -> todo.id }) { i, todo -> Column { if (i > 0) DottedRule(); OverdueRow(todo, todayKey, onToggle, onOpenEditor, onDelete, onReschedule) } }
         }
     }
     if (confirmingTick) {

@@ -2,6 +2,9 @@ package com.iambishistha.omanote.platform
 
 import android.content.SharedPreferences
 import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.Properties
 
 /**
@@ -38,7 +41,13 @@ class FilePreferences(private val file: File) : SharedPreferences {
         override fun commit(): Boolean = synchronized(this@FilePreferences) {
             if (clearAll) props.clear()
             for ((k, v) in changes) if (v == null) props.remove(k) else props.setProperty(k, v)
-            runCatching { file.parentFile?.mkdirs(); file.outputStream().use { props.store(it, null) } }.isSuccess
+            runCatching {
+                file.parentFile?.mkdirs()
+                // Written beside it, then swapped in: a full disk or a power cut leaves the old settings, not half a file.
+                val next = File(file.path + ".new")
+                FileOutputStream(next).use { props.store(it, null); it.fd.sync() }
+                Files.move(next.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            }.isSuccess
         }
     }
 }

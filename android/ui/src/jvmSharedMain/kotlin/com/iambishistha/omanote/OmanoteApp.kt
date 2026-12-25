@@ -577,7 +577,7 @@ private fun intoFolder(graph: AppGraph, target: com.iambishistha.omanote.domain.
 private fun OpenPage(graph: AppGraph, id: String, beside: Boolean, onClose: () -> Unit) {
     val (pageModel, pageScope) = remember(id) { graph.openPage(id) }
     // However the page is left (back, close, another page, a notification opening something else), its last edit is saved before its scope ends.
-    DisposableEffect(id) { onDispose { pageModel.flushDetached().invokeOnCompletion { pageScope.cancel() } } }
+    DisposableEffect(id) { onDispose { graph.closePage(pageModel, pageScope) } }
     if (beside) PageScreen(pageModel, graph.toasts, onClose = onClose, beside = true)
     else androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
         androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.widthIn(max = com.iambishistha.omanote.ui.shell.LocalContentMaxWidth.current).fillMaxSize()) {

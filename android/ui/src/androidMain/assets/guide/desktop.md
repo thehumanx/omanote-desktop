@@ -29,13 +29,13 @@ The sidebar lists every section (Todos and Events with how many are open or comi
 - **Pinned links:** on a bookmark's **⋯** menu, or the pin in an open link's bar, choose **Pin to sidebar**. It shows with its site's icon; choose it to open the link, or its **✕** to unpin it.
 - **List or Tiles:** Settings → **Sidebar** shows the sections as a list, or as a grid of tiles at the top that leaves more room for tabs.
 
-Open tabs and pinned links belong to this computer: they don't sync to your other devices.
+Open tabs and pinned links belong to this computer: they don't sync to your other devices. To carry on with a link on your phone, use **Open on** in its bar.
 
 The sidebar shrinks to its icons by itself only when a folder is open in Todos, Notes or Bookmarks and the window is too narrow for both. Close the folder and it comes back. In a very narrow window it gives way to the phone's layout.
 
 ## Pages, folders and links beside you
 
-A page opens beside the screen you're on, so the sidebar and your sections stay in reach. Its **✕** or Esc closes it. A folder you open on the canvas, and a #tag you click, open there too, with their actions at the top right; with a folder open, the composer starts in it. In a window too narrow for both, a folder rises over the canvas instead and a tag opens in Tags. A link you click opens in a panel on the right. For either one, drag the gap between them to make a side wider, or double-click it to reset. The link's bar has **Back** and **Forward**, **Copy link**, **Pin to sidebar**, which keeps the link in the sidebar (it doesn't save it as a bookmark), and **Open in browser**; rest the pointer on a button to see its name. Hold **Back** or **Forward**, or right-click it, to see the pages behind or ahead and jump straight to one. A line along the bar's foot shows a page still loading. While a link is open and not pinned, it shows at the top of **Open** with its own **✕**.
+A page opens beside the screen you're on, so the sidebar and your sections stay in reach. Its **✕** or Esc closes it. A folder you open on the canvas, and a #tag you click, open there too, with their actions at the top right; with a folder open, the composer starts in it. In a window too narrow for both, a folder rises over the canvas instead and a tag opens in Tags. A link you click opens in a panel on the right. For either one, drag the gap between them to make a side wider, or double-click it to reset. The link's bar has **Back** and **Forward**, **Copy link**, **Pin to sidebar**, which keeps the link in the sidebar (it doesn't save it as a bookmark), **Open on** a device you've paired, and **Open in browser**; rest the pointer on a button to see its name. Hold **Back** or **Forward**, or right-click it, to see the pages behind or ahead and jump straight to one. A line along the bar's foot shows a page still loading. While a link is open and not pinned, it shows at the top of **Open** with its own **✕**.
 
 ## Saving from your browser
 

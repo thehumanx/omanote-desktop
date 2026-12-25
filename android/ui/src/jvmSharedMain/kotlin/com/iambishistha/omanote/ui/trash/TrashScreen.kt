@@ -1,7 +1,7 @@
 package com.iambishistha.omanote.ui.trash
 
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -138,16 +137,14 @@ fun TrashScreen(model: TrashModel, toasts: ToastQueue) {
                 )
             }
         } else {
-            // One bordered card, like Settings' (30 days of deletions is a short list).
-            item {
-                val shape = RoundedCornerShape(SurfaceRadius)
-                Column(Modifier.fillMaxWidth().clip(shape).background(c.surface).border(1.dp, c.line, shape)) {
-                    list.forEachIndexed { i, e ->
-                        androidx.compose.runtime.key(e.kind.name + e.id) {
-                            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
-                            TrashRow(e, now, clock.zone) { picked = e }
-                        }
-                    }
+            // One bordered card, like Settings', drawn a row at a time: the line behind each row shows
+            // as its edges and as the rule under it.
+            itemsIndexed(list, key = { _, e -> e.kind.name + e.id }) { i, e ->
+                val top = if (i == 0) SurfaceRadius else 0.dp
+                val bottom = if (i == list.lastIndex) SurfaceRadius else 0.dp
+                fun round(by: androidx.compose.ui.unit.Dp) = RoundedCornerShape((top - by).coerceAtLeast(0.dp), (top - by).coerceAtLeast(0.dp), (bottom - by).coerceAtLeast(0.dp), (bottom - by).coerceAtLeast(0.dp))
+                Box(Modifier.fillMaxWidth().clip(round(0.dp)).background(c.canvas).background(c.line).padding(start = 1.dp, end = 1.dp, top = if (i == 0) 1.dp else 0.dp, bottom = 1.dp)) {
+                    Box(Modifier.clip(round(1.dp)).background(c.canvas).background(c.surface)) { TrashRow(e, now, clock.zone) { picked = e } }
                 }
             }
         }

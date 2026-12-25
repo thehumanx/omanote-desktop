@@ -2,7 +2,6 @@ package com.iambishistha.omanote.ui.pages
 
 import com.iambishistha.omanote.data.page.PageActions
 import com.iambishistha.omanote.data.repo.Repositories
-import com.iambishistha.omanote.data.todo.ActionError
 import com.iambishistha.omanote.domain.Page
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
@@ -35,7 +34,8 @@ class PagesModel(
     private fun act(block: suspend () -> Unit) = scope.launch {
         try {
             block()
-        } catch (e: ActionError) {
+        } catch (e: Exception) {
+            if (!com.iambishistha.omanote.ui.components.isActionFailure(e)) throw e
             onError(com.iambishistha.omanote.ui.components.friendlyError(e))
         }
     }

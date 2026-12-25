@@ -53,6 +53,8 @@ class CalendarSync(
     private val doing = MutableStateFlow<CalendarStatus>(CalendarStatus.Idle)
     /** Google asked not to be called before this. */
     @Volatile private var notBefore = 0L
+    /** How many times in a row it was busy without saying for how long: each wait is twice the last, up to an hour. */
+    private var busy = 0
 
     val settings: Flow<CalendarSettings> = state.flow.distinctUntilChanged()
     val status: StateFlow<CalendarStatus> = doing
@@ -121,19 +123,20 @@ class CalendarSync(
                 if (ticked.isNotEmpty()) todos.notifyChanged(ticked)
                 soon(untilNext)
             }
-            if (google && trouble == null) trouble = talk { soon(push.run(account)) }
+            if (google && trouble == null) trouble = talk { soon(push.run(account)); pull.watchOmanote() }
+            if (google && trouble == null) busy = 0
             if (google && trouble == null) state.set(CalendarStateStore.LAST, clock.now().toString())
         } finally {
             doing.value = if (trouble == null || trouble is CalendarTrouble.SignInNeeded) CalendarStatus.Idle else CalendarStatus.Waiting
         }
-        if (trouble is CalendarTrouble.SlowDown) soon(trouble.waitMs)
+        if (trouble is CalendarTrouble.SlowDown) soon(notBefore - clock.now())
         next
     }
 
     private suspend fun talk(block: suspend () -> Unit): CalendarTrouble? = try {
         block(); null
     } catch (e: CalendarTrouble) {
-        if (e is CalendarTrouble.SlowDown) notBefore = clock.now() + e.waitMs
+        if (e is CalendarTrouble.SlowDown) notBefore = clock.now() + (e.waitMs ?: (60_000L shl minOf(busy++, 6)).coerceAtMost(3_600_000L))
         if (e is CalendarTrouble.SignInNeeded) state.set(CalendarStateStore.SIGN_IN, "1")
         // The omanote calendar may have gone: look for it again next time.
         if (e is CalendarTrouble.NotFound) state.set(CalendarStateStore.CALENDAR, null)

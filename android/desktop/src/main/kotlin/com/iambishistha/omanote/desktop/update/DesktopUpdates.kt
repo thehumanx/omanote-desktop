@@ -26,6 +26,8 @@ class DesktopUpdates(
     private val exit: (relaunch: List<String>?) -> Unit,
     /** Checks the file again just before installing. */
     private val verify: (File, ReleaseAsset) -> Boolean = ::fileMatches,
+    /** Why omanote can't close yet without losing something typed, or null. */
+    private val unsaved: suspend () -> String? = { null },
     override val version: String = "",
     initialAutoCheck: Boolean = true,
     private val saveAutoCheck: (Boolean) -> Unit = {},
@@ -82,6 +84,7 @@ class DesktopUpdates(
                 _state.value = UpdateState.Failed("The downloaded update changed before it could install. Try again.")
                 return@launch
             }
+            unsaved()?.let { _state.value = UpdateState.Failed("$it Then update again."); return@launch }
             val result = runCatching { installer.install(file) }.getOrNull()
             when (result?.outcome) {
                 InstallOutcome.Restarting -> exit(result.relaunch)

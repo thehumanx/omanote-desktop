@@ -60,6 +60,34 @@ class DesktopSyncTest {
         assertNotEquals(before, b.repos.sync.deviceId())
     }
 
+    /** S-6: the whole folder copied, key and all. */
+    @Test fun aFolderCopiedToAnotherComputerIsANewDeviceAndSaysSo() = runBlocking {
+        val dirA = newDir()
+        val a = app(dirA)
+        fun sync(c: AppContainer, machine: String?) = com.iambishistha.omanote.desktop.sync.DesktopSync(c, c.dir, machine = { machine })
+        sync(a, "one").identity()
+        a.db.sync().upsertPeer(com.iambishistha.omanote.data.sync.PeerEntity("phone", "Phone", "x", ByteArray(0), pairedAt = 1))
+        val before = a.repos.sync.deviceId()
+        a.close()
+        val dirB = newDir()
+        dirA.copyRecursively(dirB, overwrite = true)
+
+        // Opened again where it was, or where the computer can't be told: the same device.
+        val again = app(dirA)
+        sync(again, "one").identity(); sync(again, null).identity()
+        assertEquals(before, again.repos.sync.deviceId())
+        assertEquals(1, again.db.sync().peers().size)
+
+        val b = app(dirB)
+        var told = 0
+        sync(b, "two").apply { onMoved = { told++ } }.identity()
+        assertNotEquals(before, b.repos.sync.deviceId())
+        assertEquals(0, b.db.sync().peers().size)
+        assertEquals(1, told)
+        sync(b, "two").apply { onMoved = { told++ } }.identity()
+        assertEquals("said once", 1, told)
+    }
+
     @Test fun nameIsTheComputersBeforeSyncStarts() = runBlocking {
         val sync = DesktopSync(app())
         assertNotEquals("Another device", sync.deviceName())

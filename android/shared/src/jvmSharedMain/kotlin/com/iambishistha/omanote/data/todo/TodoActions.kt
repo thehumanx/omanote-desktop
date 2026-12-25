@@ -1,6 +1,7 @@
 package com.iambishistha.omanote.data.todo
 
 import com.iambishistha.omanote.data.db.transaction
+import com.iambishistha.omanote.data.calendar.zoneOf
 import com.iambishistha.omanote.data.db.OmanoteDb
 import com.iambishistha.omanote.data.repo.Repositories
 import com.iambishistha.omanote.domain.Clock
@@ -76,7 +77,8 @@ sealed interface DeleteOutcome {
 /**
  * The server's todo rules (convex/todos.ts), run on the phone. Each action is one Room
  * transaction that writes the todo, the completion event it derives and the history row;
- * after it commits, the reminder layer re-plans the todos it touched.
+ * after it commits, the reminder layer re-plans the todos it touched. A todo that's written back is
+ * read inside that transaction, or a change that synced in between would be overwritten.
  */
 class TodoActions(
     private val db: OmanoteDb,
@@ -138,13 +140,13 @@ class TodoActions(
 
     suspend fun update(id: String, edit: TodoEdit) {
         val target = parseVirtualOccurrenceId(id)?.first ?: id
-        val todo = load(target) ?: throw ActionError("Todo not found")
-        val now = clock.now()
-        val recurrence = edit.recurrence.resolve(todo.recurrence) { it }
-        val every = edit.reminderEveryMinutes.resolve(todo.reminderEveryMinutes) { it }
-        val until = edit.reminderUntil.resolve(todo.reminderUntil) { capReminderUntil(it, now) }
-        validate(recurrence, every, until)
         write({ listOf(target) }) {
+            val todo = load(target) ?: throw ActionError("Todo not found")
+            val now = clock.now()
+            val recurrence = edit.recurrence.resolve(todo.recurrence) { it }
+            val every = edit.reminderEveryMinutes.resolve(todo.reminderEveryMinutes) { it }
+            val until = edit.reminderUntil.resolve(todo.reminderUntil) { capReminderUntil(it, now) }
+            validate(recurrence, every, until)
             var due = edit.dueDateKey?.trim()?.ifEmpty { null } ?: today()
             recurrence?.let { rule ->
                 val first = nextOccurrenceOnOrAfter(rule, rule.anchorDateKey) ?: throw ActionError("Recurrence rule yields no occurrences")
@@ -190,19 +192,22 @@ class TodoActions(
     /** Ticks or unticks a todo. Accepts virtual occurrence ids (`master::date`) and completion rows. */
     suspend fun toggle(id: String) {
         val virtual = parseVirtualOccurrenceId(id)
-        val todo = load(virtual?.first ?: id) ?: return
-        if (virtual == null && todo.recurringSourceId != null && todo.status == "done" && todo.deletedAt == null) {
-            uncompleteOccurrence(todo.id)
+        val seen = load(virtual?.first ?: id) ?: return
+        if (virtual == null && seen.recurringSourceId != null && seen.status == "done" && seen.deletedAt == null) {
+            uncompleteOccurrence(seen.id)
             return
         }
-        if (todo.recurrence != null && todo.status == "open" && todo.deletedAt == null) {
-            val date = virtual?.second ?: getLiveOccurrenceDateKey(todo, today()) ?: return
-            completeOccurrence(todo.id, date)
+        if (seen.recurrence != null && seen.status == "open" && seen.deletedAt == null) {
+            val date = virtual?.second ?: getLiveOccurrenceDateKey(seen, today()) ?: return
+            completeOccurrence(seen.id, date)
             return
         }
-        write({ listOf(todo.id) }) {
+        write({ listOf(seen.id) }) {
+            val todo = load(seen.id) ?: return@write
             val now = clock.now()
-            val completed = todo.status != "done"
+            // What the tap asked for: a tick that has just arrived from another device isn't undone by it.
+            val completed = seen.status != "done"
+            if (completed == (todo.status == "done")) return@write
             val completedAt = if (completed) now else null
             repos.todos.upsert(todo.copy(status = if (completed) "done" else "open", completedAt = completedAt))
             syncDerivedEvent(
@@ -227,13 +232,13 @@ class TodoActions(
             val date = virtual?.second ?: getLiveOccurrenceDateKey(todo, today()) ?: todo.dueDateKey ?: today()
             return DeleteOutcome.NeedsScope(todo.id, date, todo.title)
         }
-        write({ listOf(todo.id) }) { softDelete(todo, clock.now()) }
+        write({ listOf(todo.id) }) { softDelete(load(todo.id) ?: return@write, clock.now()) }
         return DeleteOutcome.Deleted(todo.id)
     }
 
     suspend fun restore(id: String) {
-        val todo = load(id) ?: throw ActionError("Todo not found")
         write({ listOf(id) }) {
+            val todo = load(id) ?: throw ActionError("Todo not found")
             val now = clock.now()
             repos.todos.upsert(todo.copy(deletedAt = null))
             val doneAt = todo.completedAt
@@ -252,10 +257,10 @@ class TodoActions(
      * date: a live completion is returned as is, a deleted one is revived.
      */
     suspend fun completeOccurrence(masterId: String, occurrenceDateKey: String, completedAt: Long = clock.now()): String {
-        val master = load(masterId)?.takeIf { it.deletedAt == null } ?: throw ActionError("Todo not found")
-        val rule = master.recurrence ?: throw ActionError("Todo is not recurring")
-        if (!occursOnDateKey(rule, occurrenceDateKey)) throw ActionError("Date is not an occurrence of this series")
         return write({ listOf(masterId, it) }) {
+            val master = load(masterId)?.takeIf { it.deletedAt == null } ?: throw ActionError("Todo not found")
+            val rule = master.recurrence ?: throw ActionError("Todo is not recurring")
+            if (!occursOnDateKey(rule, occurrenceDateKey)) throw ActionError("Date is not an occurrence of this series")
             val existing = db.todos().completionFor(masterId, occurrenceDateKey)?.row
             if (existing != null && existing.deletedAt == null) return@write existing.id
             val clone = if (existing != null) {
@@ -295,10 +300,9 @@ class TodoActions(
 
     /** `uncompleteRecurringOccurrence`: hides the completion and reopens the master at that date when it is earlier. */
     private suspend fun uncompleteOccurrence(completionId: String) {
-        val clone = load(completionId) ?: throw ActionError("Todo not found")
-        val masterId = clone.recurringSourceId ?: throw ActionError("Todo is not a recurring occurrence")
-        if (clone.deletedAt != null) return
+        val masterId = load(completionId)?.recurringSourceId ?: throw ActionError("Todo is not a recurring occurrence")
         write({ listOf(completionId, masterId) }) {
+            val clone = load(completionId)?.takeIf { it.deletedAt == null } ?: return@write
             val now = clock.now()
             repos.todos.upsert(clone.copy(deletedAt = now))
             syncDerivedEvent(clone.id, clone.title, null, null, clone.completedAt ?: now, deleted = true)
@@ -316,9 +320,9 @@ class TodoActions(
 
     /** "This day" from the recurring delete prompt: the date becomes an exception. */
     suspend fun deleteOccurrence(masterId: String, occurrenceDateKey: String) {
-        val master = liveSeries(masterId)
-        val rule = master.recurrence!!
         write({ listOf(masterId) }) {
+            val master = liveSeries(masterId)
+            val rule = master.recurrence!!
             val exceptions = LinkedHashSet(rule.exceptions.orEmpty()).apply { add(occurrenceDateKey) }.toList()
             reprojectMaster(master, rule.copy(exceptions = exceptions))
             val clone = db.todos().completionFor(masterId, occurrenceDateKey)?.row
@@ -328,9 +332,9 @@ class TodoActions(
 
     /** "This and future": the series ends the day before `fromDateKey`, or goes entirely when nothing is left. */
     suspend fun truncateSeries(masterId: String, fromDateKey: String) {
-        val master = liveSeries(masterId)
-        val rule = master.recurrence!!
         write({ listOf(masterId) }) {
+            val master = liveSeries(masterId)
+            val rule = master.recurrence!!
             val until = addDaysToDateKey(fromDateKey, -1)
             if (until < rule.anchorDateKey) {
                 softDelete(master, clock.now())
@@ -342,12 +346,20 @@ class TodoActions(
 
     /** "All": the master goes; its completions stay as the record of what was done. */
     suspend fun deleteSeries(masterId: String) {
-        val master = load(masterId) ?: throw ActionError("Todo not found")
-        write({ listOf(masterId) }) { softDelete(master, clock.now()) }
+        write({ listOf(masterId) }) { softDelete(load(masterId) ?: throw ActionError("Todo not found"), clock.now()) }
     }
 
     private suspend fun liveSeries(id: String): Todo =
         load(id)?.takeIf { it.deletedAt == null && it.recurrence != null } ?: throw ActionError("Todo not found")
+
+    /** Undo for [deleteOccurrence], [truncateSeries] and [deleteSeries]: the series is as [before] again, and what else changed since stays. */
+    suspend fun undoSeriesDelete(before: Todo) {
+        if (load(before.id)?.deletedAt != null) restore(before.id)
+        write({ listOf(before.id) }) {
+            val back = load(before.id) ?: return@write
+            repos.todos.upsert(back.copy(recurrence = before.recurrence, dueDateKey = before.dueDateKey, status = before.status, completedAt = before.completedAt, reminderFiredAt = before.reminderFiredAt))
+        }
+    }
 
     /** `reprojectMasterForRule`: point the master at the earliest occurrence the new rule still has. */
     private suspend fun reprojectMaster(master: Todo, newRule: RecurrenceRule) {
@@ -362,13 +374,16 @@ class TodoActions(
 
     // ------------------------------------------------------------------ reminders
 
-    /** `snoozeTodo`: due again `minutes` from now, in local time. Not for a series or a repeating reminder. */
+    /** The zone this todo's date and time are in: a meeting's is its calendar's. */
+    suspend fun zoneOf(id: String): java.time.ZoneId = db.zoneOf(id, clock.zone)
+
+    /** `snoozeTodo`: due again `minutes` from now, in the todo's own zone. Not for a series or a repeating reminder. */
     suspend fun snooze(id: String, minutes: Int) {
-        val todo = load(id) ?: throw ActionError("Todo not found")
-        if (todo.recurrence != null || todo.reminderEveryMinutes != null) throw ActionError("Cannot snooze a recurring todo")
         write({ listOf(id) }) {
+            val todo = load(id) ?: throw ActionError("Todo not found")
+            if (todo.recurrence != null || todo.reminderEveryMinutes != null) throw ActionError("Cannot snooze a recurring todo")
             val now = clock.now()
-            val next = Instant.ofEpochMilli(now + minutes * 60_000L).atZone(clock.zone)
+            val next = Instant.ofEpochMilli(now + minutes * 60_000L).atZone(db.zoneOf(id, clock.zone))
             repos.todos.upsert(todo.copy(dueDateKey = toDateKey(next.toLocalDate()), dueTime = "%02d:%02d".format(next.hour, next.minute), reminderFiredAt = null))
             // Being reminded later doesn't move the meeting in Google.
             for (link in db.calendar().byItem(id).map { it.row }) if (link.fromGoogle && link.deletedAt == null) {
@@ -381,8 +396,8 @@ class TodoActions(
 
     /** `markFired`: the reminder went off. */
     suspend fun markFired(id: String) {
-        val todo = load(id) ?: throw ActionError("Todo not found")
         write({ listOf(id) }) {
+            val todo = load(id) ?: throw ActionError("Todo not found")
             val now = clock.now()
             repos.todos.upsert(todo.copy(reminderFiredAt = now))
             record("fired", id, todo.title, timestamp = now)

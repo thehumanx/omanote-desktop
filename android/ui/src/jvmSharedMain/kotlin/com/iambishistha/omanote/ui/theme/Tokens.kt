@@ -21,8 +21,6 @@ data class OmanoteColors(
     val inkInverted: Color,
     val line: Color,
     val lineStrong: Color,
-    /** A boundary that carries meaning (a field you're typing in, a picked ring, a held row): 3:1
-     *  on every surface and scene card (WCAG 1.4.11). Opaque, unlike lineStrong under a scene. */
     val lineFocus: Color,
     val focus: Color,
     val actionPrimary: Color,

@@ -17,7 +17,7 @@ The canvas is one page per day. Whatever you save today lands on today's page, i
 
 - **Reminders:** anything stopping your reminders, like notifications being turned off, one thing at a time. Choose it to fix it.
 - **Get started:** the short list for new people, until it's done or hidden.
-- **Continue writing:** pages you were writing recently.
+- **Continue:** the page you were writing most recently, with your pinned pages above it.
 - **Overdue:** todos whose date has passed. Tick them, or move them to today or next week.
 
 ## The counts line

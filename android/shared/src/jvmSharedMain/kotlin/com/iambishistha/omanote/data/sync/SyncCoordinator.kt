@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
@@ -70,6 +71,8 @@ class SyncCoordinator(
     private val files: FileTransfers? = null,
     /** A paired device opened a file line (its first frame, a [LineHello], still to read). Owns the channel until it returns. */
     private val onFileLine: suspend (FrameChannel, PeerEntity) -> Unit = { channel, peer -> files?.accept(channel, peer.deviceId) },
+    /** A paired device sent a page to open here; null where nothing opens them, and then it isn't claimed. */
+    private val onOpenLink: ((PeerEntity, String) -> Unit)? = null,
     /** How long a new line has to say what it's for. */
     private val firstFrameTimeoutMs: Long = 10_000,
 ) {
@@ -87,14 +90,24 @@ class SyncCoordinator(
     /** The paired devices connected right now (on this Wi-Fi, app open). */
     val connected: StateFlow<Set<String>> = _connected
 
-    /** Choices made after a long time apart, used on the next connection with that device. */
-    private val choices = ConcurrentHashMap<String, Recopy>()
+    private val _takesLinks = MutableStateFlow<Set<String>>(emptySet())
+    /** The [connected] devices whose app opens links sent to it. */
+    val takesLinks: StateFlow<Set<String>> = _takesLinks
 
-    /** After [SyncStatus.NeedsChoice]: whose copy wins when [peerId] next connects. */
-    fun choose(peerId: String, recopy: Recopy) {
-        choices[peerId] = recopy
+    /** Opens [url] on [peerId], if it's connected and knows how. */
+    suspend fun openLink(peerId: String, url: String): Boolean = sessions[peerId]?.openLink(url) ?: false
+
+    /** After [SyncStatus.NeedsChoice]: whose copy wins when [peerId] next connects, however long that takes. */
+    suspend fun choose(peerId: String, recopy: Recopy) {
+        db.sync().setMeta(SyncMetaEntity(choiceKey(peerId), "${recopy.name}|${clock()}"))
         if ((_status.value as? SyncStatus.NeedsChoice)?.peerId == peerId) _status.value = SyncStatus.Idle
     }
+
+    private fun choiceKey(peerId: String) = "recopy:$peerId"
+
+    /** Tells [peerId], if it's connected, that it's no longer paired. Call before forgetting it. */
+    suspend fun sayUnpaired(peerId: String) { sessions[peerId]?.sayUnpaired() }
+
     @Volatile private var job: Job? = null
     @Volatile private var listener: SyncListener? = null
 
@@ -200,9 +213,13 @@ class SyncCoordinator(
         val features = CompletableDeferred<List<String>>()
         val session = SyncSession(
             store, repos, db, images, clock,
-            features = if (files != null) listOf(FEATURE_FILES) else emptyList(),
-            onPeerFeatures = { features.complete(it) },
+            features = listOfNotNull(FEATURE_FILES.takeIf { files != null }, FEATURE_LINKS.takeIf { onOpenLink != null }),
+            onPeerFeatures = { can ->
+                _takesLinks.update { if (FEATURE_LINKS in can) it + peer.deviceId else it - peer.deviceId }
+                features.complete(can)
+            },
             onOpenFiles = { files?.requested(peer.deviceId) },
+            onOpenLink = { onOpenLink?.invoke(peer, it) },
         )
         val transfers = files?.let {
             launch {
@@ -221,11 +238,21 @@ class SyncCoordinator(
         _connected.value = sessions.keys.toSet()
         _status.value = SyncStatus.Syncing
         try {
-            val recopy = choices.remove(peer.deviceId)
-            val result = session.run(channel, peer.deviceId, live = true, recopy = recopy, onRoundComplete = { _status.value = SyncStatus.Synced(clock()); files?.look(peer.deviceId) })
+            val choice = db.sync().meta(choiceKey(peer.deviceId))
+            val recopy = Recopy.entries.firstOrNull { it.name == choice?.substringBefore('|') }
+            val chosenAt = choice?.substringAfter('|', "")?.toLongOrNull() ?: Long.MAX_VALUE
+            val result = session.run(channel, peer.deviceId, live = true, recopy = recopy, chosenAt = chosenAt, onRoundComplete = {
+                _status.value = SyncStatus.Synced(clock())
+                // Used now, and kept until here so a dropped line doesn't lose it.
+                if (recopy != null) launch { db.sync().deleteMeta(choiceKey(peer.deviceId)) }
+                files?.look(peer.deviceId)
+            })
             when (result) {
                 SyncResult.ClockSkew -> _status.value = SyncStatus.ClockSkew
-                SyncResult.NeedsChoice -> _status.value = SyncStatus.NeedsChoice(peer.deviceId)
+                SyncResult.NeedsChoice -> {
+                    db.sync().deleteMeta(choiceKey(peer.deviceId))
+                    _status.value = SyncStatus.NeedsChoice(peer.deviceId)
+                }
                 else -> if (_status.value == SyncStatus.Syncing) _status.value = SyncStatus.Idle
             }
             result
@@ -235,7 +262,8 @@ class SyncCoordinator(
             null
         } finally {
             transfers?.cancel()
-            sessions.remove(peer.deviceId, session)
+            // Not when a newer connection has taken this one's place.
+            if (sessions.remove(peer.deviceId, session)) _takesLinks.update { it - peer.deviceId }
             lines.remove(peer.deviceId, channel)
             _connected.value = sessions.keys.toSet()
             channel.close()
@@ -256,6 +284,7 @@ class SyncCoordinator(
         seen.clear()
         dialing.clear()
         _connected.value = emptySet()
+        _takesLinks.value = emptySet()
         if (_status.value == SyncStatus.Syncing) _status.value = SyncStatus.Idle
     }
 }

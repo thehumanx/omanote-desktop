@@ -156,13 +156,13 @@ class LinkHistory {
 }
 
 /**
- * The page panel: a bar (Back, Forward, Reload, the address, Copy link, Pin to sidebar, Open in browser,
- * close) over the system's web view, with a line along the bar's foot while a page loads. [url] is
+ * The page panel: a bar (Back, Forward, Reload, the address, Copy link, Pin to sidebar, Open on a paired
+ * device, Open in browser, close) over the system's web view, with a line along the bar's foot while a page loads. [url] is
  * the page the panel shows; it keeps its own history as you follow links. Without [pinning] (tests)
  * there's no pin. It tells [state] the page's background, so the card's foot can match it.
  */
 @Composable
-fun LinkPanel(state: LinkPanelState, url: String, openInBrowser: (String) -> Unit, modifier: Modifier = Modifier, pinning: LinkPinning? = null) {
+fun LinkPanel(state: LinkPanelState, url: String, openInBrowser: (String) -> Unit, modifier: Modifier = Modifier, pinning: LinkPinning? = null, elsewhere: com.iambishistha.omanote.ui.links.OpenElsewhere? = null) {
     val c = Omanote.colors
     // One way in: each open (state.revision) loads its link once, the same link again reloads it.
     val web = remember { WebViewState(WebContent.NavigatorOnly) }
@@ -171,6 +171,7 @@ fun LinkPanel(state: LinkPanelState, url: String, openInBrowser: (String) -> Uni
     LaunchedEffect(state.revision) { history.reset(url); state.pageColour = null; state.title = null; nav.loadUrl(url) }
     val current = web.lastLoadedUrl ?: url
     var noVideo by remember { mutableStateOf(false) }
+    val videoHelp = remember { videoHelp() }
     LaunchedEffect(web.lastLoadedUrl, web.isLoading) {
         val loaded = web.lastLoadedUrl ?: return@LaunchedEffect
         if (web.isLoading) return@LaunchedEffect
@@ -220,6 +221,7 @@ fun LinkPanel(state: LinkPanelState, url: String, openInBrowser: (String) -> Uni
             // Copy link turns to a tick for a moment, its label to "Copied".
             BarButton(if (copied) Phosphor.Check else Phosphor.Copy, if (copied) "Copied" else "Copy link", active = copied, tipNow = copied) { clipboard.setText(AnnotatedString(current)); copied = true }
             pinning?.let { PinButton(it, current) }
+            elsewhere?.let { ElsewhereButton(it, current) }
             BarButton(Phosphor.ArrowSquareOut, "Open in browser") { openInBrowser(current) }
             BarButton(Phosphor.X, "Close") { state.close() }
         }
@@ -227,8 +229,8 @@ fun LinkPanel(state: LinkPanelState, url: String, openInBrowser: (String) -> Uni
         // The page couldn't be reached: say so where the person is looking, with the two ways on.
         // A strip, not a card over the page: nothing omanote draws can sit over the web view.
         val failed = !web.isLoading && web.errorsForCurrentRequest.any { it.isFromMainFrame }
-        androidx.compose.animation.AnimatedVisibility(failed) { PageNotice("This page didn't load.", onRetry = { nav.loadUrl(current) }, onBrowser = { openInBrowser(current) }) }
-        androidx.compose.animation.AnimatedVisibility(!failed && noVideo) { PageNotice("This computer can't play this video here.", onRetry = null, onBrowser = { openInBrowser(current) }) }
+        androidx.compose.animation.AnimatedVisibility(failed) { PageNotice("This page didn't load.", "Try again", { nav.loadUrl(current) }, onBrowser = { openInBrowser(current) }) }
+        androidx.compose.animation.AnimatedVisibility(!failed && noVideo) { VideoNotice(videoHelp) { openInBrowser(current) } }
         WebView(state = web, navigator = nav, modifier = Modifier.fillMaxSize())
     }
 }
@@ -290,7 +292,7 @@ private fun HistoryMenu(pages: List<Pair<Int, LinkHistory.Entry>>, label: String
 
 /** Under the bar when the page didn't load or can't play its video: what happened, and the ways on. */
 @Composable
-private fun PageNotice(message: String, onRetry: (() -> Unit)?, onBrowser: () -> Unit) {
+private fun PageNotice(message: String, action: String?, onAction: () -> Unit, onBrowser: () -> Unit) {
     val c = Omanote.colors
     Row(
         Modifier.fillMaxWidth().background(c.surfaceMuted).padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp).testTag("link-notice"),
@@ -298,9 +300,18 @@ private fun PageNotice(message: String, onRetry: (() -> Unit)?, onBrowser: () ->
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(message, color = c.inkMuted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-        if (onRetry != null) androidx.compose.material3.TextButton(onClick = onRetry) { Text("Try again", color = c.ink, style = MaterialTheme.typography.bodySmall) }
+        if (action != null) androidx.compose.material3.TextButton(onClick = onAction) { Text(action, color = c.ink, style = MaterialTheme.typography.bodySmall) }
         androidx.compose.material3.TextButton(onClick = onBrowser) { Text("Open in browser", color = c.ink, style = MaterialTheme.typography.bodySmall) }
     }
+}
+
+/** The page has a video this computer can't decode: what's missing, and on Linux the command that installs it. */
+@Composable
+internal fun VideoNotice(help: VideoHelp, onBrowser: () -> Unit) {
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(COPIED_MS); copied = false } }
+    PageNotice(help.message, help.command?.let { if (copied) "Copied" else "Copy install command" }, { clipboard.setText(AnnotatedString(help.command!!)); copied = true }, onBrowser)
 }
 
 /**
@@ -320,6 +331,27 @@ internal fun parseCssColour(css: String?): androidx.compose.ui.graphics.Color? {
     val a = n.getOrElse(3) { 1f }
     if (a < 0.5f) return null
     return androidx.compose.ui.graphics.Color(n[0].toInt().coerceIn(0, 255), n[1].toInt().coerceIn(0, 255), n[2].toInt().coerceIn(0, 255))
+}
+
+/**
+ * Opens this page on a paired device: the one there is, or a choice of them. Its label says how that went;
+ * nothing shows until a device is paired.
+ */
+@Composable
+internal fun ElsewhereButton(elsewhere: com.iambishistha.omanote.ui.links.OpenElsewhere, current: String) {
+    val devices by remember(elsewhere) { elsewhere.devices }.collectAsState(emptyList())
+    if (devices.isEmpty()) return
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var result by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    LaunchedEffect(result) { if (result != null) { kotlinx.coroutines.delay(if (result!!.first) COPIED_MS else 2 * COPIED_MS); result = null } }
+    var choosing by remember { mutableStateOf(false) }
+    val send = { d: com.iambishistha.omanote.ui.links.LinkDevice -> choosing = false; scope.launch { result = elsewhere.open(current, d) }; Unit }
+    BarButton(
+        if (result?.first == true) Phosphor.Check else com.iambishistha.omanote.ui.links.openElsewhereIcon,
+        result?.second ?: com.iambishistha.omanote.ui.links.openElsewhereLabel(devices),
+        active = result?.first == true, tipNow = result != null,
+    ) { devices.singleOrNull()?.let(send) ?: run { choosing = true } }
+    if (choosing) com.iambishistha.omanote.platform.AnchoredMenu("Open on", { choosing = false }, width = 260.dp) { com.iambishistha.omanote.ui.links.LinkDeviceRows(devices, send) }
 }
 
 /** How long Copy link shows its tick. */

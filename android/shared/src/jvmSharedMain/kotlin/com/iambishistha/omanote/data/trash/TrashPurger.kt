@@ -1,5 +1,7 @@
 package com.iambishistha.omanote.data.trash
 
+import com.iambishistha.omanote.data.sync.DeviceClock
+import com.iambishistha.omanote.data.sync.Erased
 import com.iambishistha.omanote.data.sync.TombstoneEntity
 
 import com.iambishistha.omanote.data.db.transaction
@@ -16,6 +18,8 @@ data class PurgeReport(val rows: Int, val images: Int)
  * trash keeps its images, so restoring it brings them back.
  */
 class TrashPurger(private val db: OmanoteDb, private val images: ImageStore, private val clock: Clock) {
+    private val sync = DeviceClock(db)
+
     suspend fun purge(): PurgeReport = sweep(clock.now() - TRASH_DAYS * 86_400_000L)
 
     /** Trash → Empty trash: everything deleted goes for good now. */
@@ -74,11 +78,12 @@ class TrashPurger(private val db: OmanoteDb, private val images: ImageStore, pri
         return PurgeReport(rows, sweepImages())
     }
 
-    /** Records the ids as erased for good and drops their sync state. Call inside the purge's transaction. */
+    /** Records the ids as erased for good, here and for paired devices, and drops their sync state. Call inside the purge's transaction. */
     private suspend fun leaveTombstones(kind: String, ids: List<String>) {
         if (ids.isEmpty()) return
         val now = clock.now()
         for (chunk in ids.chunked(500)) {
+            Erased.leave(db, sync, kind, chunk)
             db.sync().addTombstones(chunk.map { TombstoneEntity(kind, it, now) })
             db.sync().deleteRows(kind, chunk)
         }
@@ -106,6 +111,7 @@ class TrashPurger(private val db: OmanoteDb, private val images: ImageStore, pri
             leaveTombstones("note_folders", db.sync().purgeableNoteFolders(before))
             leaveTombstones("bookmark_categories", db.sync().purgeableBookmarkCategories(before))
             db.sync().pruneTombstones(clock.now() - TOMBSTONE_DAYS * 86_400_000L)
+            db.sync().pruneErased()
             // Their titles leave History too: "for good" means gone from the phone and from exports.
             gone.flatMap { it.second }.chunked(500).forEach { db.history().deleteFor(it) }
             db.todos().purge(before) + db.notes().purge(before) + db.pages().purge(before) + db.bookmarks().purge(before) +

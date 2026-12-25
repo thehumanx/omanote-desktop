@@ -8,7 +8,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -61,8 +61,10 @@ class CalendarSettingsTest {
     }
 
     private val google = StandIn()
+    // Midday: at the real time, the 23:00 meeting's reminder came due whenever this ran late in the evening.
+    private val clock = java.time.ZonedDateTime.now().with(java.time.LocalTime.NOON).let { com.iambishistha.omanote.domain.FixedClock(it.toInstant().toEpochMilli(), it.zone) }
     private val dir = Files.createTempDirectory("omanote").toFile()
-    private val graph = AppGraph(object : AppPlatform by DesktopPlatform(dir) { override fun calendarSignIn(container: AppContainer) = google }, desktopContainer(dir)).also { g ->
+    private val graph = AppGraph(object : AppPlatform by DesktopPlatform(dir) { override fun calendarSignIn(container: AppContainer) = google }, desktopContainer(dir, clock)).also { g ->
         g.container.start()
         runBlocking { g.userSettings.update { it.copy(onboardingCompleted = true, displayName = "Sam", themeMode = "light") } }
     }

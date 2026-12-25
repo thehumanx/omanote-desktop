@@ -4,7 +4,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -85,7 +93,11 @@ fun UpdateLine(full: Boolean) {
             Text(label, color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
     }
-    if (open) UpdateDialog(updates, state, release, onClose = { open = false })
+    // Downloading and failing don't say which release: the dialog keeps the last one, or its version and
+    // notes would vanish as Install is pressed.
+    val shown = remember { arrayOfNulls<Release>(1) }
+    if (release != null) shown[0] = release
+    if (open) UpdateDialog(updates, state, shown[0], onClose = { open = false })
 }
 
 @Composable
@@ -97,9 +109,16 @@ private fun UpdateDialog(updates: UpdatesHost, state: UpdateState, release: Rele
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(release?.let { "omanote ${it.version}" } ?: "Update", color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            release?.notes?.takeIf { it.isNotBlank() }?.let { Text(it, color = c.inkMuted, fontSize = 14.sp, lineHeight = 21.sp) }
+            release?.notes?.takeIf { it.isNotBlank() }?.let { notes ->
+                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) { com.iambishistha.omanote.ui.guide.MarkdownView(notes) }
+            }
             when (state) {
-                is UpdateState.Downloading -> Text("Downloading… ${(state.fraction * 100).toInt()}%", color = c.inkFaint, fontSize = 13.sp)
+                is UpdateState.Downloading -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Downloading… ${(state.fraction * 100).toInt()}%", color = c.inkFaint, fontSize = 13.sp)
+                    Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(c.surfaceMuted).semantics { progressBarRangeInfo = ProgressBarRangeInfo(state.fraction, 0f..1f) }) {
+                        Box(Modifier.fillMaxWidth(state.fraction.coerceIn(0f, 1f)).height(4.dp).clip(CircleShape).background(c.ink))
+                    }
+                }
                 is UpdateState.Failed -> Text(state.message, color = c.inkMuted, fontSize = 13.sp)
                 else -> Text("omanote closes and opens again on the new version. What you've written is saved.", color = c.inkFaint, fontSize = 13.sp, lineHeight = 19.sp)
             }

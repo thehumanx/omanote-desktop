@@ -11,6 +11,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FilenameFilter
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -30,6 +31,25 @@ private fun linux(zenity: List<String>, kdialog: List<String>): List<List<String
 internal fun askForFolder(title: String): List<File> = ask(
     linux(listOf("--directory", "--title=$title"), listOf("--title", title, "--getexistingdirectory", home)),
 ) { listOfNotNull(javaFolderDialog(title)) }
+
+/** Kinds of file a dialog offers: "Pictures" and their endings. */
+class FileKind(val name: String, val endings: Set<String>) {
+    private val patterns = endings.flatMap { listOf("*.$it", "*.${it.uppercase()}") }.joinToString(" ")
+    internal val zenity = listOf("--file-filter=$name | $patterns")
+    internal val kdialog = listOf("$patterns|$name")
+    internal val filter = FilenameFilter { _, n -> n.substringAfterLast('.').lowercase() in endings }
+}
+
+val PICTURES = FileKind("Pictures", setOf("png", "jpg", "jpeg", "webp", "gif", "avif"))
+
+internal fun askForFile(title: String, kind: FileKind): List<File> = ask(
+    linux(listOf("--title=$title") + kind.zenity, listOf("--title", title, "--getopenfilename", home) + kind.kdialog),
+) { java.awt.FileDialog(null as java.awt.Frame?, title, java.awt.FileDialog.LOAD).apply { filenameFilter = kind.filter; isVisible = true }.files.toList() }
+
+/** Where to save a file, starting from [name]. The dialog itself asks before replacing one. */
+internal fun askWhereToSave(title: String, name: String): List<File> = ask(
+    linux(listOf("--title=$title", "--save", "--confirm-overwrite", "--filename=$home/$name"), listOf("--title", title, "--getsavefilename", "$home/$name")),
+) { java.awt.FileDialog(null as java.awt.Frame?, title, java.awt.FileDialog.SAVE).apply { file = name; isVisible = true }.files.toList() }
 
 internal fun askForFiles(title: String, multiple: Boolean): List<File> = ask(
     linux(

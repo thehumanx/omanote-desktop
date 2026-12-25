@@ -27,7 +27,7 @@ object ReminderNotifications {
         }
     }
 
-    fun post(context: Context, todo: Todo, occurrenceDateKey: String, snoozeMinutes: Int) {
+    fun post(context: Context, title: String, todo: Todo, occurrenceDateKey: String, snoozeMinutes: Int) {
         ensureChannel(context)
         val open = PendingIntent.getActivity(
             context, 0,
@@ -42,7 +42,7 @@ object ReminderNotifications {
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(BRAND_COLOR)
-            .setContentTitle("Reminder")
+            .setContentTitle(title)
             .setContentText(todo.title)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)

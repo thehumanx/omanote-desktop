@@ -23,8 +23,9 @@ import com.iambishistha.omanote.editor.ui.BlockEditor
 import com.iambishistha.omanote.ui.components.RichTextPreview
 import androidx.compose.foundation.verticalScroll
 import com.iambishistha.omanote.ui.icons.Phosphor
-import com.iambishistha.omanote.ui.notes.noteEditorState
+import com.iambishistha.omanote.ui.notes.NoteEdits
 import com.iambishistha.omanote.ui.notes.noteMarkdown
+import com.iambishistha.omanote.ui.notes.rememberNoteEditing
 import com.iambishistha.omanote.ui.theme.Radius
 import com.iambishistha.omanote.ui.components.GestureRow
 import com.iambishistha.omanote.ui.components.RowMenuEntry
@@ -35,7 +36,7 @@ import com.iambishistha.omanote.ui.components.RowMenuEntry
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun CanvasNoteBlock(note: Note, onSave: (Note, String) -> Unit, onDelete: (Note) -> Unit, onEditingChange: (Boolean) -> Unit = {}) {
+fun CanvasNoteBlock(note: Note, edits: NoteEdits, onDelete: (Note) -> Unit, onEditingChange: (Boolean) -> Unit = {}) {
     var editing by remember { mutableStateOf(false) }
     GestureRow(
         onDelete = { onDelete(note) },
@@ -54,23 +55,25 @@ fun CanvasNoteBlock(note: Note, onSave: (Note, String) -> Unit, onDelete: (Note)
         }
     }
     if (editing) {
-        var state by remember { mutableStateOf(noteEditorState(note.body)) }
-        val finish = { save: Boolean ->
-            if (save) onSave(note, state.noteMarkdown())
+        // Rotating, a new day or a note moving in the list takes the panel away mid-edit: this saves then too.
+        val edit = rememberNoteEditing(note, edits)
+        val close = {
             editing = false
             onEditingChange(false)
         }
+        // A save that fails leaves the panel open, with the text in it.
+        val finish = { edits.save(note.id, edit) { ok -> if (ok) close() }; Unit }
         // As the composer's note mode: the folder as a (fixed) tab; closing keeps the edit.
         com.iambishistha.omanote.ui.composer.EditorPanel(
             title = "Edit note",
             folder = com.iambishistha.omanote.ui.composer.FolderChoice(note.folderName.orEmpty(), note.folderName?.takeIf { it.isNotBlank() } ?: "No folder"),
-            onDismiss = { finish(true) },
-            onSave = { finish(true) },
-            canSave = state.noteMarkdown().isNotEmpty(),
-            onDelete = { finish(false); onDelete(note) },
+            onDismiss = finish,
+            onSave = finish,
+            canSave = edit.state.noteMarkdown().isNotEmpty(),
+            onDelete = { edits.discard(note.id, edit); close(); onDelete(note) },
         ) {
             androidx.compose.foundation.layout.Column(Modifier.weight(1f, fill = false).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 12.dp, end = 20.dp, bottom = 20.dp)) {
-                BlockEditor(state, { state = it }, scrollable = false, contentPadding = 4.dp, placeholder = "Write a note")
+                BlockEditor(edit.state, { edit.state = it }, scrollable = false, contentPadding = 4.dp, placeholder = "Write a note")
             }
         }
     }

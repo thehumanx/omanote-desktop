@@ -47,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -133,14 +134,15 @@ private const val PART = 0.78f
 /**
  * Web links inside omanote, the way X shows them: a sheet rises from the bottom over the app, drag
  * its top bar up for the full screen or down to close, back steps back through the page's history
- * first. Its bar shows the page's title and site, Open in browser and Copy link.
+ * first. Its bar shows the page's title and site, Copy link, Open in browser and, once a device is
+ * paired, Open on that device ([elsewhere]).
  *
  * The page is drawn by Android's own WebView, locked down to plain browsing: no bridge from the
  * page into omanote, no file or content access, no camera, microphone or location, Safe Browsing
  * on. Only web addresses load inside; other links go to their apps, and downloads to the browser.
  */
 @Composable
-fun LinkSheet(state: LinkSheetState) {
+fun LinkSheet(state: LinkSheetState, elsewhere: OpenElsewhere? = null) {
     var shown by remember { mutableStateOf<String?>(null) }
     val target = state.url
     if (target != null && target != shown) shown = target
@@ -149,13 +151,14 @@ fun LinkSheet(state: LinkSheetState) {
     Dialog(onDismissRequest = { state.close() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnBackPress = false)) {
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         SideEffect { window?.setDimAmount(0f) }
-        SheetBody(url, open = target != null, onClose = { state.close() }, onGone = { shown = null })
+        // A link sent from another device can come while one is open: it gets a sheet of its own.
+        androidx.compose.runtime.key(url) { SheetBody(url, open = target != null, elsewhere, onClose = { state.close() }, onGone = { shown = null }) }
     }
 }
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun SheetBody(url: String, open: Boolean, onClose: () -> Unit, onGone: () -> Unit) {
+private fun SheetBody(url: String, open: Boolean, elsewhere: OpenElsewhere?, onClose: () -> Unit, onGone: () -> Unit) {
     val base = LocalBaseColors.current
     val c = Omanote.colors
     val context = LocalContext.current
@@ -164,10 +167,17 @@ private fun SheetBody(url: String, open: Boolean, onClose: () -> Unit, onGone: (
     var title by remember { mutableStateOf("") }
     var current by remember { mutableStateOf(url) }
     var progress by remember { mutableFloatStateOf(0f) }
-    var copied by remember { mutableStateOf(false) }
+    // In place of the site's name for a moment: what a button just did.
+    var said by remember { mutableStateOf<String?>(null) }
     var web by remember { mutableStateOf<WebView?>(null) }
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-    LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(1_500); copied = false } }
+    LaunchedEffect(said) { if (said != null) { kotlinx.coroutines.delay(2_000); said = null } }
+    val devices by remember(elsewhere) { elsewhere?.devices ?: kotlinx.coroutines.flow.flowOf(emptyList()) }.collectAsState(emptyList())
+    var choosing by remember { mutableStateOf(false) }
+    val sendTo = { d: LinkDevice -> choosing = false; scope.launch { said = elsewhere!!.open(current, d).second }; Unit }
+    if (choosing) com.iambishistha.omanote.ui.components.ConfirmDialog(
+        "Open on", "", listOf(com.iambishistha.omanote.ui.components.DialogAction("Cancel", com.iambishistha.omanote.ui.components.ButtonVariant.Ghost) { choosing = false }), onDismiss = { choosing = false },
+    ) { LinkDeviceRows(devices, sendTo) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val screen = constraints.maxHeight.toFloat()
@@ -225,9 +235,10 @@ private fun SheetBody(url: String, open: Boolean, onClose: () -> Unit, onGone: (
                     BarButton(Phosphor.X, "Close", onClose)
                     Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                         Text(title.ifBlank { hostOf(current) }, color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (copied) "Link copied" else hostOf(current), color = c.inkFaint, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(said ?: hostOf(current), color = c.inkFaint, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    BarButton(Phosphor.Copy, "Copy link") { clipboard.setText(androidx.compose.ui.text.AnnotatedString(current)); copied = true }
+                    BarButton(Phosphor.Copy, "Copy link") { clipboard.setText(androidx.compose.ui.text.AnnotatedString(current)); said = "Link copied" }
+                    if (devices.isNotEmpty()) BarButton(openElsewhereIcon, openElsewhereLabel(devices)) { devices.singleOrNull()?.let(sendTo) ?: run { choosing = true } }
                     BarButton(Phosphor.ArrowSquareOut, "Open in browser") { openOutside(context, Uri.parse(current)); onClose() }
                 }
             }

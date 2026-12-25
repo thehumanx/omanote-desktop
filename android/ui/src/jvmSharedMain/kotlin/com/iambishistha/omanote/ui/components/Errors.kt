@@ -17,6 +17,8 @@ private val FOR_PEOPLE = mapOf(
     "Recurrence rule yields no occurrences" to REPEAT_FAILED,
     "Invalid recurrence rule" to REPEAT_FAILED,
     "Invalid repeating reminder" to REPEAT_FAILED,
+    "Page is too long" to "This page is too long to save. Move some of it to another page.",
+    "Note is too long" to "This note is too long to save. Split it into two.",
 )
 
 /**
@@ -31,3 +33,11 @@ fun friendlyError(e: Throwable): String {
     Log.w("omanote", "Action failed", e)
     return SAVE_FAILED
 }
+
+/**
+ * A write that was refused or couldn't be made: a rule said no, or the disk is full or failing.
+ * Anything else is a bug (or a cancelled job), and isn't for a screen to swallow.
+ */
+fun isActionFailure(e: Throwable): Boolean =
+    e is com.iambishistha.omanote.data.todo.ActionError || e is java.io.IOException ||
+        generateSequence(e::class.java as Class<*>) { it.superclass }.any { it.simpleName == "SQLiteException" }

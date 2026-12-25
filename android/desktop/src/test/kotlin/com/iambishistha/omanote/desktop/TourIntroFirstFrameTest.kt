@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Density
@@ -27,7 +26,7 @@ import org.junit.Test
 class TourIntroFirstFrameTest {
     @Test fun theIntroCoversTheCanvasFromItsFirstFrame() {
         val runner = TourRunner().apply { start() }
-        val scene = ImageComposeScene(400, 700, Density(1f)) {
+        val scene = TestScene(400, 700, Density(1f)) {
             OmanoteTheme(dark = true) {
                 CompositionLocalProvider(LocalTourBackdrop provides { Box(Modifier.fillMaxSize().background(Color.Blue)) }) {
                     TourHost(runner, onLeave = {}) { Box(Modifier.fillMaxSize().background(Color.Red)) }
@@ -45,7 +44,7 @@ class TourIntroFirstFrameTest {
 class TourCardExitTest {
     @Test fun theCanvasEasesInFromUnderTheCard() {
         var pending by androidx.compose.runtime.mutableStateOf(false)
-        val scene = ImageComposeScene(400, 700, Density(1f)) {
+        val scene = TestScene(400, 700, Density(1f)) {
             OmanoteTheme(dark = true) {
                 CompositionLocalProvider(LocalTourBackdrop provides { Box(Modifier.fillMaxSize().background(Color.Blue)) }) {
                     // As in the app: the canvas and the fade are first composed together, the moment Skip lands.

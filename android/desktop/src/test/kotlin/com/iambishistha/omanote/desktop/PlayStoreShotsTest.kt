@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -172,6 +171,31 @@ class PlayStoreShotsTest {
         assertTrue(out.listFiles()!!.count { it.isFile } == 9)
     }
 
+    /** The day after three saves from the browser extension: scripts/extension-pictures.mjs puts it in a store picture. */
+    @Test fun rendersTheDayForTheExtensionsPictures() {
+        assumeTrue(File("../../public/landing/design-thumb.webp").exists())
+        val folder = File("build/extension-store").apply { mkdirs() }
+        val dir = Files.createTempDirectory("omanote").toFile()
+        val cache = RemoteImageCache(File(dir, "image-cache"))
+        RemoteImages.cache = cache
+        val graph = newGraph(File(dir, "day"))
+        runBlocking {
+            val url = "https://slowwalks.co/why-we-walk"
+            graph.todoActions.create(NewTodo(title = "Send the quarterly report", createdDateKey = today, folderName = "Work"))
+            graph.todoActions.create(NewTodo(title = "Look up the lake trail for Sunday", createdDateKey = today, folderName = "Weekend"))
+            graph.noteActions.create(NewNote(body = "The first mile is for the errands in your head. The second is for you.", createdDateKey = today, folderName = "Reading"))
+            val meadow = painted("meadow")
+            cache.get("$url#thumb") { meadow }
+            val b = graph.bookmarkActions.create(NewBookmark(url = url, createdDateKey = today, categoryName = "Saved"))
+            graph.bookmarkActions.applyPreview(b.id, LinkPreview(url = url, title = "Why we walk", siteName = "slowwalks.co", thumbnailUrl = "$url#thumb"))
+        }
+        Thread.sleep(600)
+        val day = computer(graph, Route.Canvas)
+        picture("day.png", 2400, 1520, Density(2f), folder) { Image(day, null, Modifier.fillMaxSize()) }
+        runBlocking { shutdown(graph) }
+        RemoteImages.cache = null
+    }
+
     // --- Content ---------------------------------------------------------------------------------
 
     private fun newGraph(dir: File): AppGraph = desktopGraph(dir.apply { mkdirs() }, clock = clock).also { graph ->
@@ -261,7 +285,7 @@ class PlayStoreShotsTest {
 
     /** One of the app's own scenes, painted to a 16:10 picture. */
     private fun painted(scene: String): ByteArray {
-        val s = ImageComposeScene(640, 400, Density(2f)) {
+        val s = TestScene(640, 400, Density(2f)) {
             com.iambishistha.omanote.ui.theme.OmanoteTheme(dark = scene == "night", scene = true, sceneId = scene) {
                 Box(Modifier.fillMaxSize()) {
                     Box(Modifier.align(Alignment.Center).requiredHeight(560.dp).offset(y = (-150).dp)) {
@@ -278,7 +302,7 @@ class PlayStoreShotsTest {
 
     /** The app at a phone's size (390×844), three pixels to the point. */
     private fun app(graph: AppGraph, route: Route? = null, composer: Boolean = false): ImageBitmap {
-        val scene = ImageComposeScene(390 * 3, (844 - 30) * 3, Density(3f)) {
+        val scene = TestScene(390 * 3, (844 - 30) * 3, Density(3f)) {
             com.iambishistha.omanote.platform.OverlayArea { OmanoteApp(graph, DesktopHost(graph), startRoute = route, startComposerOpen = composer) }
         }
         var image = scene.render(0)
@@ -289,7 +313,7 @@ class PlayStoreShotsTest {
 
     /** The computer's app, with its sidebar, two pixels to the point. */
     private fun computer(graph: AppGraph, route: Route): ImageBitmap {
-        val scene = ImageComposeScene(1200 * 2, 760 * 2, Density(2f)) {
+        val scene = TestScene(1200 * 2, 760 * 2, Density(2f)) {
             CompositionLocalProvider(LocalContentMaxWidth provides 720.dp, LocalSideNav provides true) {
                 com.iambishistha.omanote.platform.OverlayArea { OmanoteApp(graph, DesktopHost(graph), startRoute = route) }
             }
@@ -315,11 +339,11 @@ class PlayStoreShotsTest {
         }
     }
 
-    private fun picture(name: String, width: Int, height: Int, density: Density, content: @Composable () -> Unit) {
-        val scene = ImageComposeScene(width, height, density) { content() }
+    private fun picture(name: String, width: Int, height: Int, density: Density, folder: File = out, content: @Composable () -> Unit) {
+        val scene = TestScene(width, height, density) { content() }
         var image = scene.render(0)
         repeat(3) { i -> Thread.sleep(100); image = scene.render((i + 1) * 100_000_000L) }
-        File(out, name).writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        File(folder, name).writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
         scene.close()
     }
 

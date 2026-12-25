@@ -5,7 +5,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performMouseInput
 import com.iambishistha.omanote.domain.Bookmark
@@ -41,7 +41,7 @@ class LinkClickTest {
         rule.setContent {
             OmanoteTheme(dark = false) {
                 CompositionLocalProvider(LocalUriHandler provides handler) {
-                    com.iambishistha.omanote.ui.canvas.CanvasNoteBlock(com.iambishistha.omanote.domain.Note(id = "n1", body = "https://example.com/b"), onSave = { _, _ -> }, onDelete = {})
+                    com.iambishistha.omanote.ui.canvas.CanvasNoteBlock(com.iambishistha.omanote.domain.Note(id = "n1", body = "https://example.com/b"), edits = com.iambishistha.omanote.ui.notes.NoteEdits(null, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)), onDelete = {})
                 }
             }
         }

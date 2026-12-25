@@ -1,5 +1,7 @@
 package com.iambishistha.omanote.editor.ui
 
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import com.iambishistha.omanote.ui.theme.placeholder
 import androidx.compose.ui.layout.boundsInWindow
 import com.iambishistha.omanote.editor.model.IMAGE_MIN_WIDTH
@@ -718,7 +720,16 @@ private fun PageImage(
                     ) { Icon(Phosphor.Trash, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp)) }
                     Box(
                         Modifier.align(Alignment.BottomEnd).padding(6.dp).size(28.dp)
-                            .semantics { contentDescription = "Resize image" }
+                            .semantics {
+                                contentDescription = "Resize image"
+                                // For whoever can't drag it.
+                                fun by(step: Int): Boolean {
+                                    val w = ((shown ?: maxDp.toFloat()).toInt() + step).coerceAtLeast(IMAGE_MIN_WIDTH)
+                                    onWidth(if (w >= maxDp) null else w)
+                                    return true
+                                }
+                                customActions = listOf(CustomAccessibilityAction("Make the image smaller") { by(-IMAGE_STEP) }, CustomAccessibilityAction("Make the image larger") { by(IMAGE_STEP) })
+                            }
                             .pointerInput(maxDp) {
                                 detectHorizontalDragGestures(
                                     onDragStart = { dragging = shown ?: maxDp.toFloat() },
@@ -751,3 +762,6 @@ private fun PageImage(
         }
     }
 }
+
+/** How much "Make the image larger" adds. */
+private const val IMAGE_STEP = 40

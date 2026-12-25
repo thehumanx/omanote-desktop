@@ -26,20 +26,28 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.iambishistha.omanote.data.calendar.CalendarSettings
+import com.iambishistha.omanote.data.calendar.MeetingDetails
 import com.iambishistha.omanote.data.calendar.meetingDetails
 import com.iambishistha.omanote.domain.CalendarLink
 import com.iambishistha.omanote.domain.RichSegment
 import com.iambishistha.omanote.domain.Todo
+import com.iambishistha.omanote.domain.formatTimeLabel
 import com.iambishistha.omanote.domain.parseVirtualOccurrenceId
 import com.iambishistha.omanote.domain.richTextSegments
+import com.iambishistha.omanote.ui.components.LocalClock
 import com.iambishistha.omanote.ui.components.richTextAnnotated
 import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Omanote
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** What Google Calendar holds of a todo. [line]: what a change here does, or null when nothing goes there from here. */
-data class TodoInCalendar(val meeting: Boolean, val line: String?)
+data class TodoInCalendar(val meeting: Boolean, val line: String?, /** The zone the meeting's time is in. */ val zone: String? = null)
 
 /** By todo id. [settings]: this device's own connection; what another device connected still shows its details. */
 fun todosInCalendar(links: List<CalendarLink>, settings: CalendarSettings?): Map<String, TodoInCalendar> =
@@ -53,6 +61,7 @@ fun todosInCalendar(links: List<CalendarLink>, settings: CalendarSettings?): Map
                 link.timeFixed -> "From Google Calendar. A new name goes there too; a new date stays in omanote."
                 else -> "From Google Calendar. What you change here changes there too."
             },
+            zone = link.zone.takeIf { link.fromGoogle },
         )
     }
 
@@ -61,12 +70,25 @@ val LocalTodosInCalendar = staticCompositionLocalOf<StateFlow<Map<String, TodoIn
 @Composable
 fun todoInCalendar(id: String): TodoInCalendar? = LocalTodosInCalendar.current.collectAsState().value[parseVirtualOccurrenceId(id)?.first ?: id]
 
+/** "Kathmandu time. 8:45PM here.", when this device is somewhere the clock says something else at that moment. */
+fun meetingTimeHere(todo: Todo, zone: String?, device: ZoneId): String? {
+    val theirs = zone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: return null
+    val at = runCatching { LocalDate.parse(todo.dueDateKey).atTime(LocalTime.parse(todo.dueTime)).atZone(theirs) }.getOrNull() ?: return null
+    val here = at.withZoneSameInstant(device)
+    if (here.toLocalDateTime() == at.toLocalDateTime()) return null
+    val day = if (here.toLocalDate() == at.toLocalDate()) "" else here.format(DateTimeFormatter.ofPattern(" 'on' EEE, MMM d", Locale.ENGLISH))
+    return "${zone.substringAfterLast('/').replace('_', ' ')} time. ${formatTimeLabel("%02d:%02d".format(here.hour, here.minute))}$day here."
+}
+
 /** A meeting's own details, under its todo's fields: the video call, the place, and what its description says. */
 @Composable
-fun MeetingDetailRows(todo: Todo, modifier: Modifier = Modifier) {
-    val details = remember(todo.notes) { meetingDetails(todo.notes) } ?: return
+fun MeetingDetailRows(todo: Todo, zone: String?, modifier: Modifier = Modifier) {
+    val device = LocalClock.current.zone
+    val here = remember(todo.dueDateKey, todo.dueTime, zone, device) { meetingTimeHere(todo, zone, device) }
+    val details = remember(todo.notes) { meetingDetails(todo.notes) } ?: if (here == null) return else MeetingDetails(null, null, null)
     val c = Omanote.colors
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        here?.let { DetailRow(Phosphor.Clock, AnnotatedString(it)) }
         details.call?.let { url ->
             val link = TextLinkStyles(SpanStyle(color = c.ink, textDecoration = TextDecoration.Underline))
             DetailRow(Phosphor.VideoCamera, buildAnnotatedString { withLink(LinkAnnotation.Url(url, link)) { append("Join the video call") } })

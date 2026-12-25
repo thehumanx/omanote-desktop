@@ -4,7 +4,6 @@ import com.iambishistha.omanote.data.event.EventActions
 import com.iambishistha.omanote.data.event.EventEdit
 import com.iambishistha.omanote.data.event.NewEvent
 import com.iambishistha.omanote.data.repo.Repositories
-import com.iambishistha.omanote.data.todo.ActionError
 import com.iambishistha.omanote.data.todo.TodoActions
 import com.iambishistha.omanote.domain.Clock
 import com.iambishistha.omanote.domain.EventEntry
@@ -50,7 +49,8 @@ class EventsModel(
     private fun act(block: suspend () -> Unit) = scope.launch {
         try {
             block()
-        } catch (e: ActionError) {
+        } catch (e: Exception) {
+            if (!com.iambishistha.omanote.ui.components.isActionFailure(e)) throw e
             onError(com.iambishistha.omanote.ui.components.friendlyError(e))
         }
     }

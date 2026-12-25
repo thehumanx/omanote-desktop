@@ -1,6 +1,5 @@
 package com.iambishistha.omanote.desktop
 
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.iambishistha.omanote.OmanoteApp
@@ -49,7 +48,7 @@ class LandingShotsTest {
 
     private fun shot(graph: com.iambishistha.omanote.AppGraph, file: File, width: Int, height: Int, wide: Boolean = false) {
         val scale = 2f
-        val scene = ImageComposeScene((width * scale).toInt(), (height * scale).toInt(), Density(scale)) {
+        val scene = TestScene((width * scale).toInt(), (height * scale).toInt(), Density(scale)) {
             if (wide) {
                 // As the desktop window does: the sidebar, and the canvas column at its reading width.
                 androidx.compose.runtime.CompositionLocalProvider(

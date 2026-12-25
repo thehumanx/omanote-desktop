@@ -5,7 +5,8 @@ set -e
 here="$(cd "$(dirname "$0")" && pwd)"
 app="$HOME/.local/share/omanote-app"
 rm -rf "$app" && mkdir -p "$app"
-cp -r "$here/bin" "$here/lib" "$app/"
+# With their dates: the start-up cache (lib/app/app.aot) is only used while they match.
+cp -rp "$here/bin" "$here/lib" "$app/"
 mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications" "$HOME/.local/share/icons/hicolor/512x512/apps"
 # Java draws only a window's first size under tiling Wayland compositors (Hyprland, sway) unless
 # told the window manager doesn't reparent; harmless everywhere else.

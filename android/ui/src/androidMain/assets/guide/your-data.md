@@ -4,7 +4,7 @@ omanote has no account. You don't sign up, and nothing you write is sent to oman
 
 ## What stays here
 
-Your todos, notes, bookmarks, events, pages, profile photo and settings are kept on this device. If you pair your phone, computer or another phone (see **Syncing with your computer**), your notes and the rest go to that device too, directly over your Wi-Fi, never through omanote.
+Your todos, notes, bookmarks, events, pages, profile photo and settings are kept on this device. If you pair your phone, computer or another phone (see **Syncing your devices**), your notes and the rest go to that device too, directly over your Wi-Fi, never through omanote.
 
 <!-- phone -->
 If your phone's backup is on (in your phone's settings, under Google or Backup), Android includes omanote's data in it like any other app's, and can bring it back when you reinstall or move to a new phone. What the app's browser keeps (like the sites you're logged into) and the crash log are left out. That backup is between you and Google, and Android keeps at most 25 MB of it for each app: with many pictures in your pages it may stop updating. Export is the sure way to keep everything. With backup off, uninstalling the app deletes everything, so export first if you want to keep it.

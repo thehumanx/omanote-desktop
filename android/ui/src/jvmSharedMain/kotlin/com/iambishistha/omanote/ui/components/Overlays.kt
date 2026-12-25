@@ -29,6 +29,9 @@ fun ODialog(onDismissRequest: () -> Unit, properties: DialogProperties = DialogP
 }
 
 
+/** How dark the screen goes behind a dialog, the composer or a tag's list. Sheets go darker, menus in between. */
+const val SCRIM = 0.32f
+
 /** The widest a dialog card grows on a computer. */
 internal val DESKTOP_DIALOG_WIDTH = 520.dp
 
@@ -36,7 +39,7 @@ internal val DESKTOP_DIALOG_WIDTH = 520.dp
 private fun DesktopDialogFrame(onDismissRequest: () -> Unit, closesOutside: Boolean, content: @Composable () -> Unit) {
     androidx.compose.foundation.layout.Box(
         androidx.compose.ui.Modifier.fillMaxSize()
-            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.32f))
+            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = SCRIM))
             .clickable(androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { if (closesOutside) onDismissRequest() },
         contentAlignment = androidx.compose.ui.Alignment.Center,
     ) {

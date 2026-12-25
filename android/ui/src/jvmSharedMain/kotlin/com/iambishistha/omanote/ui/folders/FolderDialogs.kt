@@ -149,7 +149,8 @@ private fun UnderlinedField(value: String, onChange: (String) -> Unit, label: St
 fun DeleteFolderDialog(
     name: String,
     count: Int,
-    onDeleteFolderOnly: () -> Unit,
+    /** Null: there's nowhere to move its items ("Others" itself), so they can only go with it. */
+    onDeleteFolderOnly: (() -> Unit)?,
     onDeleteWithItems: () -> Unit,
     onDismiss: () -> Unit,
     noun: String = "todos",
@@ -159,17 +160,18 @@ fun DeleteFolderDialog(
         // "1 todo", "3 notes": the noun follows the count, and so do "it" and "them".
         val counted = if (count == 1) noun.removeSuffix("s") else noun
         val them = if (count == 1) "it" else "them"
-        "\"$name\" has $count $counted. Move $them to $fallback and delete the folder, or delete $them with the folder. Deleted things stay in Trash for 30 days."
+        if (onDeleteFolderOnly == null) "\"$name\" has $count $counted. Deleting the folder deletes $them too. Deleted things stay in Trash for 30 days."
+        else "\"$name\" has $count $counted. Move $them to $fallback and delete the folder, or delete $them with the folder. Deleted things stay in Trash for 30 days."
     } else {
         "It's empty, so nothing else is deleted."
     }
     val actions = buildList {
         // The safe choice first, the destructive one last and red; the × closes it.
         if (count > 0) {
-            add(DialogAction("Keep $noun, delete folder", ButtonVariant.Soft, onClick = onDeleteFolderOnly))
+            if (onDeleteFolderOnly != null) add(DialogAction("Keep $noun, delete folder", ButtonVariant.Soft, onClick = onDeleteFolderOnly))
             add(DialogAction("Delete folder and $noun", ButtonVariant.Danger, onClick = onDeleteWithItems))
         } else {
-            add(DialogAction("Delete folder", ButtonVariant.Danger, onClick = onDeleteFolderOnly))
+            add(DialogAction("Delete folder", ButtonVariant.Danger, onClick = onDeleteFolderOnly ?: onDeleteWithItems))
         }
     }
     ConfirmDialog(title = "Delete \"$name\"?", message = message, actions = actions, onDismiss = onDismiss)

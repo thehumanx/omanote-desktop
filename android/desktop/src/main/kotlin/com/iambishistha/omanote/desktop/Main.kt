@@ -90,6 +90,9 @@ fun desktopGraph(
  * database closes (no background process left, nothing reading a closed database).
  */
 suspend fun shutdown(graph: AppGraph) {
+    // Quitting doesn't close the composer, which is what keeps its text otherwise.
+    graph.composerModel.persistDraft()
+    graph.saveOpenEditors()
     (graph.sync as com.iambishistha.omanote.desktop.sync.DesktopSync).closeAndWait()
     (graph.reminders as com.iambishistha.omanote.desktop.reminders.DesktopReminders).close()
     graph.stopWork()
@@ -110,7 +113,7 @@ private val canNotify: Boolean by lazy {
 }
 
 /**
- * Compose's build-time training run (the release build's AppCdsPrebuild): the packaged app runs
+ * Compose's build-time training run (the release build's AotPrebuild): the packaged app runs
  * once and the classes it loads become the archive every launch maps. It runs on a throwaway data
  * folder holding a made-up day, so the canvas's classes are among them, starts no sync or update
  * check, and closes itself after [TRAINING_RUN_MS]. It must always end: the release build waits
@@ -145,6 +148,12 @@ fun main(args: Array<String>) {
     loadGraphicsBeforeDatabase()
     com.iambishistha.omanote.desktop.perf.PerfMonitor.boot("native-libs")
     if (trainingRun) System.err.println("omanote training run: native-libs")
+    val dir = if (trainingRun) java.nio.file.Files.createTempDirectory("omanote-training").toFile() else defaultDataDir()
+    val oneCopy = OneCopy(dir)
+    if (!oneCopy.claim()) {
+        System.err.println("omanote is already open.")
+        kotlin.system.exitProcess(0)
+    }
     // Before any window: docks and switchers find omanote's icon by this class. The main window is
     // Nucleus's (its web view lives only in a Nucleus window); the file pickers are still Java's.
     nameNucleusWindows(WINDOW_CLASS)
@@ -157,7 +166,6 @@ fun main(args: Array<String>) {
     if (needsNonReparenting(System.getProperty("os.name").orEmpty(), System.getenv())) markNonReparenting()
     // The person's cursor theme, looked up while omanote starts and set before GTK opens the display.
     val useCursorTheme = prepareDesktopCursorTheme()
-    val dir = if (trainingRun) java.nio.file.Files.createTempDirectory("omanote-training").toFile() else defaultDataDir()
     com.iambishistha.omanote.platform.RemoteImages.cache = com.iambishistha.omanote.platform.RemoteImageCache(java.io.File(dir, "image-cache"))
     val graph = desktopGraph(dir)
     tellOfLastCrash(dir, graph.toasts)
@@ -168,6 +176,7 @@ fun main(args: Array<String>) {
     com.iambishistha.omanote.desktop.perf.seedForBenchmark(graph)
     if (trainingRun) com.iambishistha.omanote.desktop.perf.seedDay(graph, 30)
     // Sync runs while the window is open (spec "Sync runs").
+    (graph.sync as com.iambishistha.omanote.desktop.sync.DesktopSync).onMoved = { graph.toasts.show("This omanote was copied from another computer. Pair your devices again in Settings.") }
     if (!trainingRun) { graph.sync.start(); graph.startCalendar() }
     // What the browser's extension saved, now and while omanote is open.
     val inbox = if (trainingRun) null else inboxWatcher(graph, dir).also { it.start() }
@@ -176,6 +185,10 @@ fun main(args: Array<String>) {
     val scale = extraUiScale()
     // An update that installs closes omanote the normal way (below), so the database closes cleanly.
     val exitRequested = androidx.compose.runtime.mutableStateOf(false)
+    val quitGuard = QuitGuard(graph::saveOpenEditors, say = { graph.toasts.show(it) })
+    // A clicked reminder: its todo opens and the window comes forward.
+    val openTodo = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    (graph.reminders as com.iambishistha.omanote.desktop.reminders.DesktopReminders).onOpen = { openTodo.value = it }
     // What to start after this copy has fully shut down (the updated omanote), never alongside it.
     var relaunch: List<String>? = null
     // A kill or Ctrl+C closes the window the same way, never exiting under GTK (ProcessExit.kt).
@@ -217,6 +230,8 @@ fun main(args: Array<String>) {
     ) { windowPrefs.edit().putFloat("pageSplitLeft", it.value).apply() }
     // The link bar's pin: a bookmark pins as itself, any other page by its address.
     val linkPinning = com.iambishistha.omanote.desktop.link.LinkPinning(graph.repos.bookmarks.observeLive(), sideTabs)
+    // The link bar's "Open on" a paired device.
+    val elsewhere = com.iambishistha.omanote.ui.links.OpenElsewhere(graph.sync)
     // The window's own overlays (its dialogs and menus), which Escape checks before closing a link.
     val overlays = com.iambishistha.omanote.platform.OverlayStack()
     // Nucleus would end the process itself when the window closes, skipping the shutdown below; and
@@ -248,8 +263,9 @@ fun main(args: Array<String>) {
         if (exitRequested.value) androidx.compose.runtime.LaunchedEffect(Unit) { quitting = true }
         if (trainingRun) androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(TRAINING_RUN_MS); exitRequested.value = true }
         val back = remember { DesktopBackDispatcher() }
+        val closing = androidx.compose.runtime.rememberCoroutineScope()
         Window(
-            onCloseRequest = { quitting = true },
+            onCloseRequest = { closing.launch { if (quitGuard.mayClose()) quitting = true } },
             title = "omanote",
             icon = androidx.compose.ui.res.painterResource("omanote-icon.png"),
             state = rememberWindowState(size = DpSize(1100.dp * scale, 900.dp * scale)),
@@ -262,6 +278,20 @@ fun main(args: Array<String>) {
             },
             onKeyEvent = { e -> com.iambishistha.omanote.platform.KeyShortcuts.fallback?.invoke(e) == true },
         ) {
+            fun comeForward() {
+                nucleusWindow.setMinimized(false)
+                nucleusWindow.toFront()
+                nucleusWindow.requestFocus()
+            }
+            // omanote was opened again: show this window rather than a second one.
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                while (true) {
+                    if (kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { oneCopy.asked() }) comeForward()
+                    kotlinx.coroutines.delay(300)
+                }
+            }
+            val clickedTodo by openTodo.collectAsState()
+            androidx.compose.runtime.LaunchedEffect(clickedTodo) { if (clickedTodo != null) comeForward() }
             remember {
                 com.iambishistha.omanote.desktop.perf.PerfMonitor.boot("window-composing")
                 // In the build log: whether the archive's run reached the UI's classes.
@@ -293,11 +323,14 @@ fun main(args: Array<String>) {
                     app = {
                         // omanote's pane: its menus and dialogs draw inside it, over everything else in it.
                         com.iambishistha.omanote.platform.OverlayArea(overlays) {
-                            OmanoteApp(graph, remember(graph) { DesktopHost(graph, updates, panel) })
+                            val host = remember(graph) { DesktopHost(graph, updates, panel) }
+                            // A page sent from the phone opens as one clicked here does.
+                            androidx.compose.runtime.LaunchedEffect(host) { com.iambishistha.omanote.ui.links.openLinksIn(graph.sync, graph.toasts, host.uriHandler::openUri) }
+                            OmanoteApp(graph, host, clickedTodo, onOpenTodoHandled = { openTodo.value = null })
                             if (debugCrash.value) androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.layout { _, _ -> error("omanote debug crash (F4)") })
                         }
                     },
-                    page = { url, m -> if (!quitting) com.iambishistha.omanote.desktop.link.LinkPanel(panel, url, ::openWithSystem, m, pinning = linkPinning) },
+                    page = { url, m -> if (!quitting) com.iambishistha.omanote.desktop.link.LinkPanel(panel, url, ::openWithSystem, m, pinning = linkPinning, elsewhere = elsewhere) },
                 )
                 }
                 }
@@ -325,6 +358,7 @@ fun main(args: Array<String>) {
         shutdown(graph)
         leftovers?.cancel()
     }
+    oneCopy.release()
     if (trainingRun) dir.deleteRecursively()
     relaunch?.let { runCatching { com.iambishistha.omanote.desktop.update.launchDetached(it) } }
     // Closed by a signal: report it, as the JVM would have (ProcessExit.kt).

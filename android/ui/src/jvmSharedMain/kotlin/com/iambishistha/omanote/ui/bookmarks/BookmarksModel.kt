@@ -4,7 +4,6 @@ import com.iambishistha.omanote.data.bookmark.BookmarkActions
 import com.iambishistha.omanote.data.bookmark.BookmarkCategoryActions
 import com.iambishistha.omanote.data.bookmark.BookmarkEdit
 import com.iambishistha.omanote.data.repo.Repositories
-import com.iambishistha.omanote.data.todo.ActionError
 import com.iambishistha.omanote.domain.Bookmark
 import com.iambishistha.omanote.domain.BookmarkCategory
 import com.iambishistha.omanote.domain.matchesQuery
@@ -43,7 +42,8 @@ class BookmarksModel(
     private fun act(block: suspend () -> Unit) = scope.launch {
         try {
             block()
-        } catch (e: ActionError) {
+        } catch (e: Exception) {
+            if (!com.iambishistha.omanote.ui.components.isActionFailure(e)) throw e
             onError(com.iambishistha.omanote.ui.components.friendlyError(e))
         }
     }
@@ -111,7 +111,8 @@ class BookmarksModel(
     private suspend fun attempt(block: suspend () -> Unit): String? = try {
         block()
         null
-    } catch (e: ActionError) {
+    } catch (e: Exception) {
+        if (!com.iambishistha.omanote.ui.components.isActionFailure(e)) throw e
         com.iambishistha.omanote.ui.components.friendlyError(e)
     }
 

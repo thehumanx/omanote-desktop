@@ -186,12 +186,15 @@ fun AppShell(
     // A page beside the screen: shown while it opens, stays and closes (kept until it has slid away).
     val fitsBeside = pageFitsBeside(shellWidth, sideMode)
     val besideTarget = navigator.page.takeIf { fitsBeside }
-    var besideShown by remember { mutableStateOf(besideTarget) }
-    if (besideTarget != null) besideShown = besideTarget
+    var besideKept by remember { mutableStateOf(besideTarget) }
+    if (besideTarget != null) besideKept = besideTarget
+    // As this composition has it. Layout reading the state itself could see the page gone a step before
+    // the screen is composed for that, and spread it across the whole card for one frame.
+    val besideShown = besideKept
     val beside = remember { androidx.compose.animation.core.Animatable(if (besideTarget != null) 1f else 0f) }
     androidx.compose.runtime.LaunchedEffect(besideTarget != null) {
         beside.animateTo(if (besideTarget != null) 1f else 0f, tween(PAGE_SPLIT_MS, easing = Motion.EaseOut))
-        if (besideTarget == null) besideShown = null
+        if (besideTarget == null) besideKept = null
     }
     val pageOver = navigator.page != null && !fitsBeside
 
@@ -344,33 +347,6 @@ fun AppShell(
             }
         }
         val density = LocalDensity.current
-    // The desktop's keyboard shortcuts (the window passes its keys here): Ctrl+N writes, Ctrl+K or
-    // Ctrl+F searches, Ctrl+, opens Settings, Ctrl+1…7 the sections in the sidebar's order.
-    if (com.iambishistha.omanote.platform.isDesktop) {
-        val latestSearch by androidx.compose.runtime.rememberUpdatedState(onSearch)
-        androidx.compose.runtime.DisposableEffect(navigator) {
-            com.iambishistha.omanote.platform.KeyShortcuts.handler = handler@{ e ->
-                if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown || !e.isCtrlPressed) return@handler false
-                val sections = NAV_SECTIONS.map { it.second }
-                val number = listOf(androidx.compose.ui.input.key.Key.One, androidx.compose.ui.input.key.Key.Two, androidx.compose.ui.input.key.Key.Three, androidx.compose.ui.input.key.Key.Four, androidx.compose.ui.input.key.Key.Five, androidx.compose.ui.input.key.Key.Six, androidx.compose.ui.input.key.Key.Seven).indexOf(e.key)
-                when {
-                    e.key == androidx.compose.ui.input.key.Key.N -> { navigator.composerOpen = true; true }
-                    e.key == androidx.compose.ui.input.key.Key.K || e.key == androidx.compose.ui.input.key.Key.F -> latestSearch?.let { it(); true } ?: false
-                    e.key == androidx.compose.ui.input.key.Key.Comma -> { navigator.go(Route.Settings); true }
-                    number >= 0 -> { navigator.go(sections[number]); true }
-                    else -> false
-                }
-            }
-            // "/" with nothing being typed in writes, as on the web: the composer opens.
-            com.iambishistha.omanote.platform.KeyShortcuts.fallback = fallback@{ e ->
-                if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown || e.key != androidx.compose.ui.input.key.Key.Slash) return@fallback false
-                if (e.isCtrlPressed || e.isAltPressed || e.isMetaPressed || e.isShiftPressed || navigator.composerOpen || com.iambishistha.omanote.platform.Typing.active) return@fallback false
-                navigator.composerOpen = true
-                true
-            }
-            onDispose { com.iambishistha.omanote.platform.KeyShortcuts.handler = null; com.iambishistha.omanote.platform.KeyShortcuts.fallback = null }
-        }
-    }
         val scope = androidx.compose.runtime.rememberCoroutineScope()
         val pull = remember(density) { PullNavState(with(density) { 88.dp.toPx() }, scope) }
         androidx.compose.runtime.SideEffect { pullShowing = pull.showing }

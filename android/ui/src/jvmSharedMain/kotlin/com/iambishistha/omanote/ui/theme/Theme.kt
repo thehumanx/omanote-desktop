@@ -42,7 +42,7 @@ val LocalSceneOn = staticCompositionLocalOf { false }
  * (translucent white in light, translucent dark fills in dark) and lines become translucent ink.
  * Text keeps its plain tokens, except: faint text takes the muted ink in both themes, the muted ink
  * darkens a step in light, and the info blue darkens in light (see below). Measured on every scene
- * (docs/a11y-2026-12-14.md): each keeps 4.5:1 against the worst 5% of the painting behind it.
+ * (docs/archive/a11y-2026-12-14.md): each keeps 4.5:1 against the worst 5% of the painting behind it.
  */
 fun sceneColors(base: OmanoteColors, dark: Boolean): OmanoteColors {
     val ink = base.ink

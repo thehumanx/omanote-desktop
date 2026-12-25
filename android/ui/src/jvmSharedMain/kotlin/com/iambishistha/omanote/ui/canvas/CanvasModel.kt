@@ -2,7 +2,6 @@ package com.iambishistha.omanote.ui.canvas
 
 import com.iambishistha.omanote.data.repo.Repositories
 import com.iambishistha.omanote.data.todo.DeleteOutcome
-import com.iambishistha.omanote.data.todo.ActionError
 import com.iambishistha.omanote.data.todo.TodoActions
 import com.iambishistha.omanote.data.todo.TodoEdit
 import com.iambishistha.omanote.domain.Clock
@@ -40,7 +39,6 @@ import com.iambishistha.omanote.data.bookmark.BookmarkActions
 import com.iambishistha.omanote.data.bookmark.BookmarkEdit
 import com.iambishistha.omanote.domain.Bookmark
 import com.iambishistha.omanote.data.page.PageActions
-import com.iambishistha.omanote.data.note.NoteEdit
 import com.iambishistha.omanote.data.note.NoteActions
 import com.iambishistha.omanote.domain.selectContinueWritingPages
 import com.iambishistha.omanote.domain.groupDayItems
@@ -107,11 +105,13 @@ class CanvasModel(
      * hundred artifacts took up to 460 ms. Left empty (the caller's thread) in tests.
      */
     work: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext,
+    val noteEdits: com.iambishistha.omanote.ui.notes.NoteEdits = com.iambishistha.omanote.ui.notes.NoteEdits(noteActions, scope, onError),
 ) {
     private fun act(block: suspend () -> Unit) = scope.launch {
         try {
             block()
-        } catch (e: ActionError) {
+        } catch (e: Exception) {
+            if (!com.iambishistha.omanote.ui.components.isActionFailure(e)) throw e
             onError(com.iambishistha.omanote.ui.components.friendlyError(e))
         }
     }
@@ -146,6 +146,9 @@ class CanvasModel(
         val from = _viewedDay.value ?: todayFlow.value
         selectDay(toDateKey(fromDateKey(from).plusDays(delta.toLong())))
     }
+
+    /** For a todo opened away from the canvas (in a tag). */
+    val todoFolders = repos.todoFolders.observeLive()
 
     val state: StateFlow<CanvasState> = combine(data, folders, todayKey, _viewedDay, timeTicks.onStart { emit(Unit) }) { d, f, today, viewed, _ -> com.iambishistha.omanote.platform.PerfProbe.markOnce("canvas-compute-start"); compute(d, today, f, viewed).also { if (!it.loading) com.iambishistha.omanote.platform.PerfProbe.markOnce("canvas-computed") } }
         .flowOn(work)
@@ -188,13 +191,6 @@ class CanvasModel(
     }
 
     fun toggle(todo: Todo) = act { actions.toggle(todo.id) }
-
-    /** A canvas note's edit drawer saved: written only if the body changed. */
-    fun saveNote(note: Note, body: String) {
-        val trimmed = body.trim()
-        if (trimmed.isEmpty() || trimmed == note.body.trim()) return
-        act { noteActions?.update(note.id, NoteEdit(body = trimmed, title = note.title, folderId = note.folderId, folderName = note.folderName)) }
-    }
 
     fun deleteNote(note: Note, onDeleted: (String, () -> Unit) -> Unit) = act {
         val notes = noteActions ?: return@act
@@ -261,22 +257,28 @@ class CanvasModel(
     }
 
     /** Deletes, or for a series asks for the scope first. Calls `onDeleted` with an undo for the toast. */
-    fun delete(todo: Todo, onDeleted: (title: String, undo: () -> Unit) -> Unit) = act {
+    fun delete(todo: Todo, onAsk: (RecurringDeletePrompt) -> Unit = { recurringDelete.value = it }, onDeleted: (title: String, undo: () -> Unit) -> Unit) = act {
         when (val outcome = actions.delete(todo.id)) {
             is DeleteOutcome.Deleted -> onDeleted(todo.title) { act { actions.restore(outcome.todoId) } }
-            is DeleteOutcome.NeedsScope -> recurringDelete.value = RecurringDeletePrompt(outcome.masterId, outcome.occurrenceDateKey, outcome.title)
+            is DeleteOutcome.NeedsScope -> onAsk(RecurringDeletePrompt(outcome.masterId, outcome.occurrenceDateKey, outcome.title))
         }
     }
 
-    fun deleteScope(scopeChoice: String) = act {
-        val prompt = recurringDelete.value ?: return@act
+    /** [onDeleted] gets the title and an undo, as [delete]'s does. */
+    fun deleteScope(choice: String, prompt: RecurringDeletePrompt? = recurringDelete.value, onDeleted: (String, () -> Unit) -> Unit) = act {
+        prompt ?: return@act
         recurringDelete.value = null
-        when (scopeChoice) {
+        val before = actions.todo(prompt.masterId) ?: return@act
+        when (choice) {
             "day" -> actions.deleteOccurrence(prompt.masterId, prompt.occurrenceDateKey)
             "future" -> actions.truncateSeries(prompt.masterId, prompt.occurrenceDateKey)
             else -> actions.deleteSeries(prompt.masterId)
         }
+        onDeleted(prompt.title) { act { actions.undoSeriesDelete(before) } }
     }
+
+    /** The real row: a virtual occurrence's is its series'. */
+    suspend fun todoFor(id: String): Todo? = actions.todo(parseVirtualOccurrenceId(id)?.first ?: id)
 
     /** Opens the editor on the real row: a virtual occurrence edits its series. */
     fun openEditor(todo: Todo) = openEditorById(todo.id)

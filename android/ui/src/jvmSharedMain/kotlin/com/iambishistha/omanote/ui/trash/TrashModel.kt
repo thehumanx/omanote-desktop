@@ -107,9 +107,9 @@ class TrashModel(
                         if (same != null) repos.todos.upsert(t.copy(folderId = same.id, folderName = same.name))
                         todos.restore(t.id)
                     }
-                    // Merged into the live folder: the old one has nothing left to bring back.
-                    if (same != null) db.todoFolders().erase(listOf(folder.id))
                 }
+                // Merged into the live folder: the old one has nothing left to bring back, here or on a paired device.
+                if (same != null) erase(entry)
             }
             TrashKind.NOTE_FOLDER -> {
                 val folder = repos.noteFolders.get(entry.id) ?: return
@@ -121,8 +121,9 @@ class TrashModel(
                         if (same != null) repos.notes.upsert(n.copy(folderId = same.id, folderName = same.name))
                         notes.restore(n.id)
                     }
-                    if (same != null) db.noteFolders().erase(listOf(folder.id))
                 }
+                // Merged into the live folder: the old one has nothing left to bring back, here or on a paired device.
+                if (same != null) erase(entry)
             }
             TrashKind.BOOKMARK_CATEGORY -> {
                 val category = repos.bookmarkCategories.get(entry.id) ?: return
@@ -134,8 +135,9 @@ class TrashModel(
                         if (same != null) repos.bookmarks.upsert(b.copy(categoryId = same.id))
                         bookmarks.restore(b.id)
                     }
-                    if (same != null) db.bookmarkCategories().erase(listOf(category.id))
                 }
+                // Merged into the live folder: the old one has nothing left to bring back, here or on a paired device.
+                if (same != null) erase(entry)
             }
         }
     }

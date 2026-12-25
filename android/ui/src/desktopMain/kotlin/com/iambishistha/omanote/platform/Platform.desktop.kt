@@ -133,21 +133,13 @@ actual val canBlurBehind: Boolean get() = true
 actual fun rememberImagePicker(maxBytes: Long, onPicked: (Pair<ByteArray, String>?) -> Unit): () -> Unit {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val latest = androidx.compose.runtime.rememberUpdatedState(onPicked)
-    return {
-        // The system's file chooser, filtered to pictures.
-        val dialog = java.awt.FileDialog(null as java.awt.Frame?, "Add a picture", java.awt.FileDialog.LOAD).apply {
-            setFilenameFilter { _, name -> name.substringAfterLast('.').lowercase() in setOf("png", "jpg", "jpeg", "webp", "gif", "avif") }
-            isVisible = true
-        }
-        val name = dialog.file
-        val dir = dialog.directory
-        if (name != null && dir != null) scope.launch {
-            val picked = withContext(Dispatchers.IO) {
-                val file = File(dir, name)
+    return rememberSystemDialog(ask = { askForFile("Add a picture", PICTURES) }) { files ->
+        val file = files.first()
+        scope.launch {
+            latest.value(withContext(Dispatchers.IO) {
                 if (!file.isFile || file.length() > maxBytes) null
-                else runCatching { file.readBytes() to (java.nio.file.Files.probeContentType(file.toPath()) ?: mimeFor(name)) }.getOrNull()
-            }
-            latest.value(picked)
+                else runCatching { file.readBytes() to (java.nio.file.Files.probeContentType(file.toPath()) ?: mimeFor(file.name)) }.getOrNull()
+            })
         }
     }
 }
@@ -161,26 +153,18 @@ actual fun OnAppBackground(action: () -> Unit) = Unit
 
 @Composable
 actual fun rememberCreateFile(mime: String, onCreated: (open: () -> java.io.OutputStream?) -> Unit): (suggestedName: String) -> Unit {
-    val latest = androidx.compose.runtime.rememberUpdatedState(onCreated)
-    return { name ->
-        val dialog = java.awt.FileDialog(null as java.awt.Frame?, "Export", java.awt.FileDialog.SAVE).apply { file = name; isVisible = true }
-        val file = dialog.file?.let { File(dialog.directory, it) }
-        if (file != null) latest.value { file.outputStream() }
-    }
+    val name = androidx.compose.runtime.remember { java.util.concurrent.atomic.AtomicReference("omanote") }
+    val open = rememberSystemDialog(ask = { askWhereToSave("Export", name.get()) }) { files -> onCreated { files.first().outputStream() } }
+    return { suggested -> name.set(suggested); open() }
 }
 
 @Composable
 actual fun rememberOpenFile(onOpened: (open: () -> java.io.InputStream?) -> Unit): (mimeTypes: Array<String>) -> Unit {
-    val latest = androidx.compose.runtime.rememberUpdatedState(onOpened)
-    return { _ ->
-        val dialog = java.awt.FileDialog(null as java.awt.Frame?, "Import", java.awt.FileDialog.LOAD).apply {
-            setFilenameFilter { _, n -> n.substringAfterLast('.').lowercase() in setOf("zip", "json") }
-            isVisible = true
-        }
-        val file = dialog.file?.let { File(dialog.directory, it) }
-        if (file != null) latest.value { file.inputStream() }
-    }
+    val open = rememberSystemDialog(ask = { askForFile("Import", BACKUPS) }) { files -> onOpened { files.first().inputStream() } }
+    return { _ -> open() }
 }
+
+private val BACKUPS = FileKind("omanote backups", setOf("zip", "json"))
 
 actual val receivesShares: Boolean = false
 

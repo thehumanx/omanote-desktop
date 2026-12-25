@@ -19,7 +19,8 @@ Each device connects on its own. If you connect both your phone and your compute
 - Upcoming events from your main calendar become todos in a folder called **Synced from GCal**. Birthdays, working locations and invitations you declined stay out.
 - Open a meeting's todo for its video call, place and description.
 - When a meeting is over, its todo ticks itself. It isn't counted in Insights, as you didn't tick it. Turn this off with **Tick meetings when they're over**. Your own todos never tick themselves.
-- If something repeats in a way omanote can't, only its next date comes in.
+- If something repeats in a way omanote can't, its next date comes in, and once that's done, the one after.
+- A meeting set in another time zone reminds you at the right moment. Its todo keeps the meeting's own time, and says what that is where you are.
 
 ## From omanote to Google
 
@@ -32,7 +33,8 @@ Each device connects on its own. If you connect both your phone and your compute
 
 - Changing or deleting a todo that came from Google changes the event there too, and Google tells its guests when the time changes or it's cancelled. If both changed, the newer change wins.
 - If someone else set the meeting up, your changes stay in omanote, and deleting it only takes it off your calendar.
-- Change what's in the **omanote** calendar from omanote: changes made to it in Google don't come back.
+- It works the other way too, in the **omanote** calendar: rename, move or delete a todo or an event of yours in Google and it changes in omanote. One you delete there goes to Trash, so you can restore it, and then it's back in Google as well.
+- Deleting a ✅ in Google leaves the todo ticked. Deleting the whole **omanote** calendar leaves your todos where they are.
 
 ## When it syncs
 

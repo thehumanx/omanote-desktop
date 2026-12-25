@@ -34,11 +34,18 @@ The first time, your computer may ask whether omanote can use the network: on Wi
 
 Todos, notes, pages and their pictures, links, events, folders and History. You can also send files: see **Sending files**. Your settings, background, profile photo and anything half-written in the composer stay on each device.
 
+## Opening a link on the other device
+
+Open a link in omanote and choose **Open on** in its bar, between **Copy link** and **Open in browser**. The page opens on the other device, which says where it came from. With several devices paired, you choose which.
+
+- omanote has to be open on both, on the same Wi-Fi. Both need this version or a newer one.
+- Only the link you choose is sent, and only then. What's open or pinned on one device never shows up on the other by itself.
+
 ## When both changed the same thing
 
 The newer change wins. A page or note written on both before they synced keeps both: the newer stays, and the other is saved beside it as "*Title* (conflict from *device*)".
 
-Something you delete goes to Trash on both. Once it's emptied from Trash, it can't come back from the other device.
+Something you delete goes to Trash on both. If it's emptied from Trash on one device before they sync, the other moves its copy to Trash too. If you edited it there in the meantime, the edit wins and it comes back.
 
 ## Private by design
 

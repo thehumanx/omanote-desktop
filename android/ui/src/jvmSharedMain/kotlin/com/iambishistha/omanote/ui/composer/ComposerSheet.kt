@@ -104,6 +104,7 @@ fun ComposerSheet(
     // The composer is a folder card: its tab is the folder, and tapping it picks another.
     var picking by remember { mutableStateOf(false) }
     LaunchedEffect(model.mode) { picking = false }
+    LaunchedEffect(model) { model.keepDraft() }
     var error by remember { mutableStateOf<String?>(null) }
     val previews = com.iambishistha.omanote.ui.components.LocalLinkPreviews.current
 
@@ -250,7 +251,8 @@ fun ComposerSheet(
                         onNewline = ::save,
                         onPaste = { text -> focusLine = model.eventLines[model.pasteLines(index, text, model.eventLines)].id },
                         placeholder = if (index == 0) "What happened?" else "",
-                        "Event line",
+                        onStart = model::startEvents,
+                        label = "Event line",
                         onDone = ::save,
                         modifier = Modifier.focusRequester(requester).focusOnArrival(arriving == DraftMode.EVENT && line.id == model.eventLines.last().id, requester) { arriving = null }.onPreviewKeyEvent { event ->
                             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -426,7 +428,7 @@ private fun ModeSwitcher(mode: DraftMode, onPick: (DraftMode) -> Unit) {
 
 /** An event line: a composer line with hashtags highlighted and the `#`/`:` pickers. */
 @Composable
-private fun SuggestingComposerField(line: DraftLine, onNewline: () -> Unit, onPaste: (String) -> Unit, placeholder: String, label: String, onDone: () -> Unit, modifier: Modifier = Modifier) {
+private fun SuggestingComposerField(line: DraftLine, onNewline: () -> Unit, onPaste: (String) -> Unit, placeholder: String, label: String, onDone: () -> Unit, modifier: Modifier = Modifier, onStart: () -> Unit = {}) {
     val c = Omanote.colors
     var focused by remember { mutableStateOf(false) }
     val keys = com.iambishistha.omanote.ui.components.rememberSuggestionKeys()
@@ -435,6 +437,7 @@ private fun SuggestingComposerField(line: DraftLine, onNewline: () -> Unit, onPa
         BasicTextField(
             value = line.value,
             onValueChange = { next ->
+                if (line.text.isBlank()) onStart()
                 // Enter arrives as one added newline and saves; more than that is a pasted list, one event per item.
                 val enter = next.text.count { it == '\n' } == 1 && next.text.replace("\n", "") == line.text
                 when {

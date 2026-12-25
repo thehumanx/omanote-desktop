@@ -1,5 +1,6 @@
 package com.iambishistha.omanote.data.calendar
 
+import com.iambishistha.omanote.data.db.OmanoteDb
 import com.iambishistha.omanote.domain.CalendarLink
 import com.iambishistha.omanote.domain.EventEntry
 import com.iambishistha.omanote.domain.RecurrenceRule
@@ -28,7 +29,7 @@ internal const val DAY_MINUTES = 1440
 /** How long a todo is in the calendar. */
 internal const val BLOCK_MINUTES = 15
 internal const val IMPORT_FOLDER = "Synced from GCal"
-internal const val CANNOT_REPEAT = "This repeats in Google Calendar in a way omanote can't, so only its next date is here."
+internal const val CANNOT_REPEAT = "This repeats in Google Calendar in a way omanote can't, so only its next date is here. The one after comes when it's done."
 
 private fun hash(value: String) = MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
 
@@ -77,9 +78,11 @@ internal fun firstDay(shape: SentShape): String = shape.rule?.let { nextOccurren
 
 /** When [shape] is and for how long, as Google's fields. */
 internal fun timeFields(shape: SentShape, minutes: Int, zone: ZoneId): Map<String, JsonElement> {
+    // Whole days are an all-day event's length, not that of something at a time.
+    val timed = (minutes.takeIf { it % DAY_MINUTES != 0 } ?: BLOCK_MINUTES).toLong()
     if (shape.at != null) {
         val at = Instant.ofEpochMilli(shape.at).atZone(zone).toLocalDateTime()
-        return mapOf("start" to googleTime(at, at.toLocalDate(), zone), "end" to googleTime(at.plusMinutes(BLOCK_MINUTES.toLong()), at.toLocalDate(), zone))
+        return mapOf("start" to googleTime(at, at.toLocalDate(), zone), "end" to googleTime(at.plusMinutes(timed), at.toLocalDate(), zone))
     }
     val day = LocalDate.parse(firstDay(shape))
     val time = shape.time
@@ -88,7 +91,7 @@ internal fun timeFields(shape: SentShape, minutes: Int, zone: ZoneId): Map<Strin
         mapOf("start" to googleTime(null, day, zone), "end" to googleTime(null, day.plusDays(days.toLong()), zone))
     } else {
         val at = day.atTime(LocalTime.parse(time))
-        val end = at.plusMinutes(minutes.takeIf { it % DAY_MINUTES != 0 }?.toLong() ?: BLOCK_MINUTES.toLong())
+        val end = at.plusMinutes(timed)
         mapOf("start" to googleTime(at, day, zone), "end" to googleTime(end, end.toLocalDate(), zone))
     }
     return span + ("recurrence" to (shape.rule?.let { JsonArray(ruleToGoogle(it, time, zone).map(::str)) } ?: JsonArray(emptyList())))
@@ -104,6 +107,15 @@ internal fun readTime(time: GoogleTime?): Pair<String, String?>? = when {
     time?.dateTime != null && time.dateTime.length >= 16 -> time.dateTime.take(10) to time.dateTime.substring(11, 16)
     time?.date != null -> time.date to null
     else -> null
+}
+
+/** A start or end as something to compare: the moment, whatever zone it's written in, or the day. */
+internal fun momentOf(time: GoogleTime?, device: ZoneId): Any? {
+    val at = time?.dateTime ?: return time?.date
+    return runCatching { OffsetDateTime.parse(at).toInstant() }.getOrElse {
+        val zone = time.timeZone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: device
+        runCatching { LocalDateTime.parse(at).atZone(zone).toInstant() }.getOrNull()
+    }
 }
 
 internal fun minutesOf(event: GoogleEvent): Int = runCatching {
@@ -135,22 +147,38 @@ private val TAG = Regex("</?[a-zA-Z][^>]*>")
 private val ENTITY = Regex("&(#\\d{1,7}|amp|lt|gt|quot|nbsp|apos);")
 
 /** Google keeps descriptions as HTML. Only its words are kept, and never read as anything else. */
-internal fun plainText(html: String): String = html.replace(BREAK, "\n").replace(TAG, "").replace(ENTITY) { m ->
+internal fun plainText(html: String, limit: Int = 8_000): String = html.replace(BREAK, "\n").replace(TAG, "").replace(ENTITY) { m ->
     when (val e = m.groupValues[1]) {
         "amp" -> "&"; "lt" -> "<"; "gt" -> ">"; "quot" -> "\""; "nbsp" -> " "; "apos" -> "'"
         else -> e.drop(1).toInt().takeIf(Character::isValidCodePoint)?.let { String(Character.toChars(it)) } ?: ""
     }
-}.replace(Regex("\n{3,}"), "\n\n").trim().take(8_000)
+}.replace(Regex("\n{3,}"), "\n\n").trim().take(limit)
 
 /** When the meeting a todo stands for ends, going by the todo's own day and time (moving on, or snoozed, it ends later). */
 internal fun endOf(todo: Todo, link: CalendarLink, device: ZoneId): Long? {
-    val day = runCatching { LocalDate.parse(todo.dueDateKey) }.getOrNull() ?: return null
-    val zone = link.zone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: device
-    val time = todo.dueTime?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
+    return endOf(todo.dueDateKey, todo.dueTime, link, device)
+}
+
+/** When the meeting itself ends, wherever its todo has been moved to. */
+internal fun endOf(link: CalendarLink, device: ZoneId): Long? = link.start?.let { endOf(it.substringBefore('T'), it.substringAfter('T', "").ifEmpty { null }, link, device) }
+
+private fun endOf(date: String?, at: String?, link: CalendarLink, device: ZoneId): Long? {
+    val day = runCatching { LocalDate.parse(date) }.getOrNull() ?: return null
+    val zone = link.zoneOr(device)
+    val time = at?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
     val end = if (time == null) day.plusDays(((link.minutes + DAY_MINUTES - 1) / DAY_MINUTES).coerceAtLeast(1).toLong()).atStartOfDay()
     else day.atTime(time).plusMinutes(link.minutes.toLong())
     return end.atZone(zone).toInstant().toEpochMilli()
 }
+
+private fun CalendarLink.zoneOr(device: ZoneId): ZoneId = zone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: device
+
+/**
+ * The zone a todo's date and time are in. A meeting from Google keeps its calendar's, so away from home
+ * its reminder comes when it starts; everything else is due at that time wherever you are.
+ */
+suspend fun OmanoteDb.zoneOf(todoId: String, device: ZoneId): ZoneId =
+    calendar().byItem(todoId).firstOrNull { it.row.fromGoogle && it.row.deletedAt == null }?.row?.zoneOr(device) ?: device
 
 internal fun startOf(todo: Todo): String = todo.dueDateKey.orEmpty() + (todo.dueTime?.let { "T$it" } ?: "")
 

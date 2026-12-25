@@ -67,10 +67,12 @@ import com.iambishistha.omanote.ui.theme.Omanote
 import com.iambishistha.omanote.ui.theme.placeholder
 import com.iambishistha.omanote.ui.theme.OverlayColors
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -104,12 +106,18 @@ fun searchEverything(data: DayData, raw: String, kind: SearchKind): List<SearchH
     return hits.sortedWith(compareByDescending<SearchHit> { it.dateKey }.thenByDescending { it.sortAt })
 }
 
+/** What was found for [query], which may still be the one before what's typed now. */
+data class SearchResults(val query: String, val hits: List<SearchHit>)
+
 class SearchModel(repos: Repositories, scope: CoroutineScope) {
     val query = MutableStateFlow("")
     val kind = MutableStateFlow(SearchKind.ALL)
     private val live = combine(repos.todos.observeLive(), repos.notes.observeLive(), repos.bookmarks.observeLive(), repos.events.observeLive(), combine(repos.pages.observeLive(), repos.files.observeLive(), ::Pair)) { t, n, b, e, (p, f) -> DayData(t, n, b, e, p, f) }
     /** Every kind's matches; the panel filters by [kind] and counts each kind for its tabs. */
-    val hits: StateFlow<List<SearchHit>> = combine(live, query) { d, q -> searchEverything(d, q, SearchKind.ALL) }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+    val hits: StateFlow<SearchResults> = combine(live, query) { d, q -> SearchResults(q, searchEverything(d, q, SearchKind.ALL)) }
+        // Reading every page takes longer than a frame (30 ms for 100 pages on a fast computer), so never on the UI thread.
+        .flowOn(Dispatchers.Default)
+        .stateIn(scope, SharingStarted.Eagerly, SearchResults("", emptyList()))
 
     fun reset() {
         query.value = ""
@@ -143,7 +151,8 @@ private fun GlobalSearchContent(model: SearchModel, onOpen: (SearchHit) -> Unit,
     val c = Omanote.colors
     val query by model.query.collectAsState()
     val kind by model.kind.collectAsState()
-    val all by model.hits.collectAsState()
+    val results by model.hits.collectAsState()
+    val all = results.hits
     val hits = if (kind == SearchKind.ALL) all else all.filter { it.kind == kind }
     val counts = all.groupingBy { it.kind }.eachCount()
     val typed = query.trim().length >= 2
@@ -163,7 +172,7 @@ private fun GlobalSearchContent(model: SearchModel, onOpen: (SearchHit) -> Unit,
                 )
                 if (query.isEmpty()) Text("Search", color = c.placeholder, fontSize = 18.sp)
             }
-            Text("Cancel", Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClose).padding(horizontal = 10.dp, vertical = 8.dp), color = c.inkMuted, fontSize = 15.sp)
+            Text("Cancel", Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClose).padding(horizontal = 10.dp, vertical = 8.dp), color = c.inkMuted, fontSize = 15.sp)
         }
         // The kinds in omanote chrome, the bead sliding to the chosen one; once you type, each
         // carries its count so you can see where things are.
@@ -189,6 +198,8 @@ private fun GlobalSearchContent(model: SearchModel, onOpen: (SearchHit) -> Unit,
         val resultsState = androidx.compose.foundation.lazy.rememberLazyListState()
         when {
             !typed -> SearchEmpty(SearchArt.Idle, "Search everything you've written", "Find anything you've written: todos, notes, links, events, pages and files.")
+            // Not until this query has been looked for: "nothing" would flash as you type.
+            hits.isEmpty() && results.query != query -> Unit
             hits.isEmpty() -> SearchEmpty(
                 SearchArt.Nothing,
                 "Nothing matches “${query.trim()}”",
