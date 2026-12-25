@@ -3,8 +3,12 @@ package com.iambishistha.omanote.data.sync
 import com.iambishistha.omanote.data.db.OmanoteDb
 import com.iambishistha.omanote.data.files.ImageStore
 import com.iambishistha.omanote.data.repo.Repositories
+import com.iambishistha.omanote.data.transfer.FileLink
+import com.iambishistha.omanote.data.transfer.FileTransfers
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,6 +66,12 @@ class SyncCoordinator(
     private val listen: suspend () -> SyncListener,
     private val connect: suspend (Found, PeerEntity) -> FrameChannel,
     private val clock: () -> Long,
+    /** Sending files (spec 2026-12-24-file-sending); null on a platform that can't yet, which then doesn't claim it. */
+    private val files: FileTransfers? = null,
+    /** A paired device opened a file line (its first frame, a [LineHello], still to read). Owns the channel until it returns. */
+    private val onFileLine: suspend (FrameChannel, PeerEntity) -> Unit = { channel, peer -> files?.accept(channel, peer.deviceId) },
+    /** How long a new line has to say what it's for. */
+    private val firstFrameTimeoutMs: Long = 10_000,
 ) {
     private val _status = MutableStateFlow<SyncStatus>(SyncStatus.Idle)
     val status: StateFlow<SyncStatus> = _status
@@ -117,7 +127,7 @@ class SyncCoordinator(
                     launch {
                         val (channel, sha) = runCatching { incoming.open() }.getOrNull() ?: return@launch
                         val peer = db.sync().peers().firstOrNull { it.certSha256 == sha }
-                        if (peer == null) channel.close() else runSession(channel, peer)
+                        if (peer == null) channel.close() else welcome(channel, peer)
                     }
                 }
             }
@@ -144,6 +154,26 @@ class SyncCoordinator(
     }
 
     /**
+     * A paired device's new line: its first frame says what it's for. Read before [runSession],
+     * which closes the older sync line to that device: a file line mustn't.
+     */
+    private suspend fun welcome(channel: FrameChannel, peer: PeerEntity) {
+        // Closing the line is what ends a blocked read, so the limit closes it rather than cancelling.
+        val first = coroutineScope {
+            var heard = false
+            // In finally, so leaving the app (which cancels this) ends the read too.
+            val limit = launch { try { delay(firstFrameTimeoutMs) } finally { if (!heard) channel.close() } }
+            runCatching { channel.receive() }.getOrNull().also { heard = true; limit.cancel() }
+        }
+        if (first == null) return channel.close()
+        val line = PrefixedChannel(first, channel)
+        when (lineKind(first)) {
+            LineKind.SYNC -> runSession(line, peer)
+            LineKind.FILES -> try { onFileLine(line, peer) } finally { line.close() }
+        }
+    }
+
+    /**
      * Dials [peerId] where it was last seen, and dials again after a dropped line (backing off from
      * 1 s to 30 s) for as long as sync runs and the device is paired. Only the lower id dials.
      */
@@ -155,7 +185,7 @@ class SyncCoordinator(
             val found = seen[peerId] ?: return
             val channel = runCatching { connect(found, peer) }.getOrNull()
             if (channel != null) {
-                when (runSession(channel, peer)) {
+                when (runSession(channel, peer, redial = { connect(seen[peerId] ?: found, peer) })) {
                     SyncResult.ClockSkew, SyncResult.Incompatible, SyncResult.NeedsChoice -> return
                     else -> wait = 1_000L
                 }
@@ -165,8 +195,26 @@ class SyncCoordinator(
         }
     }
 
-    private suspend fun runSession(channel: FrameChannel, peer: PeerEntity): SyncResult? {
-        val session = SyncSession(store, repos, db, images, clock)
+    /** [redial]: how this side opens another line to the device; null when the device dialled us. */
+    private suspend fun runSession(channel: FrameChannel, peer: PeerEntity, redial: (suspend () -> FrameChannel)? = null): SyncResult? = coroutineScope {
+        val features = CompletableDeferred<List<String>>()
+        val session = SyncSession(
+            store, repos, db, images, clock,
+            features = if (files != null) listOf(FEATURE_FILES) else emptyList(),
+            onPeerFeatures = { features.complete(it) },
+            onOpenFiles = { files?.requested(peer.deviceId) },
+        )
+        val transfers = files?.let {
+            launch {
+                val can = features.await()
+                it.met(peer.deviceId, can)
+                if (FEATURE_FILES in can) it.attend(peer.deviceId, object : FileLink {
+                    override val dials = redial != null
+                    override suspend fun dial() = redial?.invoke()
+                    override suspend fun ask() = session.askToOpenFiles()
+                })
+            }
+        }
         // A newer connection replaces an older one to the same device (its line is likely stale).
         sessions.put(peer.deviceId, session)
         lines.put(peer.deviceId, channel)?.close()
@@ -174,18 +222,19 @@ class SyncCoordinator(
         _status.value = SyncStatus.Syncing
         try {
             val recopy = choices.remove(peer.deviceId)
-            val result = session.run(channel, peer.deviceId, live = true, recopy = recopy, onRoundComplete = { _status.value = SyncStatus.Synced(clock()) })
+            val result = session.run(channel, peer.deviceId, live = true, recopy = recopy, onRoundComplete = { _status.value = SyncStatus.Synced(clock()); files?.look(peer.deviceId) })
             when (result) {
                 SyncResult.ClockSkew -> _status.value = SyncStatus.ClockSkew
                 SyncResult.NeedsChoice -> _status.value = SyncStatus.NeedsChoice(peer.deviceId)
                 else -> if (_status.value == SyncStatus.Syncing) _status.value = SyncStatus.Idle
             }
-            return result
+            result
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             if (_status.value == SyncStatus.Syncing) _status.value = SyncStatus.Idle
-            return null
+            null
         } finally {
+            transfers?.cancel()
             sessions.remove(peer.deviceId, session)
             lines.remove(peer.deviceId, channel)
             _connected.value = sessions.keys.toSet()

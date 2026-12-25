@@ -23,6 +23,7 @@ import com.iambishistha.omanote.system.net.LinkPreviewService
 import com.iambishistha.omanote.data.page.PageActions
 import com.iambishistha.omanote.ui.shell.ToastQueue
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -61,12 +62,30 @@ class AppGraph(val platform: AppPlatform, val container: AppContainer) {
     /** Direct sync with paired devices on the same Wi-Fi, while the app is open (spec 2026-11-26-direct-sync). */
     val sync: com.iambishistha.omanote.system.sync.SyncHost = platform.sync(container, onTodosChanged = todoActions::notifyChanged)
 
+    /** Google Calendar (spec 2026-12-24-calendar-sync-design); null where this build can't sign in to Google. */
+    val calendarSignIn = platform.calendarSignIn(container)?.takeIf { it.available }
+    val calendar: com.iambishistha.omanote.data.calendar.CalendarSync? = calendarSignIn?.let { signIn ->
+        com.iambishistha.omanote.data.calendar.CalendarSync(container.db, container.repos, com.iambishistha.omanote.system.calendar.OkHttpCalendar(okhttp3.OkHttpClient()), signIn, todoActions, container.clock)
+    }
+    /** Settings → Google Calendar. */
+    val calendarModel = calendar?.let { com.iambishistha.omanote.ui.calendar.CalendarModel(calendarSignIn!!, it, container.scope) }
+
+    /** The todos Google Calendar holds, for the editor: from links another device made too. */
+    val todosInCalendar: kotlinx.coroutines.flow.StateFlow<Map<String, com.iambishistha.omanote.ui.calendar.TodoInCalendar>> =
+        kotlinx.coroutines.flow.combine(container.repos.calendarLinks.observeLive(), calendar?.settings ?: kotlinx.coroutines.flow.flowOf(null)) { links, settings -> com.iambishistha.omanote.ui.calendar.todosInCalendar(links, settings) }
+            .stateIn(container.scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyMap())
+    private var calendarJob: kotlinx.coroutines.Job? = null
+
+    /** The calendar keeps up while omanote is open. */
+    fun startCalendar() { if (calendarJob?.isActive != true) calendarJob = calendar?.start(container.scope) }
+    fun stopCalendar() { calendarJob?.cancel(); calendarJob = null }
+
     /** Emitted when the clock or time zone changes; moves today's date and every due time. */
     val zoneChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val todayTicker = TodayTicker(container.clock, zoneChanges, container.scope)
     val toasts = ToastQueue()
 
-    val composerModel = ComposerModel(todoActions, container.clock, noteActions, pageActions, eventActions, bookmarkActions, drafts = com.iambishistha.omanote.ui.composer.ComposerDraftStore(platform.preferences("omanote.ui"))).also { it.restoreDraft() }
+    val composerModel = ComposerModel(todoActions, container.clock, noteActions, eventActions, bookmarkActions, drafts = com.iambishistha.omanote.ui.composer.ComposerDraftStore(platform.preferences("omanote.ui"))).also { it.restoreDraft() }
 
     private val uiPrefs = platform.preferences("omanote.ui")
 
@@ -189,6 +208,16 @@ class AppGraph(val platform: AppPlatform, val container: AppContainer) {
     val pagesModel: com.iambishistha.omanote.ui.pages.PagesModel by lazy {
         com.iambishistha.omanote.ui.pages.PagesModel(container.repos, pageActions, todayTicker.todayKey, uiScope, onError = { toasts.show(it) })
     }
+    /** Files between your devices (spec 2026-12-24-file-sending). */
+    val filesModel: com.iambishistha.omanote.ui.files.FilesModel by lazy {
+        com.iambishistha.omanote.ui.files.FilesModel(
+            container.db, container.repos, container.files, platform.fileAccess(), platform.fileShelf(container), sync.files, uiScope, sync.peers, say = { toasts.show(it) },
+        )
+    }
+
+    /** Sending files picked, dropped, pasted or shared; on the app's own scope, so a rotation doesn't drop them. */
+    val sendFiles by lazy { com.iambishistha.omanote.ui.files.SendFiles(container.files, platform.fileAccess(), sync.peers, sync.connected, container.clock, container.scope) { toasts.show(it) } }
+
     val eventsModel: EventsModel by lazy {
         EventsModel(container.repos, eventActions, todoActions, container.clock, todayTicker.todayKey, uiScope, onError = { toasts.show(it) })
     }

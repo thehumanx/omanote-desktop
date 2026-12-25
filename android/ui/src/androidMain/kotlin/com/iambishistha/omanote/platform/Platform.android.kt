@@ -33,8 +33,29 @@ actual fun rememberAssets(): AssetSource {
 }
 
 @Composable
-actual fun RemoteImage(model: Any?, contentDescription: String?, modifier: Modifier, contentScale: ContentScale, onError: (() -> Unit)?) =
-    AsyncImage(model = model, contentDescription = contentDescription, modifier = modifier, contentScale = contentScale, onError = onError?.let { f -> { _ -> f() } })
+actual fun RemoteImage(model: Any?, contentDescription: String?, modifier: Modifier, contentScale: ContentScale, onError: (() -> Unit)?, onLoaded: (() -> Unit)?) =
+    AsyncImage(model = model, contentDescription = contentDescription, modifier = modifier, contentScale = contentScale, onError = onError?.let { f -> { _ -> f() } }, onSuccess = onLoaded?.let { f -> { _ -> f() } })
+
+@Composable
+actual fun rememberFilesPicker(multiple: Boolean, onPicked: (List<String>) -> Unit): () -> Unit {
+    val access = LocalContext.current.applicationContext.let { remember(it) { com.iambishistha.omanote.system.files.AndroidFileAccess(it) } }
+    val latest = androidx.compose.runtime.rememberUpdatedState(onPicked)
+    // A file may have to wait for the other device, so omanote asks to keep reading it after it closes.
+    val picked = { uris: List<android.net.Uri> -> if (uris.isNotEmpty()) { uris.forEach { access.keepAccess(it) }; latest.value(uris.map { it.toString() }) } }
+    val one = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { picked(listOfNotNull(it)) }
+    val many = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { picked(it) }
+    return remember(one, many, multiple) { { (if (multiple) many else one).launch(arrayOf("*/*")) } }
+}
+
+@Composable
+actual fun Modifier.fileDropTarget(onHover: (Int?) -> Unit, onDrop: (List<String>) -> Unit): Modifier = this
+
+@Composable
+actual fun rememberFolderPicker(title: String, onPicked: (java.io.File) -> Unit): () -> Unit = remember { {} }
+
+@Composable
+actual fun FileThumbnail(location: String, modifier: Modifier, onError: () -> Unit) =
+    AsyncImage(model = if (location.startsWith("/")) java.io.File(location) else android.net.Uri.parse(location), contentDescription = null, modifier = modifier, contentScale = ContentScale.Crop, onError = { onError() })
 
 actual fun edgeToEdgeDialogProperties(): DialogProperties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
 

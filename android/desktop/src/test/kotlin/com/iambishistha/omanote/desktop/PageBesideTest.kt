@@ -64,6 +64,32 @@ class PageBesideTest {
         assertTrue(listShows())
     }
 
+    /** The owner's "the canvas grows, then shrinks back": closing, the screen spread across the whole
+     *  card (its left under the sidebar), then snapped into its centred column once the page was gone.
+     *  Before the fix the screen's left went -206 … 64, then jumped to 184. */
+    @Test fun closingAPageSlidesTheScreenBackWithoutAJump() {
+        rule.mainClock.autoAdvance = true
+        show()
+        rule.waitForIdle()
+        fun screen() = rule.onAllNodesWithTag("shell-content").onFirst().fetchSemanticsNode().boundsInRoot
+        val sideRight = screen().left // the screen's own left beside the open page: just past the sidebar
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithContentDescription("Close page").performClick()
+        val lefts = mutableListOf<Float>()
+        val widths = mutableListOf<Float>()
+        repeat(40) {
+            rule.mainClock.advanceTimeBy(16)
+            screen().let { lefts += it.left; widths += it.width }
+        }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        val settled = screen()
+        assertTrue("never left of where it sat beside the page: $lefts", lefts.all { it >= sideRight - 1f })
+        assertTrue("one width the whole way (no reflow mid-slide, no snap at the end): $widths", (widths + settled.width).drop(1).all { kotlin.math.abs(it - settled.width) < 1f })
+        val steps = (lefts + settled.left).zipWithNext { a, b -> b - a }
+        assertTrue("moves right only, in steps: $lefts", steps.all { it >= -0.5f && it < 40f })
+    }
+
     @Test fun deletingThePageClosesItsPane() {
         show()
         rule.onNodeWithContentDescription("Delete").performClick()

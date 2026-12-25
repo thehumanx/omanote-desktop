@@ -34,6 +34,8 @@ class UserSettingsStore(private val prefs: SharedPreferences) {
             .putString("linkStyle", next.linkStyle)
             .putBoolean("edgeBlur", next.edgeBlur)
             .putString("sidebarStyle", next.sidebarStyle)
+            .putBoolean("showFolderTitles", next.showFolderTitles)
+            .let { e -> next.filesFolder?.let { e.putString(FILES_FOLDER, it) } ?: e.remove(FILES_FOLDER) }
             .putInt("reminderLeadMinutes", next.reminderLeadMinutes)
             .putInt("defaultSnoozeMinutes", next.defaultSnoozeMinutes)
             .putBoolean("onboardingCompleted", next.onboardingCompleted)
@@ -59,10 +61,17 @@ class UserSettingsStore(private val prefs: SharedPreferences) {
             linkStyle = str("linkStyle", com.iambishistha.omanote.domain.LINK_STYLES, d.linkStyle),
             edgeBlur = prefs.getBoolean("edgeBlur", d.edgeBlur),
             sidebarStyle = str("sidebarStyle", com.iambishistha.omanote.domain.SIDEBAR_STYLES, d.sidebarStyle),
+            showFolderTitles = prefs.getBoolean("showFolderTitles", d.showFolderTitles),
+            filesFolder = prefs.getString(FILES_FOLDER, null)?.takeIf { it.isNotBlank() },
             reminderLeadMinutes = int("reminderLeadMinutes", REMINDER_LEAD_MINUTES, d.reminderLeadMinutes),
             defaultSnoozeMinutes = int("defaultSnoozeMinutes", DEFAULT_SNOOZE_MINUTES, d.defaultSnoozeMinutes),
             onboardingCompleted = prefs.getBoolean("onboardingCompleted", d.onboardingCompleted),
             onboardingStep = prefs.getInt("onboardingStep", d.onboardingStep).coerceIn(0, 4),
         )
+    }
+
+    companion object {
+        /** The desktop reads it straight from the store: sync starts before the settings do. */
+        const val FILES_FOLDER = "filesFolder"
     }
 }

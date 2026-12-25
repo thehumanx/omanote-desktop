@@ -50,6 +50,7 @@ import com.iambishistha.omanote.domain.formatFutureTodoCanvasLabel
 import com.iambishistha.omanote.domain.formatShortDate
 import com.iambishistha.omanote.domain.isFutureDateKey
 import com.iambishistha.omanote.ui.components.richTextAnnotated
+import com.iambishistha.omanote.ui.components.tagBackgrounds
 import com.iambishistha.omanote.ui.components.AttachmentLinkPreview
 import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Omanote
@@ -118,18 +119,22 @@ fun TodoRow(
         onClick = { if (completeOnRowClick) onToggle(todo) },
     ) {
     // The title and what goes with it: badges, the completed time, notes, a link preview.
+    val firstLine = com.iambishistha.omanote.ui.todo.rememberFirstLine()
     val details: @Composable (Modifier) -> Unit = { m ->
         FlowRow(
             m,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            val titleTags = com.iambishistha.omanote.ui.components.rememberTagLayout()
             Text(
                 richTextAnnotated(todo.title),
+                Modifier.tagBackgrounds(titleTags),
                 color = if (done) c.inkFaint else if (isFuture) c.inkMuted else c.ink,
                 fontSize = 16.sp,
                 lineHeight = 24.sp,
                 textDecoration = if (done && !inDoneList) TextDecoration.LineThrough else null,
+                onTextLayout = { firstLine.onTextLayout(it); titleTags.onLayout(it) },
             )
             if (todo.priority == "high") Badge("HIGH", bordered = true)
             if (todo.recurrence != null || todo.recurringSourceId != null) {
@@ -151,9 +156,11 @@ fun TodoRow(
                     Text(completedLabel, color = c.inkFaint, fontSize = 12.sp)
                 }
             }
-            todo.notes?.takeIf { it.isNotBlank() }?.let { Text(it, Modifier.fillMaxWidth(), color = c.inkMuted, fontSize = 14.sp, lineHeight = 24.sp) }
+            // A meeting's description can run to pages: its row is its name and time, the rest is in its editor.
+            val notes = todo.notes?.takeIf { it.isNotBlank() && com.iambishistha.omanote.ui.calendar.todoInCalendar(todo.id)?.meeting != true }
+            notes?.let { Text(it, Modifier.fillMaxWidth(), color = c.inkMuted, fontSize = 14.sp, lineHeight = 24.sp) }
             // CanvasTodoBlock: a preview of the title's or notes' first link.
-            AttachmentLinkPreview(listOf(todo.title, todo.notes), Modifier.padding(top = 4.dp))
+            AttachmentLinkPreview(listOf(todo.title, notes), Modifier.padding(top = 4.dp))
         }
     }
     Row(
@@ -165,7 +172,7 @@ fun TodoRow(
     ) {
         // A todo for a later day is a row like the others: a dashed circle (still tappable, to
         // finish it early) and its day on the right.
-        TodoCheckmark(checked = done, onClick = { onToggle(todo) }, modifier = onFirstLine(16.sp).then(if (tourTarget == com.iambishistha.omanote.ui.tour.TourTarget.TICK) Modifier.tourAnchor(tourTarget) else Modifier), dashed = isFuture)
+        TodoCheckmark(checked = done, onClick = { onToggle(todo) }, modifier = onFirstLine(16.sp, firstLine).then(if (tourTarget == com.iambishistha.omanote.ui.tour.TourTarget.TICK) Modifier.tourAnchor(tourTarget) else Modifier), dashed = isFuture)
         details(Modifier.weight(1f).alignBy(FirstBaseline))
         // The due time faint on the right (spec §2): no chip. An overdue todo shows only how many
         // days late it is: when it was due no longer matters, and the row keeps its room.

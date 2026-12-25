@@ -58,11 +58,12 @@ val LocalFolderViewModes = staticCompositionLocalOf<FolderViewModes?> { null }
 
 /**
  * One folder in the list view (FolderNavRow, TodoFolderRow): the icon on its colour's tint, the
- * name, then [badge] (the count pill by default). On a phone the whole row opens the folder; its
- * actions live inside it.
+ * name, then [badge]: a todo folder's open count; notes and bookmark folders have none (a tally of
+ * what's kept asks nothing of you). On a phone the whole row opens the folder; its actions live
+ * inside it.
  */
 @Composable
-fun FolderListRow(name: String, icon: String?, color: String?, count: Int, onOpen: () -> Unit, badge: @Composable () -> Unit = { CountPill("%,d".format(count)) }) {
+fun FolderListRow(name: String, icon: String?, color: String?, onOpen: () -> Unit, badge: @Composable () -> Unit = {}) {
     val c = Omanote.colors
     // Lifted as the open folder, the same row folds it again.
     val slot = LocalOpenFolder.current
@@ -91,8 +92,8 @@ fun CountPill(text: String) {
     Text(text, Modifier.clip(CircleShape).background(c.surfaceMuted).padding(horizontal = 8.dp, vertical = 2.dp), color = c.inkMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
 }
 
-/** A todo folder's badge: nothing for an empty folder, ✅ once everything is done, else how many are
- *  still open, like a notes folder's count. Not done/total: "0/200" first reads as a verdict. */
+/** A todo folder's badge, in the list and on its gallery card: nothing for an empty folder, ✅ once
+ *  everything is done, else how many are still open. Not done/total: "0/200" first reads as a verdict. */
 @Composable
 fun TodoProgressBadge(done: Int, total: Int) {
     when {

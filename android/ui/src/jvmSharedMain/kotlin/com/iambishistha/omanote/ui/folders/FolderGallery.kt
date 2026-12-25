@@ -1,5 +1,6 @@
 package com.iambishistha.omanote.ui.folders
 
+import com.iambishistha.omanote.platform.typing
 import com.iambishistha.omanote.ui.hints.hintAnchor
 
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -210,7 +211,7 @@ fun <T> FolderGallery(
                     @Composable
                     fun Pick(item: T) {
                         val here = keyOf(item) == openKey
-                        Box(Modifier.clip(RoundedCornerShape(Radius.md)).background(if (here) Omanote.colors.surfaceMuted else Color.Transparent).semantics { selected = here }) { row(item) }
+                        Box(Modifier.clip(RoundedCornerShape(Radius.md)).background(if (here) com.iambishistha.omanote.ui.theme.selectedRowFill() else Color.Transparent).semantics { selected = here }) { row(item) }
                     }
                     if (pinned.isNotEmpty()) {
                         FolderSectionLabel("Pinned")
@@ -299,9 +300,8 @@ fun <T> FolderGallery(
  */
 @Composable
 private fun <T> OpenFolderPane(item: T, menu: List<FolderMenuEntry>, onClose: () -> Unit, row: @Composable (T) -> Unit, expanded: @Composable (T, Modifier) -> Unit, modifier: Modifier) {
-    val base = com.iambishistha.omanote.ui.theme.LocalBaseColors.current
     val shape = RoundedCornerShape(com.iambishistha.omanote.ui.theme.SurfaceRadius)
-    Column(modifier.clip(shape).background(cardBody(base)).semantics { contentDescription = "Open folder" }) {
+    Column(modifier.clip(shape).background(paneFill()).semantics { contentDescription = "Open folder" }) {
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalOpenFolder provides OpenFolderSlot(true, null, onClose, 0.dp)) { row(item) }
@@ -357,7 +357,7 @@ private fun FolderToolbar(
                         singleLine = true,
                         textStyle = TextStyle(color = c.ink, fontSize = 13.sp, fontFamily = androidx.compose.material3.MaterialTheme.typography.bodyLarge.fontFamily),
                         cursorBrush = SolidColor(c.ink),
-                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = searchPlaceholder },
+                        modifier = Modifier.typing().fillMaxWidth().semantics { contentDescription = searchPlaceholder },
                     )
                     if (search.isNullOrEmpty()) Text(searchPlaceholder, color = c.inkFaint, fontSize = 13.sp)
                 }
@@ -405,7 +405,7 @@ private fun FolderControls(sort: GallerySort, viewMode: FolderViewMode, onViewMo
 }
 
 /**
- * FolderGalleryCard's frame: the folder tab (icon, name, count) with the "…" menu beside it,
+ * FolderGalleryCard's frame: the folder tab (icon, name, [badge]) with the "…" menu beside it,
  * over a fixed-height body the module fills (preview rows and the footer line).
  */
 @Composable
@@ -413,9 +413,10 @@ fun FolderGalleryCard(
     name: String,
     icon: String?,
     color: String?,
-    count: Int,
     menu: List<FolderMenuEntry>,
     onOpen: () -> Unit,
+    /** A todo folder's open count (TodoProgressBadge); notes and bookmark folders have none. */
+    badge: @Composable () -> Unit = {},
     body: @Composable ColumnScope.() -> Unit,
 ) {
     val c = Omanote.colors
@@ -445,7 +446,7 @@ fun FolderGalleryCard(
             ) {
                 com.iambishistha.omanote.ui.components.FolderGlyph(icon, color, size = 16.dp, open = open)
                 Text(name, color = style?.ink ?: c.inkMuted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("$count", Modifier.clip(CircleShape).background(c.surface.fade(0.6f)).padding(horizontal = 6.dp), color = style?.ink ?: c.inkFaint, fontSize = 11.sp)
+                badge()
             }
             Box(Modifier.weight(1f))
             FolderMenuButton(name, menu, solid = slot != null)
@@ -640,6 +641,16 @@ internal fun folderCardFrost(base: com.iambishistha.omanote.ui.theme.OmanoteColo
     else -> base.surface.copy(alpha = 0.55f)
 }
 
+/**
+ * The card beside a list on a computer (an open folder, a Settings group). Only the painting is
+ * behind it, so over a scene it's frosted as every other card is; [cardBody]'s grey looked like a
+ * hole in the picture. Without a scene it keeps that grey, which sets it off the white page.
+ */
+@Composable
+internal fun paneFill(): Color =
+    if (com.iambishistha.omanote.ui.theme.LocalSceneOn.current) Omanote.colors.surfaceRaised else cardBody(com.iambishistha.omanote.ui.theme.LocalBaseColors.current)
+
+/** A folder lifted over the page: solid, as other cards are behind it. */
 internal fun cardBody(base: com.iambishistha.omanote.ui.theme.OmanoteColors) =
     androidx.compose.ui.graphics.lerp(base.surfaceRaised, androidx.compose.ui.graphics.Color.Black, CARD_BODY_DIM)
 
@@ -654,7 +665,7 @@ class OpenFolderSlot(val open: Boolean, val content: (@Composable (Modifier) -> 
 val LocalOpenFolder = androidx.compose.runtime.compositionLocalOf<OpenFolderSlot?> { null }
 
 /** Desktop split: the folder list's width, and the room kept clear of the add pill below. */
-private val SPLIT_LIST = 280.dp
+internal val SPLIT_LIST = 280.dp
 
 /** The gallery's width from which its cards sit two to a row. */
 private val TWO_UP_WIDTH = 600.dp

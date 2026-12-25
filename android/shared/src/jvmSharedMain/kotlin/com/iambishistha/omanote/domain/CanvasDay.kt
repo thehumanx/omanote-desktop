@@ -11,6 +11,7 @@ data class DayData(
     val bookmarks: List<Bookmark>,
     val events: List<EventEntry>,
     val pages: List<Page>,
+    val files: List<SentFile> = emptyList(),
 )
 
 /**
@@ -28,8 +29,20 @@ sealed class FeedItem(val sortAt: Long) {
     class NoteItem(val note: Note, sortAt: Long) : FeedItem(sortAt) { override val id get() = note.id }
     class BookmarkItem(val bookmark: Bookmark, sortAt: Long) : FeedItem(sortAt) { override val id get() = bookmark.id }
     class EventItem(val event: EventEntry, sortAt: Long) : FeedItem(sortAt) { override val id get() = event.id }
+    /** Files sent together: one card, on both devices. */
+    class FileSendItem(val send: FileSend, sortAt: Long) : FeedItem(sortAt) { override val id get() = send.sendId }
     class PageItem(val page: Page, sortAt: Long) : FeedItem(sortAt) { override val id get() = page.id }
 }
+
+/** Files that went together, in the order they were picked. */
+data class FileSend(val sendId: String, val files: List<SentFile>) {
+    val createdAt: Long get() = files.minOf { it.createdAt }
+    val dateKey: String get() = files.first().createdDateKey
+}
+
+/** The cards [files] make, oldest first. */
+fun fileSends(files: List<SentFile>): List<FileSend> =
+    files.filter { it.deletedAt == null }.groupBy { it.sendId }.map { (id, f) -> FileSend(id, f.sortedWith(compareBy({ it.createdAt }, { it.id }))) }.sortedBy { it.createdAt }
 
 private fun visibleCanvasTodos(todos: List<Todo>, dateKey: String, todayKey: String, completionIndex: Map<String, Set<String>>): List<Todo> {
     val visible = mutableListOf<Todo>()
@@ -61,6 +74,7 @@ fun buildCanvasDayItems(
     data.bookmarks.filter { it.createdDateKey == dateKey && it.pageId == null }.forEach { items += FeedItem.BookmarkItem(it, it.createdAt) }
     data.events.filter { it.deletedAt == null && it.createdDateKey == dateKey }.forEach { items += FeedItem.EventItem(it, it.createdAt) }
     data.pages.filter { it.deletedAt == null && it.createdDateKey == dateKey }.forEach { items += FeedItem.PageItem(it, it.createdAt) }
+    fileSends(data.files.filter { it.createdDateKey == dateKey }).forEach { items += FeedItem.FileSendItem(it, it.createdAt) }
     return items.sortedBy { it.sortAt }
 }
 

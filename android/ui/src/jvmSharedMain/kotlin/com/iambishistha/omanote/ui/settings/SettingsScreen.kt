@@ -1,5 +1,7 @@
 package com.iambishistha.omanote.ui.settings
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.heading
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -51,6 +54,8 @@ import com.iambishistha.omanote.ui.shell.BottomNavClearance
 import com.iambishistha.omanote.ui.shell.ThemeToggle
 import com.iambishistha.omanote.ui.theme.Omanote
 import java.util.Locale
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import kotlinx.coroutines.flow.first
 
 /** settings-screen-helpers' formatLeadMinutesLabel. */
 fun formatLeadMinutesLabel(minutes: Int) = if (minutes == 0) "At the due time" else "$minutes minutes earlier"
@@ -71,6 +76,11 @@ fun SettingsScreen(
     onResetTips: (() -> Unit)? = null,
     /** Settings → Sync's rows (direct sync with paired devices); none in tests that don't need it. */
     sync: (@Composable ColumnScope.() -> Unit)? = null,
+    /** Settings → Google Calendar's rows; null where this build can't sign in to Google. */
+    calendar: (@Composable ColumnScope.() -> Unit)? = null,
+    /** The group to open at ([SettingsPane.key]), when something elsewhere led here; [onOpened] once it's there. */
+    openAt: String? = null,
+    onOpened: () -> Unit = {},
 ) {
     val c = Omanote.colors
     val settings by model.settings.collectAsState()
@@ -80,23 +90,16 @@ fun SettingsScreen(
     val storage by androidx.compose.runtime.produceState<Pair<Long, Long>?>(null) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { model.storageBytes() }
     }
-    // The first screenful composes at once; each group below it one frame later. All of them in one
-    // frame cost a 60-80 ms stall on opening. Coming back to a scrolled spot shows them all at once,
-    // or the saved scroll would be cut short by a page that isn't all there yet.
-    val scroll = androidx.compose.foundation.rememberScrollState()
-    var shown by remember { androidx.compose.runtime.mutableIntStateOf(if (scroll.value > 0) Int.MAX_VALUE else 2) }
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        while (shown < 9) { androidx.compose.runtime.withFrameNanos { }; shown++ }
-    }
-    Column(Modifier.fillMaxSize().fadingVerticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = BottomNavClearance + 32.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
-        Group("You") {
+    val updates = com.iambishistha.omanote.ui.update.LocalUpdates.current
+    val panes = buildList<SettingsPane> {
+        add(SettingsPane("you", "You", com.iambishistha.omanote.ui.icons.Phosphor.User) {
             Item(null) { com.iambishistha.omanote.ui.profile.ProfilePhotoField() }
             Item(null) { com.iambishistha.omanote.ui.onboarding.NameField(settings.displayName, model::setDisplayName, label = "Your name", hint = "Shown in the greeting on your canvas.") }
             onResetTips?.let { reset ->
                 Item("Show tips again", "The first-use tips come back as you go.") { OButton("Show tips", reset) }
             }
-        }
-        Group("Appearance") {
+        })
+        add(SettingsPane("appearance", "Appearance", com.iambishistha.omanote.ui.icons.Phosphor.Palette) {
             Item("Theme") { ThemeToggle(settings.themeMode, model::setThemeMode) }
             Item("Typography", FONT_OPTIONS.first { it.first == settings.fontFamily }.third) {
                 com.iambishistha.omanote.ui.components.ChromeSegmented(
@@ -129,11 +132,16 @@ fun SettingsScreen(
                 )
             }
             SwitchItem("Blur at the edges", "Lists blur as they fade out at the top and bottom of the screen. When off, they only fade.", settings.edgeBlur, model::setEdgeBlur)
-        }
-        if (shown > 2) Group("Todos") {
+        })
+        add(SettingsPane("canvas", "Canvas", com.iambishistha.omanote.ui.icons.Phosphor.SquaresFour) {
+            SwitchItem(
+                "Folder names",
+                "Each folder's items sit under its name, which opens the folder. When off, they're set apart by a little space, and folders open from " + com.iambishistha.omanote.platform.forDevice("Todos, Notes and Bookmarks.", "the sidebar's Todos, Notes and Bookmarks."),
+                settings.showFolderTitles, model::setShowFolderTitles,
+            )
             SwitchItem(com.iambishistha.omanote.platform.forDevice("Tap anywhere on a todo to tick it", "Click anywhere on a todo to tick it"), "When off, only the circle ticks a todo.", settings.completeTodoOnRowClick, model::setCompleteTodoOnRowClick)
-        }
-        if (shown > 3) Group("Links") {
+        })
+        add(SettingsPane("links", "Links", com.iambishistha.omanote.ui.icons.Phosphor.LinkSimple) {
             Item("Link style", LINK_STYLE_HINTS.getValue(settings.linkStyle)) {
                 com.iambishistha.omanote.ui.components.ChromeSegmented(
                     items = listOf("link" to "Link", "compact" to "Compact", "card" to "Card").map { com.iambishistha.omanote.ui.components.ChromeSegment(it.first, it.second) },
@@ -153,8 +161,8 @@ fun SettingsScreen(
                 else "Web links open in a sheet inside omanote, with Open in browser one tap away. When off, they open in your default browser.",
                 settings.openLinksInApp, model::setOpenLinksInApp,
             )
-        }
-        if (shown > 4) Group("Reminders") {
+        })
+        add(SettingsPane("reminders", "Reminders", com.iambishistha.omanote.ui.icons.Phosphor.Bell) {
             Item("Reminder timing", formatLeadMinutesLabel(settings.reminderLeadMinutes)) {
                 com.iambishistha.omanote.ui.components.StepSlider(REMINDER_LEAD_MINUTES, settings.reminderLeadMinutes, model::setReminderLead, label = "Reminder timing", short = { if (it == 0) "On time" else "$it min" }, describe = ::formatLeadMinutesLabel)
             }
@@ -162,10 +170,11 @@ fun SettingsScreen(
                 com.iambishistha.omanote.ui.components.StepSlider(DEFAULT_SNOOZE_MINUTES, settings.defaultSnoozeMinutes, model::setDefaultSnooze, label = "Default snooze", short = { "$it min" }, describe = { "$it minutes" })
             }
             reminderStatus?.let { Item(null) { ReminderStatusPanel(it) } }
-        }
-        if (shown > 5) sync?.let { Group("Sync", it) }
-        if (shown > 6) Group("Your data") {
-            Item("Export", com.iambishistha.omanote.platform.forDevice("Save everything to a file you can keep or move to another phone.", "Save everything to a file you can keep or move to another device.") + " Inside it, omanote.html shows it all in any browser. The file isn't encrypted, so keep it somewhere safe.") {
+        })
+        sync?.let { add(SettingsPane("sync", "Sync", com.iambishistha.omanote.ui.icons.Phosphor.Monitor, it)) }
+        calendar?.let { add(SettingsPane("calendar", "Google Calendar", com.iambishistha.omanote.ui.icons.Phosphor.CalendarDots, it)) }
+        add(SettingsPane("data", "Your data", com.iambishistha.omanote.ui.icons.Phosphor.HardDrive) {
+            Item("Export", com.iambishistha.omanote.platform.forDevice("Save everything to a file you can keep or move to another phone.", "Save everything to a file you can keep or move to another device.") + " Files you've sent or received aren't in it. Inside, omanote.html shows it all in any browser. The file isn't encrypted, so keep it somewhere safe.") {
                 OButton(if (busy) "Preparing…" else "Export", onExport, enabled = !busy)
             }
             Item("Import", "Bring back items from a file you exported.") {
@@ -175,10 +184,10 @@ fun SettingsScreen(
             Item("Storage") {
                 Text(storage?.let { "Database ${megabytes(it.first)} · Images ${megabytes(it.second)}" } ?: "Adding it up…", color = c.inkMuted, fontSize = 14.sp)
             }
-        }
-        if (shown > 7) com.iambishistha.omanote.ui.update.LocalUpdates.current?.let { updates -> Group("About") { AboutItems(updates) } }
-        if (shown > 8) Group("Crash log") {
-            Item(null) {
+        })
+        add(SettingsPane("about", if (updates != null) "About" else "Crash log", com.iambishistha.omanote.ui.icons.Phosphor.Info) {
+            if (updates != null) AboutItems(updates)
+            Item(if (updates != null) "Crash log" else null) {
             val crash by model.crash.collectAsState()
             val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
             var copied by remember { mutableStateOf(false) }
@@ -199,9 +208,94 @@ fun SettingsScreen(
                 }
             }
             }
+        })
+    }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Room for the groups' list beside a group (a computer's window): one group at a time.
+        // Narrower, every group on one page, as on a phone.
+        if (maxWidth >= SPLIT_MIN) SplitSettings(panes, openAt, onOpened) else StackedSettings(panes, openAt, onOpened)
+    }
+}
+
+/** One group of settings: its place in the list, its name and icon, and its items. */
+private class SettingsPane(val key: String, val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val content: @Composable ColumnScope.() -> Unit)
+
+/** Wide enough for the groups' list beside the chosen group. */
+private val SPLIT_MIN = 600.dp
+
+/** Every group on one scrolling page. */
+@Composable
+private fun StackedSettings(panes: List<SettingsPane>, openAt: String?, onOpened: () -> Unit) {
+    // The first screenful composes at once; each group below it one frame later. All of them in one
+    // frame cost a 60-80 ms stall on opening. Coming back to a scrolled spot shows them all at once,
+    // or the saved scroll would be cut short by a page that isn't all there yet.
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    var shown by remember { androidx.compose.runtime.mutableIntStateOf(if (scroll.value > 0) Int.MAX_VALUE else 2) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (shown < panes.size) { androidx.compose.runtime.withFrameNanos { }; shown++ }
+    }
+    val target = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    androidx.compose.runtime.LaunchedEffect(openAt) {
+        if (openAt == null) return@LaunchedEffect
+        androidx.compose.runtime.snapshotFlow { shown >= panes.size }.first { it }
+        androidx.compose.runtime.withFrameNanos { }
+        target.bringIntoView()
+        onOpened()
+    }
+    Column(Modifier.fillMaxSize().fadingVerticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = BottomNavClearance + 32.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
+        panes.forEachIndexed { i, pane -> if (i < shown) Group(pane.title, if (pane.key == openAt) Modifier.bringIntoViewRequester(target) else Modifier, pane.content) }
+    }
+}
+
+/**
+ * Laid out as an open folder is (FolderGallery's split): the groups listed down the left like the
+ * folders, the chosen one in the card beside them, scrolling on its own under its name.
+ */
+@Composable
+private fun SplitSettings(panes: List<SettingsPane>, openAt: String?, onOpened: () -> Unit) {
+    val c = Omanote.colors
+    var chosen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(openAt ?: panes.first().key) }
+    androidx.compose.runtime.LaunchedEffect(openAt) { if (openAt != null) { chosen = openAt; onOpened() } }
+    val pane = panes.firstOrNull { it.key == chosen } ?: panes.first()
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val listWidth = (maxWidth * 0.3f).coerceIn(LIST_MIN, com.iambishistha.omanote.ui.folders.SPLIT_LIST)
+        Row(Modifier.fillMaxSize().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.width(listWidth).fillMaxHeight().verticalScroll(androidx.compose.foundation.rememberScrollState()).semantics { contentDescription = "Settings groups" }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (p in panes) {
+                    val on = p.key == pane.key
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(com.iambishistha.omanote.ui.theme.Radius.md))
+                            .background(if (on) com.iambishistha.omanote.ui.theme.selectedRowFill() else androidx.compose.ui.graphics.Color.Transparent)
+                            .selectable(selected = on, role = androidx.compose.ui.semantics.Role.Tab) { chosen = p.key }
+                            .padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) { PaneName(p, if (on) c.ink else c.inkMuted) }
+                }
+            }
+            val shape = RoundedCornerShape(com.iambishistha.omanote.ui.theme.SurfaceRadius)
+            Column(Modifier.weight(1f).fillMaxHeight().clip(shape).background(com.iambishistha.omanote.ui.folders.paneFill()).semantics { contentDescription = "Settings details" }) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics(mergeDescendants = true) { heading() }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { PaneName(pane, c.ink) }
+                // Each group keeps its own place: switching back finds it where it was left.
+                androidx.compose.runtime.key(pane.key) {
+                    Column(Modifier.fillMaxWidth().weight(1f).fadingVerticalScroll(androidx.compose.foundation.rememberScrollState()).padding(bottom = 16.dp)) { androidx.compose.runtime.CompositionLocalProvider(com.iambishistha.omanote.ui.components.LocalOnGreyCard provides true) { pane.content(this) } }
+                }
+            }
         }
     }
 }
+
+/** A group's icon and name, as a folder's row has them. */
+@Composable
+private fun PaneName(pane: SettingsPane, ink: androidx.compose.ui.graphics.Color) {
+    Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) { androidx.compose.material3.Icon(pane.icon, contentDescription = null, tint = ink, modifier = Modifier.size(16.dp)) }
+    Text(pane.title, color = ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+}
+
+/** The groups' list in the narrowest split. */
+private val LIST_MIN = 176.dp
 
 /** The web's font options: the label and what it means. */
 private val FONT_OPTIONS = listOf(
@@ -233,10 +327,10 @@ private fun ColumnScope.AboutItems(updates: com.iambishistha.omanote.ui.update.U
 }
 
 @Composable
-private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun Group(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val c = Omanote.colors
     val shape = RoundedCornerShape(com.iambishistha.omanote.ui.theme.SurfaceRadius)
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(title, Modifier.semantics { heading() }, color = c.ink, fontFamily = com.iambishistha.omanote.ui.theme.LocalTitleFont.current, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Column(Modifier.fillMaxWidth().clip(shape).background(c.surface).border(1.dp, c.line, shape), content = content)
     }
@@ -244,13 +338,19 @@ private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
 
 /** One setting in a group: its name and a line about it (or its current value), then the control. */
 @Composable
-private fun ColumnScope.Item(title: String?, note: String? = null, control: @Composable ColumnScope.() -> Unit) {
+internal fun ColumnScope.Item(title: String?, note: String? = null, /** What needs doing, in red before the note. */ warning: String? = null, control: @Composable ColumnScope.() -> Unit) {
     val c = Omanote.colors
     Column(Modifier.fillMaxWidth().itemRule().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (title != null) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                note?.let { Text(it, color = c.inkFaint, fontSize = 13.sp, lineHeight = 18.sp) }
+                if (note != null || warning != null) Text(
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        warning?.let { pushStyle(androidx.compose.ui.text.SpanStyle(color = c.dangerInk)); append(it); pop() }
+                        note?.let { if (warning != null) append(" "); append(it) }
+                    },
+                    color = c.inkFaint, fontSize = 13.sp, lineHeight = 18.sp,
+                )
             }
         }
         control()
@@ -291,7 +391,7 @@ private fun ColumnScope.BackgroundRow(scene: String, texture: String, onOpen: ()
 
 /** A setting that is on or off: the whole row toggles it. */
 @Composable
-private fun ColumnScope.SwitchItem(title: String, note: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun ColumnScope.SwitchItem(title: String, note: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     val c = Omanote.colors
     Row(
         // One stop for a screen reader: the row is the switch (role, on/off), its own switch is silent.

@@ -72,6 +72,8 @@ fun Sheet(
     canSave: Boolean = true,
     /** True: no Cancel / Save row, only a strip that drags the sheet closed (a sheet you pick from and that closes itself). */
     handle: Boolean = false,
+    /** On a computer, narrower than the app's column (a small picker). */
+    maxWidth: androidx.compose.ui.unit.Dp? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = Omanote.colors
@@ -107,7 +109,7 @@ fun Sheet(
                     // Centred on the content beside the desktop's sidebar.
                     .offset(x = com.iambishistha.omanote.ui.shell.LocalSideInset.current / 2)
                     // A wide window (desktop): the sheet keeps the app column's width, centred.
-                    .widthIn(max = com.iambishistha.omanote.ui.shell.LocalContentMaxWidth.current)
+                    .widthIn(max = if (maxWidth != null && com.iambishistha.omanote.platform.isDesktop) minOf(maxWidth, com.iambishistha.omanote.ui.shell.LocalContentMaxWidth.current) else com.iambishistha.omanote.ui.shell.LocalContentMaxWidth.current)
                     .fillMaxWidth()
                     .heightIn(max = maxHeight * 0.85f)
                     .shadow(8.dp, RoundedCornerShape(com.iambishistha.omanote.ui.theme.SurfaceRadius))

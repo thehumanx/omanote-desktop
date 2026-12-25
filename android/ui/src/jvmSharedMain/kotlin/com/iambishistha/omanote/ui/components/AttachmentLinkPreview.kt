@@ -48,6 +48,10 @@ import kotlinx.coroutines.flow.flowOf
 interface LinkPreviewSource {
     fun cached(url: String): Flow<LinkPreview?>
     suspend fun fetch(url: String): LinkPreview?
+    /** This session's last answer for [url], at once: a row scrolled back into view starts from it. */
+    fun remembered(url: String): LinkPreview? = null
+    /** [url] was just fetched and has no preview: don't show the placeholder or fetch it again yet. */
+    fun knownMissing(url: String): Boolean = false
     /** A bookmark still on its fallback: fetch its preview in the background and write it to the row. */
     fun fillBookmark(bookmark: Bookmark)
 }
@@ -67,10 +71,13 @@ fun Bookmark.needsPreview(): Boolean = siteName.isNullOrBlank() && description.i
 fun AttachmentLinkPreview(textValues: List<String?>, modifier: Modifier = Modifier) {
     val source = LocalLinkPreviews.current ?: return
     val url = remember(textValues) { extractAllPreviewableUrls(*textValues.toTypedArray()).firstOrNull() } ?: return
-    val cached by remember(url) { source.cached(url) }.collectAsState(null)
+    // A preview this session has seen shows on the row's first frame: scrolled back into view, the
+    // row doesn't wait on the database, flash the placeholder or fade the card in again.
+    val cached by remember(url) { source.cached(url) }.collectAsState(remember(url) { source.remembered(url) })
     var waiting by remember(url) { mutableStateOf(false) }
     var failed by remember(url) { mutableStateOf(false) }
     LaunchedEffect(url) {
+        if (cached != null || source.knownMissing(url)) return@LaunchedEffect
         kotlinx.coroutines.delay(PREVIEW_WAIT_MS)
         if (cached != null) return@LaunchedEffect
         waiting = true
@@ -122,6 +129,7 @@ fun LinkPreviewCard(preview: LinkPreview, modifier: Modifier = Modifier) {
             .clip(RoundedCornerShape(12.dp))
             .border(1.dp, c.line, RoundedCornerShape(12.dp))
             .background(c.surface)
+            .linkCursor()
             .clickable { runCatching { uri.openUri(preview.url) } }
             .padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),

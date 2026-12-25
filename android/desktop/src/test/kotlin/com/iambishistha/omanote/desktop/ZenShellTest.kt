@@ -52,6 +52,17 @@ class ZenShellTest {
 
     private fun has(description: String) = rule.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
 
+    /** The owner: a tally of notes or bookmarks asks nothing of you; only open todos (and this week's events) count. */
+    @Test fun theSidebarCountsOpenTodosButNotNotes() {
+        runBlocking {
+            graph.todoActions.create(com.iambishistha.omanote.data.todo.NewTodo(title = "Pay rent", createdDateKey = today))
+            repeat(2) { graph.noteActions.create(com.iambishistha.omanote.data.note.NewNote(body = "note $it", createdDateKey = today)) }
+        }
+        show(SideTabs(emptyList(), emptyList()) { _, _ -> })
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("1").fetchSemanticsNodes().isNotEmpty() }
+        assertTrue("the notes' 2 isn't shown", rule.onAllNodesWithText("2").fetchSemanticsNodes().isEmpty())
+    }
+
     @Test fun openingAPageGivesItATabAndClosingItClosesTheTab() {
         val tabs = SideTabs(emptyList(), emptyList()) { p, l -> saved += p to l }
         // Within the test's 1024 window, so the page's ✕ can be clicked (the rail shows there).

@@ -1,5 +1,7 @@
 package com.iambishistha.omanote.desktop.link
 
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
@@ -45,6 +47,8 @@ class DesktopLinksTest {
     @Test fun openLinksInAppShowsOnDesktop() {
         runBlocking { graph.userSettings.update { it.copy(onboardingCompleted = true) } }
         rule.setContent { OmanoteApp(graph, DesktopHost(graph), startRoute = Route.Settings) }
+        // A wide window lists Settings' groups beside the one shown: Links is chosen from them.
+        if (rule.onAllNodesWithContentDescription("Settings groups").fetchSemanticsNodes().isNotEmpty()) rule.onNodeWithText("Links").performClick()
         rule.onNodeWithText("Open links in app").performScrollTo()
         rule.onNodeWithText("Web links open in a panel beside your canvas", substring = true).performScrollTo()
     }

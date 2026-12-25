@@ -44,6 +44,7 @@ kotlin {
                 implementation(libs.androidx.core.ktx)
                 implementation(libs.androidx.activity.compose)
                 implementation(libs.coil.compose)
+                implementation(libs.play.services.auth)
                 implementation(libs.kotlinx.coroutines.android)
                 implementation(libs.zxing.android.embedded.get().toString()) { isTransitive = false }
             }

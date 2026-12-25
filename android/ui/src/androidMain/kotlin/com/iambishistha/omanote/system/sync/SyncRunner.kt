@@ -18,9 +18,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * Direct sync on Android (spec §9): runs only while the app is in the foreground ([start] from
- * the activity's onStart, [stop] from onStop), and only once a device is paired. No background
- * service, no wake locks.
+ * Direct sync on Android (spec §9): runs only while the app is in the foreground, and only once a
+ * device is paired. The one exception is a file on its way when the app is left: see
+ * [com.iambishistha.omanote.system.files.AwaySync], which starts and stops this.
  */
 class SyncRunner(
     private val context: Context,
@@ -30,6 +30,7 @@ class SyncRunner(
     private val clock: Clock,
     private val scope: CoroutineScope,
     onTodosChanged: suspend (Collection<String>) -> Unit,
+    override val files: com.iambishistha.omanote.data.transfer.FileTransfers? = null,
 ) : SyncHost {
     private val store = SyncStore(db, repos, onTodosChanged)
     private val _status = MutableStateFlow<SyncStatus>(SyncStatus.Idle)
@@ -79,9 +80,10 @@ class SyncRunner(
             val c = SyncCoordinator(
                 repos, db, store, images,
                 discovery = NsdDiscovery(context),
-                listen = { TlsChannel.listen(identity, trusted = { paired.value.map { it.certSha256 }.toSet() }) },
+                listen = { com.iambishistha.omanote.data.sync.listenForSync(identity, trusted = { paired.value.map { it.certSha256 }.toSet() }) },
                 connect = { found, peer -> TlsChannel.connect(identity, found.host, found.port, peer.certSha256) },
                 clock = clock::now,
+                files = files,
             )
             coordinator = c
             // On this job, so stopping it can't leave the coordinator running.
@@ -116,6 +118,8 @@ class SyncRunner(
     /** Stops syncing with [peerId] on this device; the other device finds out when it can't connect. */
     override fun unpair(peerId: String) {
         scope.launch {
+            com.iambishistha.omanote.data.transfer.cancelOpenFiles(db, repos, peerId)
+            files?.tidy(peerId)
             db.sync().deletePeer(peerId)
             restart()
         }

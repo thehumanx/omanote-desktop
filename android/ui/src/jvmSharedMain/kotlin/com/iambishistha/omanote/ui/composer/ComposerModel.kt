@@ -23,10 +23,8 @@ import com.iambishistha.omanote.domain.EventDraft
 import com.iambishistha.omanote.domain.normalizeLinkUrl
 import com.iambishistha.omanote.domain.parseEventDraftInput
 import com.iambishistha.omanote.data.note.NoteActions
-import com.iambishistha.omanote.data.page.PageActions
 import com.iambishistha.omanote.domain.Note
 import com.iambishistha.omanote.domain.NoteFolder
-import com.iambishistha.omanote.domain.Page
 import com.iambishistha.omanote.domain.hasMeaningfulNoteInput
 import com.iambishistha.omanote.domain.isUncategorizedFolderName
 import com.iambishistha.omanote.domain.resolveNoteFolderByName
@@ -50,11 +48,29 @@ class DraftLine(val id: String = randomId()) {
 /** The composer's modes (DraftMode). Plan 6 adds bookmark and event. */
 enum class DraftMode(val label: String) { NOTE("note"), TODO("todo"), EVENT("event"), BOOKMARK("bookmark") }
 
+private val SLASH_QUERY = Regex("/([a-zA-Z-]*)")
+private val SLASH_WORDS = mapOf(
+    DraftMode.NOTE to listOf("text", "write"),
+    DraftMode.TODO to listOf("task", "to-do", "check"),
+    DraftMode.EVENT to listOf("calendar", "date", "meeting"),
+    DraftMode.BOOKMARK to listOf("link", "url", "save", "web"),
+)
+
+/** A day, and a time on it ("14:00"), picked in the week. */
+data class TodoSlot(val day: String, val time: String?)
+
+private val WORDS = Regex("""\s+""")
+
+/** Words read out of a todo that name its day, so a picked one gives way. */
+private val NAMED_DAY = Regex(
+    """\b(today|tonight|tomorrow|tmrw?|yesterday|next|this|now|weekend|(mon|tues?|wed(nes)?|thu(rs?)?|fri|sat(ur)?|sun)(day)?|jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?|in \d+)\b|\d(st|nd|rd|th)\b|\d[/-]\d""",
+    RegexOption.IGNORE_CASE,
+)
+
 class ComposerModel(
     private val todoActions: TodoActions,
     private val clock: Clock,
     private val noteActions: NoteActions,
-    private val pageActions: PageActions,
     private val eventActions: EventActions,
     private val bookmarkActions: BookmarkActions,
     /** Where the draft survives closing and process death; null in tests that don't care. */
@@ -74,6 +90,16 @@ class ComposerModel(
      */
     fun openIn(next: DraftMode) {
         mode = next
+        slot = null
+    }
+
+    /** The day and time picked in the week: new todos go there unless their own words say otherwise. */
+    var slot by mutableStateOf<TodoSlot?>(null)
+
+    /** Opens on a todo for [day] at [time] ("14:00"), or for the whole day. */
+    fun planTodo(day: String, time: String?) {
+        openIn(DraftMode.TODO)
+        slot = TodoSlot(day, time)
     }
 
     /** Remembers where each kind last went, and the recent picks, across a restart. */
@@ -191,6 +217,44 @@ class ComposerModel(
         mode = next
     }
 
+    /**
+     * "/" then a few letters as the whole draft (the web's parseSlashCommand): what follows the
+     * slash, for the kind picker. Null when the draft is anything else.
+     */
+    val slashQuery: String?
+        get() {
+            val text = when (mode) {
+                DraftMode.NOTE -> noteBody()
+                DraftMode.TODO -> lines.joinToString("\n") { it.text }
+                DraftMode.EVENT -> eventLines.joinToString("\n") { it.text }
+                DraftMode.BOOKMARK -> bookmarkUrl
+            }.trim()
+            return SLASH_QUERY.matchEntire(text)?.groupValues?.get(1)?.lowercase()
+        }
+
+    /** The other kinds that [query] names, by their name or a word for them ("link", "task"). */
+    fun slashKinds(query: String): List<DraftMode> = DraftMode.entries.filter { kind ->
+        kind != mode && (kind.label.startsWith(query) || SLASH_WORDS[kind].orEmpty().any { it.startsWith(query) })
+    }
+
+    /** A kind picked from the slash list: the "/…" goes, and the draft becomes that kind. */
+    fun pickKind(next: DraftMode) {
+        when (mode) {
+            DraftMode.NOTE -> noteState = noteEditorState("")
+            DraftMode.TODO -> { lines.clear(); lines += DraftLine() }
+            DraftMode.EVENT -> { eventLines.clear(); eventLines += DraftLine() }
+            DraftMode.BOOKMARK -> bookmarkUrl = ""
+        }
+        switchMode(next)
+    }
+
+    /** A link pasted into an empty note (applyBookmarkFromUrl): the draft becomes that bookmark. */
+    fun pasteLinkAsBookmark(url: String) {
+        noteState = noteEditorState("")
+        bookmarkUrl = url
+        mode = DraftMode.BOOKMARK
+    }
+
     /** CanvasDraftBlock's note save: the body on `dateKey`, in the typed folder unless it's "Uncategorized". Null when there's nothing to save. */
     suspend fun commitNote(dateKey: String, folders: List<NoteFolder>): Note? {
         val body = noteBody()
@@ -203,20 +267,6 @@ class ComposerModel(
         drafts?.clear()
         rememberFolders()
         return note
-    }
-
-    /**
-     * "Create new page" on `dateKey` (useCreateCanvas). A note being written goes with it: the page
-     * starts with the note's text, and the note draft is cleared, so a long note becomes a page.
-     */
-    suspend fun createPage(dateKey: String): Page {
-        val page = pageActions.create(dateKey)
-        if (mode != DraftMode.NOTE || !hasMeaningfulNoteInput(noteBody())) return page
-        val doc = com.iambishistha.omanote.editor.pm.PmJson.stringify(com.iambishistha.omanote.editor.pm.PmBlocks.toDoc(noteState.blocks, null))
-        val filled = pageActions.update(page.id, com.iambishistha.omanote.data.page.PageEdit(doc))
-        noteState = noteEditorState("")
-        drafts?.clear()
-        return filled
     }
 
     /**
@@ -261,7 +311,20 @@ class ComposerModel(
     /** The folder new todos go in: the last one used, "Others" at first (readLastTodoFolder); kept by [rememberFolders]. */
     var folderText by mutableStateOf("Others")
 
-    fun parsed(line: DraftLine): TodoDraft = parseTodoDraftInput(line.text, clock.now(), clock.zone)
+    fun parsed(line: DraftLine): TodoDraft = parseTodoDraftInput(line.text, clock.now(), clock.zone).let { d -> slot?.let { atSlot(d, line.text, it) } ?: d }
+
+    /** [d] at the picked [slot], keeping whatever day or time the words name. */
+    private fun atSlot(d: TodoDraft, text: String, slot: TodoSlot): TodoDraft {
+        if (d.title.isBlank() || d.recurrence is ParsedRecurrence.Reminder) return d
+        if (d.recurrence != null) {
+            // "Every week" starts on the day picked.
+            val then = java.time.LocalDate.parse(slot.day).atTime(java.time.LocalTime.parse(slot.time ?: "00:00")).atZone(clock.zone).toInstant().toEpochMilli()
+            return parseTodoDraftInput(text, then, clock.zone).let { it.copy(dueTime = it.dueTime ?: slot.time) }
+        }
+        val kept = d.title.split(WORDS).toSet()
+        val read = text.split(WORDS).filter { it.isNotEmpty() && it !in kept }.joinToString(" ")
+        return if (NAMED_DAY.containsMatchIn(read)) d else d.copy(dueDateKey = slot.day, dueTime = d.dueTime ?: slot.time)
+    }
 
     /**
      * A one-line note that reads like a todo with a date, a time or a repeat ("Pay bill at 5pm
@@ -334,6 +397,7 @@ class ComposerModel(
         }
         lines.clear()
         lines += DraftLine()
+        slot = null
         drafts?.clear()
         rememberFolders()
         return parsedLines.size

@@ -11,5 +11,3 @@ fun folderHintTarget(groups: List<DayGroup>): String? {
 fun tagWorthExploring(usages: List<com.iambishistha.omanote.domain.HashtagUsage>, min: Int = 3): String? =
     usages.groupBy { it.hashtagName }.entries.firstOrNull { (_, uses) -> uses.map { it.artifactId }.distinct().size >= min }?.key
 
-/** A note long enough to suggest a page instead: more than six lines. */
-fun isLongNote(markdown: String): Boolean = markdown.trimEnd().lines().size > 6

@@ -7,6 +7,7 @@ import com.iambishistha.omanote.data.db.transaction
 import com.iambishistha.omanote.data.db.BookmarkCategoryEntity
 import com.iambishistha.omanote.data.db.BookmarkEntity
 import com.iambishistha.omanote.data.db.EventEntity
+import com.iambishistha.omanote.data.db.FileEntity
 import com.iambishistha.omanote.data.db.HistoryEntity
 import com.iambishistha.omanote.data.db.NoteEntity
 import com.iambishistha.omanote.data.db.NoteFolderEntity
@@ -152,6 +153,32 @@ class Repositories(private val db: OmanoteDb, clock: Clock) {
         stamp = { r, now, _ -> r.copy(updatedAt = now, createdAt = created(r.createdAt, now)) },
         withDeletedAt = { r, d -> r.copy(deletedAt = d) },
         indexDoc = { IndexDoc("event", it.id, it.label, it.notes ?: "", "${it.label} ${it.notes ?: ""}") },
+    )
+
+    /** Sent files' cards. Where each file is stays out of here ([com.iambishistha.omanote.data.transfer.FileDao]). */
+    val files = RecordRepository(
+        db, clock, "files", sync,
+        live = { db.files().observeLive().map { l -> l.map { it.row } } },
+        trash = { db.files().observeTrash().map { l -> l.map { it.row } } },
+        load = { db.files().get(it)?.row },
+        save = { db.files().upsert(FileEntity(it)) },
+        idOf = { it.id }, deletedAtOf = { it.deletedAt },
+        stamp = { r, now, _ -> r.copy(updatedAt = now, createdAt = created(r.createdAt, now)) },
+        withDeletedAt = { r, d -> r.copy(deletedAt = d) },
+        indexDoc = { IndexDoc("file", it.id, it.name, "", null) },
+    )
+
+    /** Which item is which event in Google Calendar. */
+    val calendarLinks = RecordRepository(
+        db, clock, "calendar_links", sync,
+        live = { db.calendar().observeLive().map { l -> l.map { it.row } } },
+        trash = { db.calendar().observeTrash().map { l -> l.map { it.row } } },
+        load = { db.calendar().get(it)?.row },
+        save = { db.calendar().upsert(com.iambishistha.omanote.data.calendar.CalendarLinkEntity(it)) },
+        idOf = { it.id }, deletedAtOf = { it.deletedAt },
+        stamp = { r, now, _ -> r.copy(updatedAt = now, createdAt = created(r.createdAt, now)) },
+        withDeletedAt = { r, d -> r.copy(deletedAt = d) },
+        indexDoc = null,
     )
 
     val todoFolders = RecordRepository(

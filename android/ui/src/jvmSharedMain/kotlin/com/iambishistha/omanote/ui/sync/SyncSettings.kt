@@ -67,6 +67,12 @@ fun formatLastSynced(at: Long, now: Long): String {
     return "Last synced $ago"
 }
 
+/** A paired device's state in a line, as Settings and the profile menu show it. */
+fun deviceStatus(d: PairedDevice, now: Long): String {
+    val last = d.lastSyncedAt?.let { formatLastSynced(it, now) }
+    return listOfNotNull(if (d.connected) "Connected" else "Not on this Wi-Fi", last).joinToString(" · ")
+}
+
 /** When sync couldn't start (the phone's key store or network service failed). */
 val UNAVAILABLE_MESSAGE = com.iambishistha.omanote.platform.forDevice("Sync couldn't start on this phone. Close omanote and open it again; if it keeps happening, restart the phone.", "Sync couldn't start on this computer. Close omanote and open it again; if it keeps happening, check the Wi-Fi is on and your firewall lets omanote in.")
 
@@ -92,13 +98,7 @@ fun SyncSection(state: SyncSettingsState, onPair: () -> Unit, onUnpair: (String)
             Icon(Phosphor.Monitor, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(18.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(d.name, color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                val last = d.lastSyncedAt?.let { formatLastSynced(it, state.now) }
-                val line2 = when {
-                    d.connected -> last ?: "Syncing…"
-                    last != null -> "Not on this Wi-Fi · $last"
-                    else -> "Not on this Wi-Fi"
-                }
-                Text(line2, color = c.inkFaint, fontSize = 13.sp, lineHeight = 18.sp)
+                Text(deviceStatus(d, state.now), color = c.inkFaint, fontSize = 13.sp, lineHeight = 18.sp)
             }
             Text(
                 "Unpair",
@@ -191,7 +191,36 @@ fun SyncMark(
     }
 }
 
+/** What the avatar's sync mark means, for its hover tip: the dot alone doesn't say. */
+fun syncMarkTip(status: SyncStatus, connected: Boolean): String = when {
+    status == SyncStatus.Syncing -> "Syncing with your paired device."
+    connected -> "Connected to your paired device. What you write shows up there within seconds."
+    else -> "Your paired device isn't connected. Open omanote on both, on the same Wi-Fi, to sync."
+}
+
 /** Sync's state for the avatar's mark: provided by the activity, empty in tests and the walkthrough. [connected]: a paired device is connected now. */
-data class SyncMarkState(val status: SyncStatus = SyncStatus.Idle, val hasPeers: Boolean = false, val connected: Boolean = false)
+data class SyncMarkState(val status: SyncStatus = SyncStatus.Idle, val hasPeers: Boolean = false, val connected: Boolean = false, val devices: List<PairedDevice> = emptyList())
 
 val LocalSyncMark = androidx.compose.runtime.compositionLocalOf { SyncMarkState() }
+
+/** Settings → Sync, on the computer: the folder received files go to, and changing it. [usual] is the one omanote starts with. */
+@Composable
+fun ReceivedFilesRow(folder: java.io.File, usual: java.io.File, onChange: (java.io.File?) -> Unit) {
+    val c = Omanote.colors
+    val line = c.line
+    val pick = com.iambishistha.omanote.platform.rememberFolderPicker("Received files") { onChange(it) }
+    val home = remember { System.getProperty("user.home").orEmpty() }
+    Column(
+        Modifier.drawBehind { drawRect(line, size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx())) }.fillMaxWidth().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Received files", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text("Files sent to this computer are saved in ${if (home.isNotEmpty() && folder.path.startsWith(home + java.io.File.separator)) "~" + folder.path.removePrefix(home) else folder.path}", color = c.inkFaint, fontSize = 13.sp, lineHeight = 18.sp)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OButton("Change folder", pick, variant = ButtonVariant.Soft)
+            if (folder != usual) OButton("Use the omanote folder", { onChange(null) }, variant = ButtonVariant.Ghost)
+        }
+    }
+}

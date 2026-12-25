@@ -64,6 +64,7 @@ internal fun trashLine(e: TrashEntry, now: Long, zone: java.time.ZoneId): String
         TrashKind.BOOKMARK -> "Link"
         TrashKind.EVENT -> "Event"
         TrashKind.PAGE -> "Page"
+        TrashKind.FILE -> "File"
         TrashKind.TODO_FOLDER, TrashKind.NOTE_FOLDER -> "Folder"
         TrashKind.BOOKMARK_CATEGORY -> "Category"
     }
@@ -195,6 +196,7 @@ private fun TrashRow(e: TrashEntry, now: Long, zone: java.time.ZoneId, onClick: 
         TrashKind.BOOKMARK -> Phosphor.BookmarkSimple
         TrashKind.EVENT -> Phosphor.ClockAfternoon
         TrashKind.PAGE -> Phosphor.Scroll
+        TrashKind.FILE -> Phosphor.FileText
         TrashKind.TODO_FOLDER, TrashKind.NOTE_FOLDER, TrashKind.BOOKMARK_CATEGORY -> Phosphor.Folder
     }
     Row(

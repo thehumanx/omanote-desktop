@@ -4,16 +4,18 @@
 Tap the bar at the bottom of the canvas to open the composer.
 <!-- /phone -->
 <!-- desktop -->
-Click the bar at the bottom of the canvas, or press Ctrl+N, to open the composer.
+Click the bar at the bottom of the canvas, or press / or Ctrl+N, to open the composer.
 <!-- /desktop -->
 
 ## Choose the kind, then type
 
 Pick todo, note, bookmark or event at the top, type, and save with the tick. The tick only shows once there's something to save.
 
+Or type / and the start of a kind's name, like /to or /link, and press Enter: the composer switches to it.
+
 - **Todos and events:** Enter saves. Paste a list (from Keep or Notes, say) and each line becomes its own item, so you can add several at once.
 - **Notes:** write as much as you like. A long note? Start a page instead (see **Notes and pages**).
-- **Bookmarks:** paste a link. The preview fills in by itself.
+- **Bookmarks:** paste a link. The preview fills in by itself. A link pasted into an empty note becomes a bookmark.
 
 ## Dates and times in plain words
 

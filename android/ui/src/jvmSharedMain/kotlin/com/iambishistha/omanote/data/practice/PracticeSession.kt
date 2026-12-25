@@ -68,7 +68,7 @@ class PracticeSession(
     val canvasModel = CanvasModel(repos, todoActions, clock, todayKey, scope, firstVisit = false, noteActions = noteActions, pageActions = pageActions, bookmarkActions = bookmarkActions, eventActions = eventActions)
 
     /** No draft store: nothing typed in practice survives the tour or touches the real draft. */
-    val composerModel = ComposerModel(todoActions, clock, noteActions, pageActions, eventActions, bookmarkActions, drafts = null).apply {
+    val composerModel = ComposerModel(todoActions, clock, noteActions, eventActions, bookmarkActions, drafts = null).apply {
         // A practice note lands in a named folder, not "No folder".
         noteFolderText = PRACTICE_NOTE_FOLDER
     }

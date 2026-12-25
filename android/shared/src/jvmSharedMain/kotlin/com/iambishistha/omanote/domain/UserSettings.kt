@@ -21,6 +21,10 @@ data class UserSettings(
     val edgeBlur: Boolean = true,
     /** The desktop sidebar's sections: "list" (rows) or "tiles" (a grid at the top). Desktop only. */
     val sidebarStyle: String = "list",
+    /** The canvas shows each folder's tab (its name) over its items (on), or just a gap between them (off). */
+    val showFolderTitles: Boolean = true,
+    /** Where received files go on this computer; null for ~/omanote. Desktop only, and never exported: it's this computer's path. */
+    val filesFolder: String? = null,
     val reminderLeadMinutes: Int = 0,
     val defaultSnoozeMinutes: Int = 10,
     val onboardingCompleted: Boolean = false,

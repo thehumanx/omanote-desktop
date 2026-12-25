@@ -12,7 +12,7 @@ import java.io.File
 class NativeLoadOrderTest {
     @Test fun graphicsLoadBeforeTheDatabase() {
         val main = File("src/main/kotlin/com/iambishistha/omanote/desktop/Main.kt").readText()
-        val body = main.substringAfter("fun main() {")
+        val body = main.substringAfter("fun main(args: Array<String>) {")
         val load = body.indexOf("loadGraphicsBeforeDatabase()")
         val firstDb = listOf("desktopGraph(", "defaultDataDir()", "RemoteImageCache(").map { body.indexOf(it) }.filter { it >= 0 }.min()
         assertTrue("main() must call loadGraphicsBeforeDatabase() before it touches the data folder", load in 0 until firstDb)

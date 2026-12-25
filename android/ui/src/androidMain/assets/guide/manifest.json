@@ -1,5 +1,5 @@
 {
- "lastUpdated": "Dec 4, 2026",
+ "lastUpdated": "Dec 24, 2026",
  "categories": [
   {
    "id": "start",
@@ -21,6 +21,18 @@
      "slug": "sync",
      "title": "Syncing your devices",
      "description": "Pair once; then your phone and computer stay up to date on the same Wi-Fi.",
+     "hasBody": true
+    },
+    {
+     "slug": "files",
+     "title": "Sending files",
+     "description": "Between your phone and computer, straight over your Wi-Fi.",
+     "hasBody": true
+    },
+    {
+     "slug": "google-calendar",
+     "title": "Google Calendar",
+     "description": "Your meetings as todos on their day, and your todos in Google.",
      "hasBody": true
     },
     {

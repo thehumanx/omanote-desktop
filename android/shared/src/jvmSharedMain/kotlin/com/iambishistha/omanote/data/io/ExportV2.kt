@@ -40,6 +40,8 @@ data class ExportV2Data(
     val bookmarkCategories: List<BookmarkCategory>? = null,
     val events: List<EventEntry>? = null,
     val history: List<HistoryItem>? = null,
+    /** Files sent between devices: what and when. The files themselves aren't in the export, and an import skips the list. */
+    val files: List<ExportFile>? = null,
     val rssSubscriptions: JsonArray? = null,
     val images: List<ExportImage>? = null,
     val imageErrors: List<ExportImageError>? = null,
@@ -48,6 +50,9 @@ data class ExportV2Data(
     /** The zip entry holding the Android profile photo (the web has none and ignores it). */
     val profilePhoto: String? = null,
 )
+
+@Serializable
+data class ExportFile(val name: String, val size: Long? = null, val createdAt: Long = 0)
 
 /** Settings carried by an Android export, so moving phones keeps the look and the name. Absent fields stay as they are. */
 @Serializable
@@ -64,6 +69,7 @@ data class ExportSettings(
     val reminderLeadMinutes: Int? = null,
     val defaultSnoozeMinutes: Int? = null,
     val linkStyle: String? = null,
+    val showFolderTitles: Boolean? = null,
 ) {
     /** [current] with these values laid over it, each only if it's one the app knows. */
     fun applyTo(current: com.iambishistha.omanote.domain.UserSettings) = current.copy(
@@ -79,12 +85,14 @@ data class ExportSettings(
         reminderLeadMinutes = reminderLeadMinutes?.takeIf { it in com.iambishistha.omanote.domain.REMINDER_LEAD_MINUTES } ?: current.reminderLeadMinutes,
         defaultSnoozeMinutes = defaultSnoozeMinutes?.takeIf { it in com.iambishistha.omanote.domain.DEFAULT_SNOOZE_MINUTES } ?: current.defaultSnoozeMinutes,
         linkStyle = linkStyle?.takeIf { it in com.iambishistha.omanote.domain.LINK_STYLES } ?: current.linkStyle,
+        showFolderTitles = showFolderTitles ?: current.showFolderTitles,
     )
 
     companion object {
         fun of(s: com.iambishistha.omanote.domain.UserSettings) = ExportSettings(
             s.themeMode, s.displayName, s.fontFamily, s.backgroundScene, s.sceneGrain, s.texture,
             s.completeTodoOnRowClick, s.openLinksInApp, s.edgeBlur, s.reminderLeadMinutes, s.defaultSnoozeMinutes, s.linkStyle,
+            s.showFolderTitles,
         )
     }
 }

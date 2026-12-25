@@ -65,16 +65,25 @@ fun navColors(base: OmanoteColors, dark: Boolean, sceneId: String, glass: Boolea
     return NavColors(
         surface = glassWhite.copy(alpha = 0.42f),
         line = glassWhite.copy(alpha = 0.55f),
-        active = glassWhite.copy(alpha = 0.82f),
+        // Frosted in the scene's deep hue, as dark's chips are in its light one: the blurred painting
+        // shows through, and on a pale one white on white couldn't be seen.
+        active = hued(0.38f, c, base.ink, alpha = 0.20f),
         activeInk = hued(0.22f, c * 0.5f, base.ink),
-        activeEdge = hued(0.80f, c * 0.6f, base.line, alpha = 0.6f),
-        activeShadow = hued(0.30f, c, base.ink, alpha = 0.10f),
-        hover = glassWhite.copy(alpha = 0.38f),
+        activeEdge = hued(0.38f, c, base.ink, alpha = 0.22f),
+        activeShadow = Color.Transparent,
+        hover = hued(0.38f, c, base.ink, alpha = 0.08f),
         ink = hued(0.22f, c * 0.4f, base.ink),
         inkMuted = hued(0.45f, c * 0.5f, base.inkMuted),
         glass = true,
     )
 }
+
+/**
+ * The chosen row of a list on a screen (a folder, a Settings group): over a scene the sidebar's
+ * frosted chip, so "selected" looks the same in both; else the muted surface.
+ */
+@Composable
+fun selectedRowFill(): Color = if (LocalSceneOn.current) rememberNavColors().let { if (it.glass) it.active else Omanote.colors.surfaceMuted } else Omanote.colors.surfaceMuted
 
 /** The scene's id, for colours that follow it (the sidebar's). "none" when no scene is on. */
 val LocalSceneId = androidx.compose.runtime.staticCompositionLocalOf { "none" }

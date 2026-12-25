@@ -1,5 +1,6 @@
 package com.iambishistha.omanote.ui.todo
 
+import com.iambishistha.omanote.platform.typing
 import com.iambishistha.omanote.ui.composer.EditorPanel
 import com.iambishistha.omanote.ui.composer.FolderChoice
 
@@ -62,6 +63,7 @@ import com.iambishistha.omanote.ui.components.ButtonVariant
 import com.iambishistha.omanote.ui.components.OButton
 import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Omanote
+import com.iambishistha.omanote.ui.theme.placeholder
 import com.iambishistha.omanote.ui.theme.Radius
 import java.time.Instant
 import java.time.ZoneId
@@ -111,12 +113,13 @@ fun TodoEditorSheet(
     onClose: () -> Unit,
 ) {
     val c = Omanote.colors
+    val inCalendar = com.iambishistha.omanote.ui.calendar.todoInCalendar(todo.id)
     val folderName = todo.folderName ?: todo.folderId?.let { id -> folders.firstOrNull { it.id == id }?.name }
     fun choiceFor(name: String): FolderChoice = folders.firstOrNull { it.name.equals(name, ignoreCase = true) }
         ?.let { FolderChoice(it.name, it.name, it.icon, it.color, it.pinned == true) } ?: FolderChoice(name, name.ifEmpty { "No folder" })
     if (todo.status == "done") {
         EditorPanel(title = "Completed todo", folder = choiceFor(folderName.orEmpty()), onDismiss = onClose, onSave = null) {
-            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 20.dp, bottom = 20.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 20.dp, bottom = 20.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TodoCheckmark(checked = true, onClick = { onToggle(todo) })
                 Column(Modifier.weight(1f).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(todo.title, color = c.inkMuted, fontSize = 16.sp, textDecoration = TextDecoration.LineThrough)
@@ -129,6 +132,7 @@ fun TodoEditorSheet(
                             Text(completed, color = c.inkMuted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         }
                     }
+                    if (inCalendar?.meeting == true) com.iambishistha.omanote.ui.calendar.MeetingDetailRows(todo, Modifier.padding(top = 8.dp))
                 }
             }
         }
@@ -140,9 +144,10 @@ fun TodoEditorSheet(
     var title by remember(todo.id) { mutableStateOf(todo.title) }
     var whenText by remember(todo.id) { mutableStateOf(formatNaturalLanguageDueInput(todo.dueDateKey ?: selectedDateKey, todo.dueTime, now, zone)) }
     var folderText by remember(todo.id) { mutableStateOf(initialFolder) }
-    var repeatText by remember(todo.id) {
-        mutableStateOf(todo.recurrence?.let { ruleToEditablePhrase(it) } ?: todo.reminderEveryMinutes?.let { "every $it minutes" } ?: "")
+    val initialRepeat = remember(todo.id) {
+        todo.recurrence?.let { ruleToEditablePhrase(it) } ?: todo.reminderEveryMinutes?.let { "every $it minutes" } ?: ""
     }
+    var repeatText by remember(todo.id) { mutableStateOf(initialRepeat) }
     var error by remember { mutableStateOf("") }
     val todayKey = toDateKey(now, zone)
     val parsedRepeat = remember(repeatText) { repeatText.trim().takeIf { it.isNotEmpty() }?.let { parseRecurrencePhrase(it, todayKey, zone) } }
@@ -171,7 +176,8 @@ fun TodoEditorSheet(
         var recurrence: Change<RecurrenceRule> = Change.Keep
         var every: Change<Int> = Change.Keep
         var until: Change<Long> = Change.Keep
-        when (parsed) {
+        // Untouched, a series keeps its pattern whole: its text can't say everything ("every other Monday").
+        if (todo.recurrence == null || repeat != initialRepeat) when (parsed) {
             is ParsedRecurrence.Series -> {
                 recurrence = Change.Set(todo.recurrence?.let { mergeEditedRule(it, parsed.rule, parsed.anchorSource) } ?: parsed.rule)
                 every = Change.Clear
@@ -244,8 +250,10 @@ fun TodoEditorSheet(
                         OButton(label, { whenText = value; error = "" }, variant = if (whenText.trim().lowercase() == value) ButtonVariant.Default else ButtonVariant.Soft)
                     }
                 }
+                if (inCalendar?.meeting == true) com.iambishistha.omanote.ui.calendar.MeetingDetailRows(todo, Modifier.padding(top = 4.dp))
             }
         }
+        inCalendar?.line?.let { com.iambishistha.omanote.ui.calendar.InCalendarLine(it) }
     }
 }
 
@@ -271,14 +279,14 @@ private fun Field(
         singleLine = singleLine,
         textStyle = TextStyle(color = color, fontSize = size, lineHeight = 24.sp, fontFamily = androidx.compose.material3.MaterialTheme.typography.bodyLarge.fontFamily),
         cursorBrush = SolidColor(c.ink),
-        modifier = modifier
+        modifier = Modifier.typing().then(modifier)
             .semantics { contentDescription = label }
             .onFocusChanged { focused = it.isFocused }
             .drawBehind { drawLine(underline, Offset(0f, this.size.height), Offset(this.size.width, this.size.height), 1.dp.toPx()) }
             .padding(vertical = 8.dp),
         decorationBox = { inner ->
             Box {
-                if (value.isEmpty()) Text(placeholder, color = c.inkFaint, fontSize = size)
+                if (value.isEmpty()) Text(placeholder, color = c.placeholder, fontSize = size)
                 inner()
             }
         },

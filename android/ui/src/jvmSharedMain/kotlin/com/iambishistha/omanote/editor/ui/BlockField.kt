@@ -1,6 +1,18 @@
 package com.iambishistha.omanote.editor.ui
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.drawBehind
+import com.iambishistha.omanote.platform.typing
+import com.iambishistha.omanote.ui.components.suggestionKeys
+import com.iambishistha.omanote.ui.components.styleHashtag
+import com.iambishistha.omanote.ui.components.tagBackgrounds
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,7 +54,9 @@ import com.iambishistha.omanote.editor.model.RichText
  */
 const val SENTINEL = '​'
 
-private val HIGHLIGHT = Color(0x33FFC857)
+
+/** A field's own selection while the editor draws a cross-block one instead. */
+private val NO_SELECTION = TextSelectionColors(handleColor = Color.Transparent, backgroundColor = Color.Transparent)
 
 /** Callbacks a [BlockField] raises, all in sentinel-free offsets. */
 class FieldEvents(
@@ -54,7 +68,21 @@ class FieldEvents(
     val onFocus: (focused: Boolean) -> Unit,
 )
 
-/** One block's editable text. [rich] carries marks for text blocks; code blocks pass plain text and `isCode`. */
+/**
+ * Where a field's text sits on screen, for the editor to turn a mouse position into a block and
+ * offset when a selection crosses blocks. Plain holders, not state: nothing redraws from them.
+ */
+class FieldGeometry {
+    var coords: LayoutCoordinates? = null
+    var layout: TextLayoutResult? = null
+}
+
+/**
+ * One block's editable text. [rich] carries marks for text blocks; code blocks pass plain text and `isCode`.
+ * [rangePart] is this block's share of a selection that crosses blocks ([BlockRange]); while one
+ * is up ([inRange]), the editor draws every block's share and the field's own selection and
+ * cursor are hidden, so nothing shows twice.
+ */
 @Composable
 fun BlockField(
     blockId: String,
@@ -65,6 +93,9 @@ fun BlockField(
     textStyle: TextStyle,
     events: FieldEvents,
     modifier: Modifier = Modifier,
+    rangePart: TextRange? = null,
+    inRange: Boolean = false,
+    geometry: FieldGeometry? = null,
 ) {
     val raw = rich.text
     val full = SENTINEL + raw
@@ -91,7 +122,11 @@ fun BlockField(
     }
 
     var focused by remember(blockId) { mutableStateOf(false) }
+    val suggestKeys = com.iambishistha.omanote.ui.components.rememberSuggestionKeys()
+    val tagLayout = com.iambishistha.omanote.ui.components.rememberTagLayout()
+    val selectionColors = LocalTextSelectionColors.current
     androidx.compose.foundation.layout.Box(modifier) {
+    CompositionLocalProvider(LocalTextSelectionColors provides if (inRange) NO_SELECTION else selectionColors) {
     BasicTextField(
         value = value,
         onValueChange = { new ->
@@ -120,11 +155,30 @@ fun BlockField(
             events.onEdit(newRaw, rawSel)
         },
         textStyle = textStyle,
-        cursorBrush = SolidColor(textStyle.color.takeIf { it != Color.Unspecified } ?: Color.Black),
-        visualTransformation = com.iambishistha.omanote.ui.theme.Omanote.colors.let { c -> remember(rich, c.infoInk, c.surfaceMuted) { MarksTransformation(rich, link = c.infoInk, codeBg = c.surfaceMuted) } },
-        modifier = Modifier.fillMaxWidth()
+        cursorBrush = if (inRange) SolidColor(Color.Transparent) else SolidColor(textStyle.color.takeIf { it != Color.Unspecified } ?: Color.Black),
+        visualTransformation = com.iambishistha.omanote.ui.theme.Omanote.colors.let { c ->
+            val rangeBg = selectionColors.backgroundColor
+            val dark = com.iambishistha.omanote.ui.theme.Omanote.dark
+            remember(rich, c.infoInk, c.surfaceMuted, rangePart, rangeBg, dark) { MarksTransformation(rich, link = c.infoInk, codeBg = c.surfaceMuted, range = rangePart, rangeBg = rangeBg, dark = dark) }
+        },
+        onTextLayout = { geometry?.layout = it; tagLayout.onLayout(it) },
+        modifier = Modifier.typing().suggestionKeys(suggestKeys).fillMaxWidth().tagBackgrounds(tagLayout)
+            // A blank line inside a selection across lines: a sliver of the highlight, as a browser
+            // shows one, so the selection doesn't look broken where the line is empty.
+            .drawBehind {
+                val layout = tagLayout.result
+                if (inRange && rangePart != null && raw.isEmpty() && layout != null && layout.lineCount > 0) {
+                    drawRect(selectionColors.backgroundColor, androidx.compose.ui.geometry.Offset(0f, layout.getLineTop(0)), androidx.compose.ui.geometry.Size(6.dp.toPx(), layout.getLineBottom(0) - layout.getLineTop(0)))
+                }
+            }
+            .onGloballyPositioned { geometry?.coords = it }
             .focusRequester(focusRequester)
-            .onFocusChanged { focused = it.isFocused; events.onFocus(it.isFocused) }
+            .onFocusChanged {
+                focused = it.isFocused
+                events.onFocus(it.isFocused)
+                // Where the cursor already is, which only a change would report otherwise (Shift+arrows start from it).
+                if (it.isFocused) events.onSelection(TextRange((selection.start - 1).coerceAtLeast(0), (selection.end - 1).coerceAtLeast(0)))
+            }
             .onPreviewKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val collapsed = value.selection.collapsed
@@ -147,10 +201,11 @@ fun BlockField(
             }
             .testTag("field-$blockId"),
     )
+    }
     // The `#` and `:` pickers (useTiptapHashtagPicker / useTiptapEmojiPicker), on the text without the sentinel.
     if (focused && !isCode) {
         val rawValue = TextFieldValue(raw, TextRange(value.selection.start - 1, value.selection.end - 1))
-        com.iambishistha.omanote.ui.components.TextSuggestions(rawValue) { picked ->
+        com.iambishistha.omanote.ui.components.TextSuggestions(rawValue, suggestKeys) { picked ->
             selection = TextRange(picked.selection.start + 1)
             composition = null
             events.onEdit(picked.text, picked.selection)
@@ -161,7 +216,14 @@ fun BlockField(
 
 /** Draws marks and hashtags over the sentinel-prefixed text without changing offsets. */
 /** [link] and [codeBg] come from the theme, so they read in dark mode and over a scene. */
-private class MarksTransformation(private val rich: RichText, private val link: Color, private val codeBg: Color) : VisualTransformation {
+private class MarksTransformation(
+    private val rich: RichText,
+    private val link: Color,
+    private val codeBg: Color,
+    private val range: TextRange? = null,
+    private val rangeBg: Color = Color.Transparent,
+    private val dark: Boolean = false,
+) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val len = text.length
         val styled = AnnotatedString.Builder(text.text).apply {
@@ -180,7 +242,13 @@ private class MarksTransformation(private val rich: RichText, private val link: 
                     "link" -> style(SpanStyle(color = link, textDecoration = TextDecoration.Underline), span.start, span.end)
                 }
             }
-            rich.hashtagRanges().forEach { r -> style(SpanStyle(background = HIGHLIGHT), r.first, r.last + 1) }
+            // Each tag in its own colours, as a saved note shows it; the field's tagBackgrounds draws the rounded wash.
+            rich.hashtagRanges().forEach { r ->
+                val a = (r.first + 1).coerceIn(0, len)
+                val b = (r.last + 2).coerceIn(0, len)
+                if (b > a + 1) styleHashtag(text.text.substring(a + 1, b), a, b, dark)
+            }
+            range?.let { style(SpanStyle(background = rangeBg), it.min, it.max) }
         }.toAnnotatedString()
         return TransformedText(styled, OffsetMapping.Identity)
     }

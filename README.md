@@ -21,6 +21,11 @@ The app isn't signed by Apple or Microsoft yet, so the first time you open it yo
 you once. The [guide](https://omanote.com/guide/desktop) says what to do. Once installed, omanote
 updates itself: every update is checked against its signature before it installs.
 
+On Linux, links open beside omanote through the system's WebKitGTK, which plays video with the
+system's GStreamer plugins. The `.deb` brings them in. With the AppImage, if a video says it can't
+play, install them: on Arch, `gst-plugins-good gst-plugins-bad gst-libav`; on Ubuntu and Debian,
+`gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav`.
+
 The Android app is at [omanote.com](https://omanote.com).
 
 ## This repository

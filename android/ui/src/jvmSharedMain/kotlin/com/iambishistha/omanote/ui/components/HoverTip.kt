@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,9 +34,10 @@ import com.iambishistha.omanote.ui.theme.Omanote
  * once when the pointer leaves. Phones have no hover, so it never shows there.
  * [placement]: under the control, or beside it where something drawn natively covers what's below.
  * [instant]: show without the wait (a label that changed under the pointer, like "Copied").
+ * [wide]: a sentence rather than a name, wrapping at 240dp.
  */
 @Composable
-fun HoverTip(label: String, hovered: Boolean, instant: Boolean = false, placement: TipPlacement = TipPlacement.Below) {
+fun HoverTip(label: String, hovered: Boolean, instant: Boolean = false, placement: TipPlacement = TipPlacement.Below, wide: Boolean = false) {
     var shown by remember { mutableStateOf(false) }
     val fade = remember { Animatable(0f) }
     LaunchedEffect(hovered, instant) {
@@ -56,14 +58,15 @@ fun HoverTip(label: String, hovered: Boolean, instant: Boolean = false, placemen
             label,
             color = c.inkInverted,
             fontSize = 12.sp,
-            maxLines = 1,
-            modifier = Modifier.graphicsLayer { alpha = fade.value }.clip(RoundedCornerShape(6.dp)).background(c.ink).padding(horizontal = 8.dp, vertical = 4.dp),
+            maxLines = if (wide) 3 else 1,
+            lineHeight = 16.sp,
+            modifier = Modifier.then(if (wide) Modifier.widthIn(max = 240.dp) else Modifier).graphicsLayer { alpha = fade.value }.clip(RoundedCornerShape(6.dp)).background(c.ink).padding(horizontal = 8.dp, vertical = 4.dp),
         )
     }
 }
 
-/** Where a [HoverTip] sits: under its control, or beside it before (Start) or after (End) it. */
-enum class TipPlacement { Below, Start, End }
+/** Where a [HoverTip] sits: under its control, over it (where below would cover what it acts on), or beside it before (Start) or after (End) it. */
+enum class TipPlacement { Below, Above, Start, End }
 
 /** Centred under the control, or beside it and level with it; kept inside the window. */
 private class TipPosition(private val gap: Int, private val placement: TipPlacement) : PopupPositionProvider {
@@ -72,6 +75,7 @@ private class TipPosition(private val gap: Int, private val placement: TipPlacem
         val level = anchorBounds.top + (anchorBounds.height - popupContentSize.height) / 2
         return when (placement) {
             TipPlacement.Below -> IntOffset((anchorBounds.left + (anchorBounds.width - popupContentSize.width) / 2).coerceIn(0, maxX), anchorBounds.bottom + gap)
+            TipPlacement.Above -> IntOffset((anchorBounds.left + (anchorBounds.width - popupContentSize.width) / 2).coerceIn(0, maxX), (anchorBounds.top - gap - popupContentSize.height).coerceAtLeast(0))
             TipPlacement.Start -> IntOffset((anchorBounds.left - gap - popupContentSize.width).coerceIn(0, maxX), level)
             TipPlacement.End -> IntOffset((anchorBounds.right + gap).coerceIn(0, maxX), level)
         }

@@ -4,6 +4,13 @@
 
 A note is anything you want to keep: a line, a list, a thought. Write it in the composer and it lands on today's canvas.
 
+<!-- phone -->
+Tap a note in a folder, or double-tap one on the canvas, to edit it.
+<!-- /phone -->
+<!-- desktop -->
+Double-click a note to edit it. A single click or a drag selects its words, ready to copy; right-click it to edit or delete it.
+<!-- /desktop -->
+
 Notes can go into folders.
 <!-- phone -->
 Pull the canvas down and choose **Notes** to see them all, by folder.
@@ -18,7 +25,10 @@ In an open folder, the same actions sit as icons at the top right, each named wh
 
 ## Pages
 
-When a note runs long, choose **New page**: what you wrote moves into a new page. A page has a title and room to write, with headings, lists, quotes, todos, links and pictures.
+For something longer than a note, start a page. A page has a title and room to write, with headings, lists, quotes, todos, links and pictures.
+<!-- desktop -->
+**New page** in the sidebar starts one.
+<!-- /desktop -->
 
 - Everything you add inside a page stays in that page. Its todos and links aren't listed in Todos, Bookmarks, Events or on the canvas, and deleting a folder doesn't touch them. Search finds them through the page.
 - The page you were writing most recently shows as **Continue** at the top of today's canvas. Hide it from there if you're done with it.
@@ -29,7 +39,7 @@ When a note runs long, choose **New page**: what you wrote moves into a new page
 <!-- /phone -->
 <!-- desktop -->
 - **Pages** is in the sidebar.
-- A page opens beside the screen you're on, and gets a tab under **Open pages** in the sidebar until you close it.
+- A page opens beside the screen you're on, and gets a tab under **Open** in the sidebar until you close it.
 <!-- /desktop -->
 - Pictures over 800 KB are made smaller to save space.
 

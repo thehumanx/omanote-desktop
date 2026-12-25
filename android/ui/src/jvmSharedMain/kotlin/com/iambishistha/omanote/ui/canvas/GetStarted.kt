@@ -179,9 +179,10 @@ private fun GetStartedRow(title: String, how: String?, done: Boolean, onClick: (
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // Centred on the title's first line, as a todo row's circle is.
-        TodoCheckmark(done, onClick = null, modifier = onFirstLine(15.sp))
+        val firstLine = com.iambishistha.omanote.ui.todo.rememberFirstLine()
+        TodoCheckmark(done, onClick = null, modifier = onFirstLine(15.sp, firstLine))
         Column(Modifier.weight(1f).alignBy(androidx.compose.ui.layout.FirstBaseline)) {
-            Text(title, color = if (done) c.inkFaint else c.ink, fontSize = 15.sp, textDecoration = if (done) TextDecoration.LineThrough else null)
+            Text(title, color = if (done) c.inkFaint else c.ink, fontSize = 15.sp, textDecoration = if (done) TextDecoration.LineThrough else null, onTextLayout = firstLine.onTextLayout)
             if (how != null && !done) Text(how, Modifier.padding(top = 2.dp), color = c.inkMuted, fontSize = 13.sp, lineHeight = 18.sp)
         }
     }

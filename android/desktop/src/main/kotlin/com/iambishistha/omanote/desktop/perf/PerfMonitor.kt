@@ -137,7 +137,7 @@ object PerfMonitor {
         if (e.key == Key.F12) { panelVisible.value = !panelVisible.value; return true }
         if (e.key == Key.F9) { scrollRequests.value++; return true }
         if (e.key == Key.F8) { nudges.value++; return true }
-        val action = when (e.key) { Key.F5 -> "open-page"; Key.F6 -> "open-link"; Key.F7 -> "row-menu"; Key.F10 -> "open-folder"; Key.F11 -> "past-day"; else -> null }
+        val action = when (e.key) { Key.F4 -> "crash"; Key.F5 -> "open-page"; Key.F6 -> "open-link"; Key.F7 -> "row-menu"; Key.F10 -> "open-folder"; Key.F11 -> "past-day"; else -> null }
         if (action != null) { PerfProbe.actions[action]?.invoke() ?: log("mark,${System.currentTimeMillis()},missing-$action"); return true }
         if (pendingKeyNs == 0L) pendingKeyNs = System.nanoTime()
         return false

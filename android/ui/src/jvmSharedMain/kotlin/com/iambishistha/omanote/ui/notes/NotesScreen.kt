@@ -1,5 +1,7 @@
 package com.iambishistha.omanote.ui.notes
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import com.iambishistha.omanote.ui.components.scrollEdgeFade
 import com.iambishistha.omanote.ui.shell.aboveBottomNav
 import androidx.activity.compose.BackHandler
@@ -167,10 +169,10 @@ private fun Gallery(
         onClose = onClose,
         menuOf = { menuFor(model, it, onEdit) },
         expanded = expanded,
-        row = { row -> com.iambishistha.omanote.ui.folders.FolderListRow(row.name, row.folder?.icon, row.folder?.color, row.notes.size, onOpen = { onOpenFolder(row.name) }) },
+        row = { row -> com.iambishistha.omanote.ui.folders.FolderListRow(row.name, row.folder?.icon, row.folder?.color, onOpen = { onOpenFolder(row.name) }) },
     ) { row ->
         val ordered = notePreviewOrder(row.notes)
-        FolderGalleryCard(row.name, row.folder?.icon, row.folder?.color, row.notes.size, menuFor(model, row, onEdit), onOpen = { onOpenFolder(row.name) }) {
+        FolderGalleryCard(row.name, row.folder?.icon, row.folder?.color, menuFor(model, row, onEdit), onOpen = { onOpenFolder(row.name) }) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (ordered.isEmpty()) Text("No notes yet", color = c.inkFaint, fontSize = 14.sp)
                 for (note in ordered.take(CARD_ROWS)) Text(noteFirstLine(note), color = c.ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -200,13 +202,19 @@ private fun FolderContents(model: NotesModel, row: NoteFolderRow, toasts: ToastQ
     // Leaving the note being edited (back, or a tap outside it) saves it, as the web's outside click does.
     var pendingBody by remember(editingId) { mutableStateOf<String?>(null) }
     val leave = { editing?.let { model.save(it, pendingBody ?: it.body) } ?: Unit }
+    val currentLeave by androidx.compose.runtime.rememberUpdatedState(leave)
     BackHandler(enabled = editing != null) { leave() }
     val fmt = { at: Long -> FOLDER_DATE.format(Instant.ofEpochMilli(at).atZone(zone)) }
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     com.iambishistha.omanote.platform.RecomposeProbe("FolderContents")
     com.iambishistha.omanote.platform.ScrollProbe("notes-folder", list)
     LazyColumn(
-        size.scrollEdgeFade(list, top = 24.dp, bottom = 24.dp).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { leave() },
+        size.scrollEdgeFade(list, top = 24.dp, bottom = 24.dp).pointerInput(Unit) {
+            // A tap on the list outside the note being edited saves it. A pointer tap only: a
+            // clickable also clicks on Space and Enter, so every space typed in the note (whose
+            // keys pass up through this list) put the note down mid-sentence.
+            detectTapGestures { currentLeave() }
+        },
         state = list,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = com.iambishistha.omanote.ui.folders.LocalLiftedListEnd.current),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -238,6 +246,18 @@ private fun FolderContents(model: NotesModel, row: NoteFolderRow, toasts: ToastQ
     }
 }
 
+/** A Notes folder in the right panel: its notes under a page's header. */
+@Composable
+fun NoteFolderPanel(model: NotesModel, folderName: String, toasts: ToastQueue, onClose: () -> Unit, onRenamed: (String) -> Unit = {}) {
+    val state by model.state.collectAsState()
+    var edit by remember { mutableStateOf<NoteFolderEdit?>(null) }
+    NoteFolderDialogs(model, edit, onDone = { edit = null }, onRenamed = onRenamed, onDeleted = onClose)
+    val row = state.row(folderName) ?: return
+    com.iambishistha.omanote.ui.folders.FolderPanel(row.name, row.folder?.icon, row.folder?.color, menuFor(model, row, { edit = it }, pin = false), onClose) { m ->
+        FolderContents(model, row, toasts, m)
+    }
+}
+
 /** A Notes folder lifted over another screen (the canvas): its card, holding its notes. */
 @Composable
 fun NoteFolderLifted(
@@ -255,6 +275,6 @@ fun NoteFolderLifted(
     val row = state.row(folderName) ?: return
     val slot = com.iambishistha.omanote.ui.folders.OpenFolderSlot(lifted.open, { m -> FolderContents(model, row, toasts, m) }, lifted.close, lifted.room, lifted.lift)
     androidx.compose.runtime.CompositionLocalProvider(com.iambishistha.omanote.ui.folders.LocalOpenFolder provides slot) {
-        FolderGalleryCard(row.name, row.folder?.icon, row.folder?.color, row.notes.size, menuFor(model, row, { edit = it }, pin = false), onOpen = {}) {}
+        FolderGalleryCard(row.name, row.folder?.icon, row.folder?.color, menuFor(model, row, { edit = it }, pin = false), onOpen = {}) {}
     }
 }

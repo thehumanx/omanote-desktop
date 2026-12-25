@@ -1,5 +1,8 @@
 package com.iambishistha.omanote.ui.canvas
 
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import com.iambishistha.omanote.ui.components.ShowAtTop
 import com.iambishistha.omanote.ui.tour.tourAnchor
 import com.iambishistha.omanote.ui.hints.hintAnchor
 
@@ -98,7 +101,14 @@ fun CanvasScreen(
     onDismissGetStarted: () -> Unit = {},
     /** Get started's "Save a link from another app": the guide's how-to. */
     onHowToShare: (() -> Unit)? = null,
+    /** Files sent or received that day; null on the practice canvas, which has none. */
+    files: com.iambishistha.omanote.ui.files.FilesModel? = null,
+    /** Tapping the line about files on their way. */
+    onOpenFiles: () -> Unit = {},
+    /** Google Calendar needs signing in again. */
+    calendarNotices: List<Notice> = emptyList(),
 ) {
+    val fileActions = files?.let { com.iambishistha.omanote.ui.files.rememberFileCardActions(it, toasts) }
     val c = Omanote.colors
     val state by model.state.collectAsState()
     val recent by model.recentOverdueAction.collectAsState()
@@ -165,6 +175,12 @@ fun CanvasScreen(
         val reachPx = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
         // The header scrolls away with the day and comes back the moment you scroll up.
         val header = remember { com.iambishistha.omanote.ui.components.QuickReturnState() }
+        // Files on their way, over the slip; the sidebar says it where there is one.
+        val movingFiles = com.iambishistha.omanote.ui.files.LocalMovingFiles.current
+        val sideNav = com.iambishistha.omanote.ui.shell.LocalSideNavMode.current != com.iambishistha.omanote.ui.shell.SideNavMode.NONE
+        val stripShown by remember(movingFiles, sideNav) { movingFiles.map { it != null && !sideNav }.distinctUntilChanged() }.collectAsState(false)
+        val stripRoom by androidx.compose.animation.core.animateDpAsState(if (stripShown) 56.dp else 0.dp, label = "moving-files")
+        header.ShowAtTop(list)
         Column(Modifier.fillMaxSize().nestedScroll(header.connection)) {
         Box(Modifier.quickReturn(header).padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
             CanvasHeader(
@@ -187,17 +203,18 @@ fun CanvasScreen(
                 .weight(1f)
                 .fillMaxWidth()
                 .edgeDissolve(
-                    top = 72.dp, bottom = com.iambishistha.omanote.ui.components.PILL_HEIGHT, bottomInset = com.iambishistha.omanote.ui.components.pillFadeInset(),
+                    top = 72.dp, bottom = com.iambishistha.omanote.ui.components.PILL_HEIGHT + stripRoom, bottomInset = com.iambishistha.omanote.ui.components.pillFadeInset(),
                     topReach = { if (list.firstVisibleItemIndex > 0) 1f else list.firstVisibleItemScrollOffset / reachPx },
                 ),
             state = list,
             // The slip floats above the system navigation bar: keep the last row clear of both.
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 140.dp + navBottom),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 140.dp + navBottom + stripRoom),
         ) {
             item(key = "head", contentType = "head") {
                 Column(Modifier.onSizeChanged { headShowing = it.height > 0 }, verticalArrangement = Arrangement.spacedBy(20.dp)) {
                     if (!viewingPast) {
                         SystemNotice(notices)
+                        SystemNotice(calendarNotices, title = "GOOGLE CALENDAR")
                         if (getStarted != null) GetStartedSection(getStarted, onOpen = { onOpenComposer(it) }, onDismiss = onDismissGetStarted, onShowing = { getStartedShowing = it }, onHowToShare = onHowToShare)
                         ContinueLine(
                             state.continueWriting,
@@ -237,12 +254,23 @@ fun CanvasScreen(
                     FeedRowContent(
                         row, folderEditing, onOpenFolder,
                         page = { item -> CanvasPage(item, model, toasts, onOpenPage) },
-                    ) { item, onEditingChange -> CanvasArtifact(item, day, today, model, toasts, onOpenPage, onEditBookmark = { editingBookmark = it }, onEditingChange) }
+                    ) { item, onEditingChange -> CanvasArtifact(item, day, today, model, toasts, onOpenPage, onEditBookmark = { editingBookmark = it }, onEditingChange, fileActions) }
                 }
             }
         }
         }
-        if (!composerOpen) {
+        if (!composerOpen) Column(Modifier.align(Alignment.BottomCenter)) {
+            androidx.compose.animation.AnimatedVisibility(
+                stripShown,
+                enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 },
+                exit = androidx.compose.animation.fadeOut(),
+            ) {
+                val now by movingFiles.collectAsState()
+                // As it goes, it fades with what it last said.
+                val last = remember { mutableStateOf(now) }
+                androidx.compose.runtime.SideEffect { now?.let { last.value = it } }
+                (now ?: last.value)?.let { com.iambishistha.omanote.ui.files.MovingStrip(it, onOpenFiles, Modifier.padding(horizontal = 12.dp)) }
+            }
             CaptureSlip(
                 // On a past day the prompt says where the writing goes.
                 prompt = if (viewingPast) "Add to " + com.iambishistha.omanote.domain.fromDateKey(day).format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d", java.util.Locale.US)) else "What's on your mind?",
@@ -254,7 +282,7 @@ fun CanvasScreen(
                     else state.greeting.let { com.iambishistha.omanote.domain.slipGreeting(model.hourNow(), name) }
                 },
                 onOpen = onOpenComposer,
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 12.dp).padding(top = 12.dp, bottom = com.iambishistha.omanote.ui.shell.slipBottomGap()).tourAnchor(com.iambishistha.omanote.ui.tour.TourTarget.CAPTURE),
+                modifier = Modifier.navigationBarsPadding().padding(horizontal = 12.dp).padding(top = 12.dp, bottom = com.iambishistha.omanote.ui.shell.slipBottomGap()).tourAnchor(com.iambishistha.omanote.ui.tour.TourTarget.CAPTURE),
             )
         }
     }
@@ -316,6 +344,7 @@ private fun CanvasArtifact(
     onOpenPage: (String) -> Unit,
     onEditBookmark: (com.iambishistha.omanote.domain.Bookmark) -> Unit,
     onEditingChange: (Boolean) -> Unit,
+    fileActions: com.iambishistha.omanote.ui.files.FileCardActions?,
 ) {
     val onDelete = { todo: Todo -> model.delete(todo) { title, undo -> toasts.showDeleted("todo", title, undo) }; Unit }
     androidx.compose.foundation.layout.Box(Modifier.revealAnchor(item.id)) { when (item) {
@@ -337,6 +366,7 @@ private fun CanvasArtifact(
             onEdit = onEditBookmark,
             onDelete = { b -> model.deleteBookmark(b) { title, undo -> toasts.showDeleted("bookmark", title, undo) } },
         )
+        is FeedItem.FileSendItem -> if (fileActions != null) com.iambishistha.omanote.ui.files.FileCard(item.send, fileActions)
         is FeedItem.PageItem -> DayPageCard(item, onOpen = { onOpenPage(item.page.id) }, onToggleHidden = {}, onTogglePin = {}, onDelete = {})
     } }
 }

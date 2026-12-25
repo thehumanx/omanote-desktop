@@ -1,6 +1,7 @@
 package com.iambishistha.omanote.desktop.sync
 
 import com.iambishistha.omanote.data.sync.Discovery
+import com.iambishistha.omanote.data.sync.PAIR_PORT
 import com.iambishistha.omanote.data.sync.Pairing
 import com.iambishistha.omanote.data.sync.Recopy
 import com.iambishistha.omanote.data.sync.SyncCoordinator
@@ -8,6 +9,8 @@ import com.iambishistha.omanote.data.sync.SyncStatus
 import com.iambishistha.omanote.data.sync.SyncStore
 import com.iambishistha.omanote.data.sync.TlsChannel
 import com.iambishistha.omanote.data.sync.checkSyncIdentity
+import com.iambishistha.omanote.data.sync.listenForSync
+import com.iambishistha.omanote.data.sync.onPort
 import com.iambishistha.omanote.AppContainer
 import com.iambishistha.omanote.system.sync.SyncHost
 import kotlinx.coroutines.CancellationException
@@ -29,16 +32,6 @@ import java.io.File
 import java.net.InetAddress
 
 /**
- * The desktop's fixed ports, so a firewall (ufw on the owner's laptop) can let the phone in once:
- * sync on [SYNC_PORT], pairing on [PAIR_PORT]. Either falls back to any free port when taken.
- */
-const val SYNC_PORT = 47231
-const val PAIR_PORT = 47232
-
-/** [block] on [port], or on any free port when that one is taken (a second copy of the app). */
-private suspend fun <T> onPort(port: Int, block: suspend (Int) -> T): T = try { block(port) } catch (e: java.net.BindException) { block(0) }
-
-/**
  * Direct sync on the desktop (spec "Sync runs"): the same coordinator as the phone, while the window
  * is open ([start] on launch, [stop] on close), and only once a device is paired.
  */
@@ -47,6 +40,7 @@ class DesktopSync(
     /** The data folder: the sync key lives beside the database. */
     private val dir: File,
     private val discovery: () -> Discovery = { JmdnsDiscovery() },
+    override val files: com.iambishistha.omanote.data.transfer.FileTransfers? = null,
 ) : SyncHost {
     private val db = container.db
     private val repos = container.repos
@@ -118,9 +112,10 @@ class DesktopSync(
         val c = SyncCoordinator(
             repos, db, store, container.images,
             discovery = discovery(),
-            listen = { onPort(SYNC_PORT) { port -> TlsChannel.listen(identity, trusted = { paired.value.map { it.certSha256 }.toSet() }, port = port) } },
+            listen = { listenForSync(identity, trusted = { paired.value.map { it.certSha256 }.toSet() }) },
             connect = { found, peer -> TlsChannel.connect(identity, found.host, found.port, peer.certSha256) },
             clock = container.clock::now,
+            files = files,
         )
         coordinator = c
         c.start(this)
@@ -149,6 +144,8 @@ class DesktopSync(
 
     override fun unpair(peerId: String) {
         scope.launch {
+            com.iambishistha.omanote.data.transfer.cancelOpenFiles(db, repos, peerId)
+            files?.tidy(peerId)
             db.sync().deletePeer(peerId)
             restart()
         }

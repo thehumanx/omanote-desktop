@@ -15,9 +15,11 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.unit.dp
 import com.iambishistha.omanote.AppGraph
 import com.iambishistha.omanote.OmanoteApp
+import com.iambishistha.omanote.domain.toDateKey
 import com.iambishistha.omanote.ui.shell.SideNavCollapse
 import com.iambishistha.omanote.ui.shell.SideNavMode
 import com.iambishistha.omanote.ui.shell.sideNavMode
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -42,12 +44,49 @@ class SideNavCollapseTest {
         assertEquals(SideNavMode.NONE, sideNavMode(false, 1280.dp, collapsed = true))
     }
 
-    private fun show(collapse: SideNavCollapse) = rule.setContent {
+    /** An open link narrows omanote; the sidebar keeps its labels while the canvas has room. */
+    @Test fun theSidebarStaysFullBesideACanvasWithRoom() {
+        for (width in listOf(1100.dp, 990.dp, 800.dp, 760.dp)) assertEquals("$width", SideNavMode.FULL, sideNavMode(true, width))
+        assertEquals(SideNavMode.NONE, sideNavMode(true, 759.dp))
+    }
+
+    /** With a folder open beside its list, only a window too narrow for all three shrinks it. */
+    @Test fun anOpenFolderShrinksItOnlyWhenBothSidesWouldBeTooNarrow() {
+        assertEquals(SideNavMode.FULL, sideNavMode(true, 1200.dp, beside = true))
+        assertEquals(SideNavMode.FULL, sideNavMode(true, 980.dp, beside = true)) // 740 for the list and the folder
+        assertEquals(SideNavMode.RAIL, sideNavMode(true, 979.dp, beside = true))
+        assertEquals(SideNavMode.RAIL, sideNavMode(true, 1200.dp, collapsed = true, beside = true))
+    }
+
+    /** Folding by hand works at the width an open link leaves, where it once had no button. */
+    @Test fun theSidebarFoldsAndUnfoldsBesideALink() {
+        show(SideNavCollapse(false) {}, width = 980)
+        rule.waitUntil(5_000) { labelled("Todos") }
+        near(240f)
+        rule.waitUntil(5_000) { disc("Collapse sidebar") }
+        rule.onNodeWithContentDescription("Collapse sidebar").performClick()
+        rule.waitUntil(5_000) { !labelled("Todos") }
+        near(64f)
+        rule.waitUntil(5_000) { disc("Expand sidebar") }
+        rule.onNodeWithContentDescription("Expand sidebar").performClick()
+        rule.waitUntil(5_000) { labelled("Todos") }
+    }
+
+    /** The owner's report: opening a tag (or a page) never folds the sidebar, whatever the window's width. */
+    @Test fun openingAPageLeavesTheSidebarAlone() {
+        val page = runBlocking { graph.pageActions.create(toDateKey(graph.clock.now(), graph.clock.zone)); graph.repos.pages.observeLive().first { it.isNotEmpty() }.first().id }
+        show(SideNavCollapse(false) {}, width = 950, page = page)
+        rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Close page").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
+        assertTrue("its labels still show", labelled("Todos"))
+    }
+
+    private fun show(collapse: SideNavCollapse, width: Int = 1280, page: String? = null) = rule.setContent {
         CompositionLocalProvider(
             com.iambishistha.omanote.ui.shell.LocalSideNav provides true,
             com.iambishistha.omanote.ui.shell.LocalSideNavCollapse provides collapse,
             com.iambishistha.omanote.ui.shell.LocalContentMaxWidth provides 720.dp,
-        ) { Box(Modifier.wrapContentSize(androidx.compose.ui.Alignment.TopStart, unbounded = true).requiredSize(1280.dp, 760.dp)) { OmanoteApp(graph, DesktopHost(graph)) } }
+        ) { Box(Modifier.wrapContentSize(androidx.compose.ui.Alignment.TopStart, unbounded = true).requiredSize(width.dp, 760.dp)) { OmanoteApp(graph, DesktopHost(graph), startPage = page) } }
     }
 
     private fun disc(label: String) = rule.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty()

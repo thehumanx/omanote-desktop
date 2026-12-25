@@ -1,5 +1,12 @@
 package com.iambishistha.omanote.ui.pages
 
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import com.iambishistha.omanote.platform.typing
 import androidx.compose.foundation.layout.height
 import com.iambishistha.omanote.ui.components.scrollEdgeFade
 import androidx.activity.compose.BackHandler
@@ -167,7 +174,7 @@ fun PageScreen(
                     cursorBrush = SolidColor(c.ink),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     keyboardActions = KeyboardActions(onNext = { model.focusBodyStart() }),
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).semantics { contentDescription = "Page title" },
+                    modifier = Modifier.typing().fillMaxWidth().padding(bottom = 8.dp).semantics { contentDescription = "Page title" },
                     decorationBox = { inner ->
                         Box {
                             if (title.isEmpty()) Text("Untitled page", color = c.inkFaint, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
@@ -178,11 +185,25 @@ fun PageScreen(
                 val stats by model.stats.collectAsState()
                 Text(pageMetadataLine(current, stats, LocalClock.current.zone), color = c.inkFaint, fontSize = 11.sp)
                 androidx.compose.foundation.layout.Box(Modifier.padding(top = 16.dp, bottom = 24.dp).fillMaxWidth().height(1.dp).background(c.line))
-                BlockEditor(editor, edit, scrollable = false, contentPadding = 0.dp, host = blockHost, onFocus = { focus = it })
+                BlockEditor(
+                    editor, edit, scrollable = false, contentPadding = 0.dp, host = blockHost, onFocus = { focus = it },
+                    // On a computer: Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y) undo and redo the page, as the phone's bar does.
+                    modifier = Modifier.onPreviewKeyEvent { e ->
+                        if (!com.iambishistha.omanote.platform.isDesktop || e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown || !(e.isCtrlPressed || e.isMetaPressed)) return@onPreviewKeyEvent false
+                        val redo = (e.key == androidx.compose.ui.input.key.Key.Z && e.isShiftPressed) || e.key == androidx.compose.ui.input.key.Key.Y
+                        val undo = e.key == androidx.compose.ui.input.key.Key.Z && !e.isShiftPressed
+                        when {
+                            undo -> { history.undo(model.editor.value)?.let { historyTick++; model.onEdit(it) }; true }
+                            redo -> { history.redo(model.editor.value)?.let { historyTick++; model.onEdit(it) }; true }
+                            else -> false
+                        }
+                    },
+                )
             }
         }
-        // Full width on top of the keyboard while a line has the cursor.
-        barFocus?.let { f ->
+        // Full width on top of the keyboard while a line has the cursor. Not on a computer: there,
+        // selected words get the floating mark buttons, / adds blocks and Ctrl+Z undoes.
+        barFocus?.takeUnless { com.iambishistha.omanote.platform.isDesktop }?.let { f ->
             // Read through the counter, so undo and redo light up as the history changes.
             val (canUndo, canRedo) = historyTick.let { history.canUndo to history.canRedo }
             com.iambishistha.omanote.editor.ui.KeyboardBar(
@@ -209,7 +230,7 @@ fun PageScreen(
 }
 
 @Composable
-private fun HeaderAction(icon: ImageVector, label: String, tint: Color, on: Boolean = false, activeTint: Color? = null, onClick: () -> Unit) {
+internal fun HeaderAction(icon: ImageVector, label: String, tint: Color, on: Boolean = false, activeTint: Color? = null, onClick: () -> Unit) {
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val focused by interaction.collectIsFocusedAsState()

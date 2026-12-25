@@ -73,8 +73,14 @@ fun GestureRow(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     deleteLabel: String = "Delete",
+    /** A double-click (double tap): a note's way into editing. */
+    onDoubleClick: (() -> Unit)? = null,
+    /** Text a mouse can select (a note): on a computer a drag selects it instead of swiping the row away. */
+    selectableText: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val selecting = selectableText && com.iambishistha.omanote.platform.isDesktop
+    val currentDouble by rememberUpdatedState(onDoubleClick)
     val c = Omanote.colors
     val currentDelete by rememberUpdatedState(onDelete)
     // The row follows the finger left; past 35% of its width (or a fling) the delete runs, and
@@ -97,6 +103,24 @@ fun GestureRow(
             // One TalkBack node per row: its text, its tap and its actions together.
             .semantics(mergeDescendants = true) { customActions = actions }
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            // Watched on the Initial pass without consuming, so selecting a word on the first click still works.
+            .then(if (onDoubleClick != null) Modifier.pointerInput(Unit) {
+                var lastUp = 0L
+                var lastAt = androidx.compose.ui.geometry.Offset.Zero
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val second = down.uptimeMillis - lastUp <= viewConfiguration.doubleTapTimeoutMillis && (down.position - lastAt).getDistance() <= viewConfiguration.touchSlop * 2
+                    var moved = false
+                    while (true) {
+                        val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                        if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
+                        if (!change.pressed) {
+                            if (second && !moved) { lastUp = 0L; currentDouble?.invoke() } else if (!moved) { lastUp = change.uptimeMillis; lastAt = change.position } else lastUp = 0L
+                            break
+                        }
+                    }
+                }
+            } else Modifier)
             // A right-click (desktop) opens the menu at once, as a long-press does on the phone. Desktop
             // Compose doesn't count a right-button press as "down", so it's watched as a raw press.
             .then(if (menu.isNotEmpty()) Modifier.onSecondaryClick { menuOpen = true } else Modifier)
@@ -171,13 +195,13 @@ fun GestureRow(
                 .draggable(
                     rememberDraggableState { delta -> scope.launch { offset.snapTo((offset.value + delta).coerceIn(-width.toFloat(), 0f)) } },
                     Orientation.Horizontal,
-                    enabled = onDelete != null,
+                    enabled = onDelete != null && !selecting,
                     onDragStopped = { velocity ->
                         if (offset.value < -width * 0.35f || velocity < -1200f) { tour?.report(com.iambishistha.omanote.ui.tour.TourEvent.RowSwiped); currentDelete?.invoke() }
                         offset.animateTo(0f, tween(Motion.BASE, easing = Motion.EaseOut))
                     },
                 ),
-        ) { content() }
+        ) { if (selecting) androidx.compose.foundation.text.selection.SelectionContainer { content() } else content() }
         if (menuOpen) {
             // The tour's hold step ends when the menu goes (dismissed, an action picked, the row gone),
             // so its next card never lands on top of the open menu.

@@ -1,9 +1,7 @@
 package com.iambishistha.omanote.ui.canvas
 
 import com.iambishistha.omanote.ui.components.chromeBead
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.animation.core.animateFloat
 import com.iambishistha.omanote.ui.theme.frosted
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,8 +37,9 @@ import com.iambishistha.omanote.ui.theme.OverlayColors
 import com.iambishistha.omanote.ui.theme.Omanote
 
 /**
- * The capture slip at the bottom of the canvas (spec §4): a frosted full pill that reads as a
- * field waiting for you: a blinking caret before the words, and the chrome "+" bead at its end.
+ * The capture slip at the bottom of the canvas (spec §4): a full pill with the words and the
+ * chrome "+" bead at its end. It's a button, so it has no text cursor: one here says typing works
+ * already, before the composer is open.
  * Today it says the time-of-day greeting, faint, then the question; on a past day only where the
  * writing goes ([prompt]). Tapping anywhere opens the composer in its last kind ([onOpen]). Each
  * time it appears, one slow sheen crosses it (not with reduced motion). The sections float the
@@ -51,29 +50,6 @@ fun CaptureSlip(prompt: String, onOpen: (DraftMode?) -> Unit, modifier: Modifier
     val c = Omanote.colors
     com.iambishistha.omanote.platform.RecomposeProbe("CaptureSlip")
     val still = com.iambishistha.omanote.ui.scene.reducedMotion()
-    // The caret blinks like a text cursor (steady with reduced motion): on for 0.5 s, a 0.1 s fade
-    // out, off for 0.4 s, a 0.1 s fade in. Driven between the fades by a sleeping coroutine, not an
-    // infinite transition, which ticks the frame clock every frame and kept the whole window
-    // redrawing at 60 fps while idle. Read at draw time, so the slip doesn't recompose for it.
-    val caret = androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
-    androidx.compose.runtime.LaunchedEffect(still) {
-        caret.floatValue = 1f
-        if (still) return@LaunchedEffect
-        // Infinite-animation frames, which UI tests don't wait for (a blink never settles).
-        suspend fun fade(to: Float) {
-            val from = caret.floatValue
-            val start = androidx.compose.animation.core.withInfiniteAnimationFrameNanos { it }
-            var t = 0f
-            while (t < 1f) {
-                t = androidx.compose.animation.core.withInfiniteAnimationFrameNanos { ((it - start) / 100_000_000f).coerceAtMost(1f) }
-                caret.floatValue = from + (to - from) * t
-            }
-        }
-        while (true) {
-            kotlinx.coroutines.delay(500); fade(0f)
-            kotlinx.coroutines.delay(400); fade(1f)
-        }
-    }
     // One sheen across the pill as it appears, then it rests.
     val sheen = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(if (still) 1f else 0f) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -106,7 +82,6 @@ fun CaptureSlip(prompt: String, onOpen: (DraftMode?) -> Unit, modifier: Modifier
             .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.padding(end = 8.dp).size(width = 2.dp, height = 18.dp).graphicsLayer { alpha = caret.floatValue }.clip(CircleShape).background(com.iambishistha.omanote.ui.theme.BrandCta))
         // The greeting gives way first when the line is tight; the question always shows whole.
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             if (greeting != null) {

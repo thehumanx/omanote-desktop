@@ -18,4 +18,22 @@ Pull the canvas down and choose **Events**.
 <!-- desktop -->
 Choose **Events** in the sidebar.
 <!-- /desktop -->
- Switch between a calendar and a timeline at the top.
+
+<!-- phone -->
+Switch between a calendar and a timeline at the top.
+<!-- /phone -->
+<!-- desktop -->
+Switch between **Week** and **Timeline** at the top.
+
+## The week
+
+Seven days side by side, with the hours down the page and a green line at the time it is now. **‹** and **›** move a week, and **Today** brings you back.
+
+- Todos with a time sit at that time, in their folder's colour. The ones for a day without a time are in **All day** at the top.
+- Meetings from Google Calendar are as tall as they last. Two at the same time sit side by side.
+- Click the circle to tick something off, or the rest of it to open it.
+- Click an empty time to write a todo for that day and time. A day or time you write yourself, like "tomorrow" or "at 5pm", wins.
+- Todos inside a page stay in that page, and the days a repeating todo went by unticked aren't shown.
+
+In a window too narrow for seven days, Events lists the days one under another.
+<!-- /desktop -->

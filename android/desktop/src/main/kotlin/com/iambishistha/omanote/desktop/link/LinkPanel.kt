@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -101,7 +102,6 @@ class LinkPanelState(
 class LinkPinning(
     val links: kotlinx.coroutines.flow.Flow<List<com.iambishistha.omanote.domain.Bookmark>>,
     val tabs: com.iambishistha.omanote.ui.shell.SideTabs,
-    val save: suspend (url: String) -> com.iambishistha.omanote.domain.Bookmark,
 )
 
 /** Whether two addresses are the same page: the scheme, a leading www. and a trailing slash don't count. */
@@ -156,7 +156,7 @@ class LinkHistory {
 }
 
 /**
- * The page panel: a bar (Back, Forward, the address, Copy link, Pin to sidebar, Open in browser,
+ * The page panel: a bar (Back, Forward, Reload, the address, Copy link, Pin to sidebar, Open in browser,
  * close) over the system's web view, with a line along the bar's foot while a page loads. [url] is
  * the page the panel shows; it keeps its own history as you follow links. Without [pinning] (tests)
  * there's no pin. It tells [state] the page's background, so the card's foot can match it.
@@ -170,12 +170,16 @@ fun LinkPanel(state: LinkPanelState, url: String, openInBrowser: (String) -> Uni
     val history = remember { LinkHistory() }
     LaunchedEffect(state.revision) { history.reset(url); state.pageColour = null; state.title = null; nav.loadUrl(url) }
     val current = web.lastLoadedUrl ?: url
+    var noVideo by remember { mutableStateOf(false) }
     LaunchedEffect(web.lastLoadedUrl, web.isLoading) {
         val loaded = web.lastLoadedUrl ?: return@LaunchedEffect
         if (web.isLoading) return@LaunchedEffect
         history.loaded(loaded, atStart = !nav.canGoBack)
         // The page's own background, for the strip under it that rounds the card's corners.
         nav.evaluateJavaScript(PAGE_COLOUR_JS) { state.pageColour = parseCssColour(it) }
+        // A video this computer can't decode (on Linux the codecs are the system's GStreamer plugins).
+        noVideo = false
+        nav.evaluateJavaScript(VIDEO_PROBE_JS) { noVideo = it?.trim('"') == "no" }
     }
     LaunchedEffect(web.pageTitle) { state.title = web.pageTitle?.takeIf { it.isNotBlank() } }
     LaunchedEffect(web.pageTitle, history.index) { history.entries.getOrNull(history.index)?.let { e -> web.pageTitle?.takeIf { it.isNotBlank() }?.let { e.title = it } } }
@@ -191,6 +195,7 @@ fun LinkPanel(state: LinkPanelState, url: String, openInBrowser: (String) -> Uni
         ) {
             BarButton(Phosphor.CaretLeft, "Back", enabled = nav.canGoBack, tipToEnd = true, onList = { if (history.behind().isNotEmpty()) listing = true }) { history.go(-1); nav.navigateBack() }
             BarButton(Phosphor.CaretRight, "Forward", enabled = nav.canGoForward, tipToEnd = true, onList = { if (history.ahead().isNotEmpty()) listing = false }) { history.go(1); nav.navigateForward() }
+            BarButton(Phosphor.ArrowClockwise, "Reload", tipToEnd = true) { nav.reload() }
             listing?.let { back ->
                 HistoryMenu(if (back) history.behind() else history.ahead(), if (back) "Back" else "Forward", onDismiss = { listing = null }) { steps ->
                     history.go(steps)
@@ -219,6 +224,11 @@ fun LinkPanel(state: LinkPanelState, url: String, openInBrowser: (String) -> Uni
             BarButton(Phosphor.X, "Close") { state.close() }
         }
         LoadLine(web)
+        // The page couldn't be reached: say so where the person is looking, with the two ways on.
+        // A strip, not a card over the page: nothing omanote draws can sit over the web view.
+        val failed = !web.isLoading && web.errorsForCurrentRequest.any { it.isFromMainFrame }
+        androidx.compose.animation.AnimatedVisibility(failed) { PageNotice("This page didn't load.", onRetry = { nav.loadUrl(current) }, onBrowser = { openInBrowser(current) }) }
+        androidx.compose.animation.AnimatedVisibility(!failed && noVideo) { PageNotice("This computer can't play this video here.", onRetry = null, onBrowser = { openInBrowser(current) }) }
         WebView(state = web, navigator = nav, modifier = Modifier.fillMaxSize())
     }
 }
@@ -278,6 +288,28 @@ private fun HistoryMenu(pages: List<Pair<Int, LinkHistory.Entry>>, label: String
         }
     }
 
+/** Under the bar when the page didn't load or can't play its video: what happened, and the ways on. */
+@Composable
+private fun PageNotice(message: String, onRetry: (() -> Unit)?, onBrowser: () -> Unit) {
+    val c = Omanote.colors
+    Row(
+        Modifier.fillMaxWidth().background(c.surfaceMuted).padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp).testTag("link-notice"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(message, color = c.inkMuted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+        if (onRetry != null) androidx.compose.material3.TextButton(onClick = onRetry) { Text("Try again", color = c.ink, style = MaterialTheme.typography.bodySmall) }
+        androidx.compose.material3.TextButton(onClick = onBrowser) { Text("Open in browser", color = c.ink, style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+/**
+ * "no" when the page has a video and none of the formats the big sites stream (H.264, VP9, AV1)
+ * can be decoded here. WebKitGTK decodes through the system's GStreamer plugins, so a Linux without
+ * gst-libav and the good/bad plugin sets shows YouTube's "can't play this video".
+ */
+private const val VIDEO_PROBE_JS = "(function(){var v=document.querySelector('video');if(!v)return 'none';var m=window.MediaSource;var t=['video/mp4; codecs=\"avc1.42E01E\"','video/webm; codecs=\"vp9\"','video/mp4; codecs=\"av01.0.05M.08\"'];for(var i=0;i<t.length;i++){if((m&&m.isTypeSupported&&m.isTypeSupported(t[i]))||v.canPlayType(t[i])!=='')return 'ok'}return 'no'})()"
+
 /** The page's background colour, as CSS gives it (the body's, or the root's when the body's is clear). */
 private const val PAGE_COLOUR_JS = "(function(){var b=getComputedStyle(document.body||document.documentElement).backgroundColor;if(!b||b==='rgba(0, 0, 0, 0)'||b==='transparent'){b=getComputedStyle(document.documentElement).backgroundColor}return b})()"
 
@@ -293,18 +325,23 @@ internal fun parseCssColour(css: String?): androidx.compose.ui.graphics.Color? {
 /** How long Copy link shows its tick. */
 private const val COPIED_MS = 1_600L
 
-/** Pins the open page to the sidebar (saving it as a bookmark first if it isn't one), or unpins it. */
+/**
+ * Pins the open page to the sidebar, or unpins it. A page that's a bookmark pins as that bookmark;
+ * any other pins by its address and title, and isn't saved as a bookmark (the owner: a pin only
+ * keeps a link at hand; saving it is Save's job).
+ */
 @Composable
 private fun PinButton(pinning: LinkPinning, current: String) {
     val links by remember(pinning) { pinning.links }.collectAsState(initial = null)
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val match = links?.find { sameLink(it.url, current) }
-    val pinned = match != null && pinning.tabs.isPinned(match.id)
+    val byAddress = pinning.tabs.pinnedAddress(current)
+    val pinned = byAddress != null || (match != null && pinning.tabs.isPinned(match.id))
     BarButton(if (pinned) Phosphor.PushPinSlash else Phosphor.PushPin, if (pinned) "Unpin from sidebar" else "Pin to sidebar", enabled = links != null, active = pinned) {
         when {
-            match == null -> scope.launch { runCatching { pinning.save(current) }.onSuccess { pinning.tabs.pin(it.id) } }
-            pinned -> pinning.tabs.unpin(match.id)
-            else -> pinning.tabs.pin(match.id)
+            byAddress != null -> pinning.tabs.unpin(byAddress)
+            pinned -> pinning.tabs.unpin(match!!.id)
+            match != null -> pinning.tabs.pin(match.id)
+            else -> pinning.tabs.pinAddress(current, pinning.tabs.openLinkTitle)
         }
     }
 }

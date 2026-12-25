@@ -38,7 +38,10 @@ fun NoteCard(note: Note, onEdit: (Note) -> Unit, onDelete: ((Note) -> Unit)?, mo
             .fillMaxWidth()
             .testTag("note-row")
             .semantics { contentDescription = noteFirstLine(note) },
-        onClick = { onEdit(note) },
+        // A computer: a double-click edits, so a drag can select the words. A phone: a tap edits.
+        onClick = if (com.iambishistha.omanote.platform.isDesktop) null else ({ onEdit(note) }),
+        onDoubleClick = if (com.iambishistha.omanote.platform.isDesktop) ({ onEdit(note) }) else null,
+        selectableText = true,
     ) {
         androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
             RichTextPreview(normalizeLegacyNoteBodyForTiptap(note.body), style = com.iambishistha.omanote.editor.ui.noteBodyStyle(), blankGap = com.iambishistha.omanote.editor.ui.NoteText.blockGap)

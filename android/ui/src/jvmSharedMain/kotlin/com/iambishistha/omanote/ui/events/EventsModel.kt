@@ -14,10 +14,12 @@ import com.iambishistha.omanote.domain.listVirtualOccurrencesForDates
 import com.iambishistha.omanote.domain.matchesQuery
 import com.iambishistha.omanote.domain.normalizeSearchQuery
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -56,6 +58,14 @@ class EventsModel(
     /** The calendar is the default, as the web's EVENT_VIEW_KEY; plan 8 persists the choice. */
     val view = MutableStateFlow(EventView.AGENDA)
     val search = MutableStateFlow("")
+
+    /** Which week is on screen, counted from today's. */
+    val weekOffset = MutableStateFlow(0)
+
+    /** The seven days (a computer). Worked out only while they're being looked at. */
+    val week: StateFlow<Week?> = combine(repos.events.observeLive(), repos.todos.observeLive(), repos.todoFolders.observeLive(), repos.calendarLinks.observeLive(), combine(todayKey, weekOffset, ::Pair)) { allEvents, allTodos, folders, links, (today, offset) ->
+        buildWeek(weekDates(today, offset), today, offset, allTodos, allEvents, folders, links, clock.zone)
+    }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
     val state: StateFlow<EventsState> = combine(repos.events.observeLive(), repos.todos.observeLive(), todayKey, search) { allEvents, allTodos, today, rawSearch ->
         val zone = clock.zone

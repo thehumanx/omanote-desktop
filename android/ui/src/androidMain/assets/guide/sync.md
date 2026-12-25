@@ -24,12 +24,15 @@ The first time, your computer may ask whether omanote can use the network: on Wi
 ## When it syncs
 
 - Both devices have omanote open, on the same Wi-Fi. Nothing syncs in the background or over mobile data.
+<!-- phone -->
+- Files already on their way are the exception: they finish after you leave omanote, and a notification shows how far they are.
+<!-- /phone -->
 - A dot on your photo shows whether a paired device is connected right now: green when it is, grey when it isn't (it's on another network, or omanote is closed there). While a sync runs, the dot becomes a small turning mark, then a tick.
 - In **Settings → Sync**, each paired device says when it last synced, or **Not on this Wi-Fi**.
 
 ## What syncs
 
-Todos, notes, pages and their pictures, links, events, folders and History. Your settings, background, profile photo and anything half-written in the composer stay on each device.
+Todos, notes, pages and their pictures, links, events, folders and History. You can also send files: see **Sending files**. Your settings, background, profile photo and anything half-written in the composer stay on each device.
 
 ## When both changed the same thing
 

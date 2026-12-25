@@ -43,6 +43,26 @@ class LinkPanelLayoutTest {
         return t
     }
 
+    /** A resize that takes omanote's side below its sidebar's width keeps the page (a new one reloads it). */
+    @Test fun resizingPastTheSidebarsWidthKeepsThePage() {
+        val panel = LinkPanelState().apply { open("https://example.com") }
+        var built = 0
+        val s = ImageComposeScene(1400, 800, Density(1f)) {
+            DesktopWindowContent(panel, app = {}, page = { _, m ->
+                androidx.compose.runtime.remember { built++ }
+                Box(m.fillMaxSize())
+            })
+        }
+        var t = s.run()
+        assertEquals(1, built)
+        panel.drag(0.6f) // omanote's side 560, under the sidebar's 760
+        t = s.run(from = t, ms = 100)
+        panel.drag(0.4f)
+        s.run(from = t, ms = 100)
+        assertEquals(1, built)
+        s.close()
+    }
+
     @Test fun noLinkMeansNoPanel() {
         val s = layout(1400, LinkPanelState())
         s.run()

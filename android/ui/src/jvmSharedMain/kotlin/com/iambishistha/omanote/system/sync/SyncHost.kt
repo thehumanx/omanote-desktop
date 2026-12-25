@@ -4,6 +4,7 @@ import com.iambishistha.omanote.data.sync.Pairing
 import com.iambishistha.omanote.data.sync.PeerEntity
 import com.iambishistha.omanote.data.sync.Recopy
 import com.iambishistha.omanote.data.sync.SyncStatus
+import com.iambishistha.omanote.data.transfer.FileTransfers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -16,6 +17,9 @@ interface SyncHost {
     val connected: StateFlow<Set<String>>
     /** The paired devices, for Settings → Sync. */
     val peers: Flow<List<PeerEntity>>
+
+    /** Files on their way; null on a platform that can't send them yet. */
+    val files: FileTransfers? get() = null
 
     /** Pairing uses the same key the sync does. */
     suspend fun pairing(): Pairing

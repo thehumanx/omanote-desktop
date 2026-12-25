@@ -12,8 +12,6 @@ import kotlinx.coroutines.flow.StateFlow
 enum class HintId(val text: String) {
     FOLDER_TAB(com.iambishistha.omanote.platform.forDevice("Tap to file it in a folder.", "Click to file it in a folder.")),
     OPEN_FOLDER(com.iambishistha.omanote.platform.forDevice("Tap a folder to open it.", "Click a folder to open it.")),
-    /** On "New page" once a note in the composer runs past six lines. */
-    LONG_NOTE("Running long? Start a page instead."),
     /** On the avatar once one hashtag is on three items; its words name the tag (see [HintStore.offer]). */
     EXPLORE_TAG(""),
 }

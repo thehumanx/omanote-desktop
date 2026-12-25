@@ -4,7 +4,7 @@
 Open **Settings** from the circle in the top corner.
 <!-- /phone -->
 <!-- desktop -->
-Open **Settings** from the bottom of the sidebar, or press Ctrl+,.
+Open **Settings** from the bottom of the sidebar, or press Ctrl+,. Its groups are listed down the left; choose one to see its settings beside the list.
 <!-- /desktop -->
 
 ## Look
@@ -24,7 +24,9 @@ Open **Settings** from the bottom of the sidebar, or press Ctrl+,.
 - **Sidebar:** List shows the sections by name; Tiles puts them in a grid at the top of the sidebar, with more room below for open pages and pinned links.
 <!-- /desktop -->
 
-## Todos and links
+## Canvas, todos and links
+
+- **Folder names:** each folder's items on the canvas sit under its name, which opens the folder. Turn it off for a plainer canvas: the items are set apart by a little space, and folders open from Todos, Notes and Bookmarks.
 
 <!-- phone -->
 - **Tap anywhere on a todo to tick it:** when off, only the circle ticks a todo.
@@ -42,7 +44,7 @@ Reminder timing, default snooze, and whether notifications and on-the-minute rem
 
 ## Your data
 
-Export, import, how much space omanote uses, and the crash log. See **Your data stays on your devices**.
+Export, import and how much space omanote uses. See **Your data stays on your devices**. The crash log is under **About** on a computer, and has its own group on a phone.
 
 ## Your name and photo
 

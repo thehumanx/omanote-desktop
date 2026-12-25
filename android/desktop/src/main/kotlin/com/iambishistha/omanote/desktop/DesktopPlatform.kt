@@ -18,7 +18,7 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /** This build's version, as its packages are numbered (build.gradle.kts packageVersion). */
-const val DESKTOP_VERSION = "1.1.0"
+const val DESKTOP_VERSION = "1.2.0"
 
 /** Where the desktop app keeps its data on this computer. */
 fun defaultDataDir(): File = dataDir(System.getProperty("os.name").orEmpty(), System.getenv(), System.getProperty("user.home").orEmpty())
@@ -48,6 +48,8 @@ fun desktopContainer(dir: File, clock: Clock = SystemClock): AppContainer {
 class DesktopPlatform(
     private val dir: File,
     private val notifier: com.iambishistha.omanote.desktop.reminders.ReminderNotifier = com.iambishistha.omanote.desktop.reminders.notifierFor(System.getProperty("os.name").orEmpty()),
+    /** The user's home folder, where received files go. */
+    private val home: File = File(System.getProperty("user.home").orEmpty()),
 ) : AppPlatform {
     private val stores = ConcurrentHashMap<String, FilePreferences>()
 
@@ -64,7 +66,25 @@ class DesktopPlatform(
     override fun reminders(db: OmanoteDb, prefs: () -> ReminderPrefs, clock: Clock): AppReminders =
         com.iambishistha.omanote.desktop.reminders.DesktopReminders(db, prefs, clock, notifier)
 
-    override fun sync(container: AppContainer, onTodosChanged: suspend (Collection<String>) -> Unit) = DesktopSync(container, dir)
+    override fun sync(container: AppContainer, onTodosChanged: suspend (Collection<String>) -> Unit) =
+        DesktopSync(container, dir, files = com.iambishistha.omanote.data.transfer.FileTransfers(container.db, container.repos, fileAccess(), fileInbox(container), container.clock::now))
+
+    override fun fileAccess() = com.iambishistha.omanote.desktop.files.DesktopFileAccess()
+
+    override fun fileShelf(container: AppContainer) = com.iambishistha.omanote.desktop.files.DesktopFileShelf(container.db)
+
+    override val receivedFolder get() = File(home, "omanote")
+
+    override fun copiedFiles(): List<String> = com.iambishistha.omanote.platform.filesIn(runCatching { java.awt.Toolkit.getDefaultToolkit().systemClipboard.getContents(null) }.getOrNull())
+
+    /** ~/omanote, unless another folder is chosen in Settings (read each time, so a change counts at once). */
+    override fun fileInbox(container: AppContainer) = com.iambishistha.omanote.data.transfer.PlainFileInbox(receivedFolder) {
+        preferences("omanote.settings").getString(com.iambishistha.omanote.data.prefs.UserSettingsStore.FILES_FOLDER, null)?.takeIf { it.isNotBlank() }?.let(::File)
+    }
+
+    override fun calendarSignIn(container: AppContainer) = com.iambishistha.omanote.desktop.calendar.DesktopGoogleSignIn(
+        File(dir, "google-sign-in"), com.iambishistha.omanote.desktop.calendar.GoogleClient.fromBuild(), okhttp3.OkHttpClient(), openBrowser = ::openWithSystem,
+    )
 
     override fun practiceDatabase(): OmanoteDb =
         Room.inMemoryDatabaseBuilder<OmanoteDb>().setDriver(BundledSQLiteDriver()).setQueryCoroutineContext(Dispatchers.IO).build()

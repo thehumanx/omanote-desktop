@@ -1,5 +1,6 @@
 package com.iambishistha.omanote.ui.folders
 
+import com.iambishistha.omanote.platform.typing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,6 +46,7 @@ import com.iambishistha.omanote.ui.components.DialogAction
 import com.iambishistha.omanote.ui.components.OButton
 import com.iambishistha.omanote.ui.components.folderColorStyle
 import com.iambishistha.omanote.ui.theme.Omanote
+import com.iambishistha.omanote.ui.theme.placeholder
 import com.iambishistha.omanote.ui.theme.Radius
 
 /**
@@ -124,7 +126,7 @@ private fun UnderlinedField(value: String, onChange: (String) -> Unit, label: St
         singleLine = true,
         textStyle = TextStyle(color = c.ink, fontSize = 15.sp, fontFamily = androidx.compose.material3.MaterialTheme.typography.bodyLarge.fontFamily),
         cursorBrush = SolidColor(c.ink),
-        modifier = Modifier
+        modifier = Modifier.typing()
             .fillMaxWidth()
             .semantics { contentDescription = label }
             .onFocusChanged { focused = it.isFocused }
@@ -132,7 +134,7 @@ private fun UnderlinedField(value: String, onChange: (String) -> Unit, label: St
             .padding(vertical = 8.dp),
         decorationBox = { inner ->
             Box {
-                if (value.isEmpty()) Text(placeholder, color = c.inkFaint, fontSize = 15.sp)
+                if (value.isEmpty()) Text(placeholder, color = c.placeholder, fontSize = 15.sp)
                 inner()
             }
         },

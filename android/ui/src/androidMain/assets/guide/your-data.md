@@ -22,6 +22,10 @@ If your phone's backup is on (in your phone's settings, under Google or Backup),
 
 - **Sync.** With a paired device, only on the same Wi-Fi, straight from one to the other and encrypted.
 
+- **Files you send.** To the device you paired and chose, the same way: on the same Wi-Fi, straight across and encrypted. They're saved in that device's own folders and omanote keeps no copy.
+
+- **Google Calendar, if you connect it.** Your todos' names, dates and repeats, and your events with their notes, go to your own Google account, and your Google events come here, straight between this device and Google. It's off until you connect it. See **Google Calendar**.
+
 Nothing else is sent anywhere.
 
 ## Trash
@@ -43,7 +47,7 @@ Choose something to **Restore** it or **Delete forever**; **Empty trash** clears
 
 In **Settings → Your data**:
 
-- **Export** saves everything to one file you can keep or move to another device, your profile photo and settings included. Unzip it to read everything without omanote: **omanote.html** opens in any browser, the **markdown** folder has a file for each note and page, ready for other notes apps, and **bookmarks.html** brings your links into any browser's bookmarks (Import bookmarks). The file isn't encrypted, so keep it somewhere safe.
+- **Export** saves everything to one file you can keep or move to another device, your profile photo and settings included. Unzip it to read everything without omanote: **omanote.html** opens in any browser, the **markdown** folder has a file for each note and page, ready for other notes apps, and **bookmarks.html** brings your links into any browser's bookmarks (Import bookmarks). Files you've sent or received aren't in it: they're in your own folders, so copy those yourself. The file isn't encrypted, so keep it somewhere safe.
 - **Import** brings items back from a file you exported.
 
 <!-- phone -->

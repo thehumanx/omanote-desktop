@@ -1,5 +1,6 @@
 package com.iambishistha.omanote.ui.components
 
+import com.iambishistha.omanote.platform.typing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.iambishistha.omanote.ui.theme.Omanote
+import com.iambishistha.omanote.ui.theme.placeholder
 import com.iambishistha.omanote.ui.theme.OmanoteColors
 
 /** The field's edge: red on an error, stronger while typing, else the hairline. */
@@ -94,9 +96,9 @@ fun OField(
                 cursorBrush = SolidColor(c.ink),
                 keyboardOptions = keyboardOptions,
                 keyboardActions = keyboardActions,
-                modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.semantics { contentDescription = description },
+                modifier = Modifier.typing().fillMaxWidth().onFocusChanged { focused = it.isFocused }.semantics { contentDescription = description },
             )
-            if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, color = c.inkFaint, fontSize = 16.sp)
+            if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, color = c.placeholder, fontSize = 16.sp)
         }
         when {
             hasError -> Text(error, color = c.dangerSolid, fontSize = 12.sp)

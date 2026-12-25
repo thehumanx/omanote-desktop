@@ -57,16 +57,39 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libegl-mesa0 libgl1-mesa-dri libgles2
 
       - name: Package
+        # Google Calendar isn't offered in a build without these (docs/google-calendar-apps.md, private repo).
+        env:
+          OMANOTE_GOOGLE_DESKTOP_ID: ${{ secrets.OMANOTE_GOOGLE_DESKTOP_ID }}
+          OMANOTE_GOOGLE_DESKTOP_SECRET: ${{ secrets.OMANOTE_GOOGLE_DESKTOP_SECRET }}
         run: |
           RUN=""; [ "${{ matrix.kind }}" = linux ] && RUN="xvfb-run -a"
           $RUN ./gradlew :desktop:packageReleaseDistributionForCurrentOS --no-daemon --stacktrace \
             -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME_17_ARM64,JAVA_HOME_21_X64,JAVA_HOME_21_ARM64
+
+      # A browser starts omanote to hand over what its extension saved, and reads the answer from its
+      # output. Proven on each system, as a Windows program without a console could stay silent.
+      - name: Browser helper answers
+        run: |
+          APP=desktop/build/compose/binaries/main-release/app
+          [ -d "$APP/omanote" ] && APP="$APP/omanote"
+          node ../.github/release/check-helper.mjs "$APP"
 
       - name: Collect (Linux)
         if: matrix.kind == 'linux'
         run: |
           mkdir -p ../dist
           cp desktop/build/compose/binaries/main-release/deb/*.deb ../dist/omanote-linux-amd64.deb
+          # Links open in the system's WebKitGTK, which plays video through the system's GStreamer
+          # plugins. Both are loaded at run time, so jpackage can't see them: recommend them, and apt
+          # installs them with omanote (YouTube said "can't play this video" without them). Not
+          # Depends: without them omanote still runs and sends links to the browser.
+          DEB=../dist/omanote-linux-amd64.deb; X=../build/deb-x
+          rm -rf "$X"; dpkg-deb -R "$DEB" "$X"
+          if grep -q '^Recommends:' "$X/DEBIAN/control"; then echo "the .deb already has Recommends: merge by hand"; exit 1; fi
+          echo 'Recommends: libwebkit2gtk-4.1-0, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-libav' >> "$X/DEBIAN/control"
+          dpkg-deb --root-owner-group -b "$X" "$DEB"
+          dpkg-deb -f "$DEB" Recommends | grep -q 'gstreamer1.0-libav' || { echo "Recommends didn't land"; exit 1; }
+          dpkg-deb -f "$DEB" Package Version Recommends
           # Compose's "AppImage" is an app folder; wrap it into a real AppImage, which sets $APPIMAGE
           # for the in-app updater.
           APPDIR=../build/omanote.AppDir

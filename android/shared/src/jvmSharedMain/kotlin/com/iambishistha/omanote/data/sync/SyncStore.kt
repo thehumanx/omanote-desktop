@@ -11,6 +11,7 @@ import com.iambishistha.omanote.domain.HistoryItem
 import com.iambishistha.omanote.domain.Note
 import com.iambishistha.omanote.domain.NoteFolder
 import com.iambishistha.omanote.domain.Page
+import com.iambishistha.omanote.domain.SentFile
 import com.iambishistha.omanote.domain.Todo
 import com.iambishistha.omanote.domain.TodoFolder
 import com.iambishistha.omanote.domain.collectImageKeys
@@ -79,6 +80,8 @@ class SyncStore(
         Kind("bookmark_categories", BookmarkCategory.serializer(), repos.bookmarkCategories, { it.updatedAt ?: 0 }),
         Kind("bookmarks", Bookmark.serializer(), repos.bookmarks, { it.updatedAt ?: 0 }),
         Kind("events", EventEntry.serializer(), repos.events, { it.updatedAt ?: 0 }),
+        Kind("files", SentFile.serializer(), repos.files, { it.updatedAt }),
+        Kind("calendar_links", com.iambishistha.omanote.domain.CalendarLink.serializer(), repos.calendarLinks, { it.updatedAt }),
         Kind("history", HistoryItem.serializer(), null, { it.timestamp }),
     ).associateBy { it.name }
 

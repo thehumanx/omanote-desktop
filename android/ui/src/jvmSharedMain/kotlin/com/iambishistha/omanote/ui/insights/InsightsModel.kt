@@ -17,6 +17,7 @@ import com.iambishistha.omanote.domain.recap
 import com.iambishistha.omanote.domain.resurface
 import com.iambishistha.omanote.domain.previousWindow
 import com.iambishistha.omanote.domain.windowStart
+import com.iambishistha.omanote.domain.tickedItself
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -29,7 +30,11 @@ class InsightsModel(repos: Repositories, private val clock: Clock, scope: Corout
     val period = MutableStateFlow(InsightsPeriod.WEEK)
 
     private val rows = combine(
-        combine(repos.todos.observeLive(), repos.todos.observeTrash()) { l, t -> l + t },
+        // A meeting that ticked itself isn't something you finished.
+        combine(repos.todos.observeLive(), repos.todos.observeTrash(), repos.calendarLinks.observeLive()) { l, t, links ->
+            val byItem = links.filter { it.tickedAt != null }.associateBy { it.itemId }
+            (l + t).filterNot { it.tickedItself(byItem[it.id]) }
+        },
         combine(repos.notes.observeLive(), repos.notes.observeTrash()) { l, t -> l + t },
         combine(repos.bookmarks.observeLive(), repos.bookmarks.observeTrash()) { l, t -> l + t },
         combine(repos.events.observeLive(), repos.events.observeTrash()) { l, t -> l + t },

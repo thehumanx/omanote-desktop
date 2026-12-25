@@ -3,6 +3,7 @@ package com.iambishistha.omanote.ui.bookmarks
 import androidx.compose.foundation.background
 import androidx.compose.runtime.LaunchedEffect
 import com.iambishistha.omanote.ui.components.needsPreview
+import com.iambishistha.omanote.ui.components.linkCursor
 import com.iambishistha.omanote.ui.components.LocalLinkPreviews
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -110,6 +111,7 @@ fun BookmarkCard(
                 .clip(RoundedCornerShape(8.dp))
                 .border(1.dp, c.surfaceMuted, RoundedCornerShape(8.dp))
                 .background(c.surface)
+                .linkCursor()
                 .clickable { if (bookmark.url.startsWith("http")) runCatching { uri.openUri(bookmark.url) } }
                 .padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -164,6 +166,7 @@ private fun LinkLine(bookmark: Bookmark, title: String, onOpen: () -> Unit) {
             .testTag("bookmark-card")
             .semantics { contentDescription = title }
             .clip(RoundedCornerShape(6.dp))
+            .linkCursor()
             .clickable(onClick = onOpen)
             .padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -187,6 +190,7 @@ private fun CompactCard(bookmark: Bookmark, title: String, site: String, thumbFa
             .clip(RoundedCornerShape(8.dp))
             .border(1.dp, c.surfaceMuted, RoundedCornerShape(8.dp))
             .background(c.surface)
+            .linkCursor()
             .clickable(onClick = onOpen)
             .padding(8.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -223,6 +227,7 @@ private fun StackedCard(bookmark: Bookmark, title: String, site: String, thumbFa
             .clip(shape)
             .border(1.dp, c.line, shape)
             .background(c.surface)
+            .linkCursor()
             .clickable(onClick = onOpen),
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1.6f).background(c.surfaceMuted), contentAlignment = Alignment.Center) {

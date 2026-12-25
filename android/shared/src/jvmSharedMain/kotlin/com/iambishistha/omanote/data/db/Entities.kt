@@ -11,6 +11,7 @@ import com.iambishistha.omanote.domain.HistoryItem
 import com.iambishistha.omanote.domain.Note
 import com.iambishistha.omanote.domain.NoteFolder
 import com.iambishistha.omanote.domain.Page
+import com.iambishistha.omanote.domain.SentFile
 import com.iambishistha.omanote.domain.Todo
 import com.iambishistha.omanote.domain.TodoFolder
 
@@ -48,6 +49,9 @@ data class BookmarkEntity(@Embedded val row: Bookmark)
 
 @Entity(tableName = "events", primaryKeys = ["id"])
 data class EventEntity(@Embedded val row: EventEntry)
+
+@Entity(tableName = "files", primaryKeys = ["id"], indices = [androidx.room.Index("sendId")])
+data class FileEntity(@Embedded val row: SentFile)
 
 @Entity(tableName = "history", primaryKeys = ["id"])
 data class HistoryEntity(@Embedded val row: HistoryItem)

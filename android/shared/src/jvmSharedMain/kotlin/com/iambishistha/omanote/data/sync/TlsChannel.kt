@@ -7,13 +7,15 @@ import java.io.DataOutputStream
 import java.io.EOFException
 import java.io.IOException
 import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.security.SecureRandom
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import javax.net.ssl.SSLContext
-import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.X509TrustManager
+import kotlin.concurrent.thread
 
 /**
  * The encrypted connection between paired devices (spec §8): TLS with both sides' certificates,
@@ -35,33 +37,41 @@ object TlsChannel {
     const val HANDSHAKE_TIMEOUT_MS = 10_000
 
     private suspend fun listen(identity: DeviceIdentity, port: Int, handshakeTimeoutMs: Int, accepts: (String) -> Boolean): TlsServer = withContext(Dispatchers.IO) {
-        val socket = context(identity, PinnedTrust(accepts)).serverSocketFactory.createServerSocket() as SSLServerSocket
+        val socket = ServerSocket()
         socket.reuseAddress = true
         socket.bind(InetSocketAddress(port))
-        socket.needClientAuth = true
-        socket.enabledProtocols = protocols(socket.supportedProtocols)
-        TlsServer(socket, handshakeTimeoutMs)
+        val context = context(identity, PinnedTrust(accepts))
+        TlsServer(socket, handshakeTimeoutMs) { plain ->
+            context.over(plain).apply { useClientMode = false; needClientAuth = true }
+        }
     }
 
     /** Connects to a paired device, accepting only the certificate [expectCertSha256]. */
     suspend fun connect(identity: DeviceIdentity, host: String, port: Int, expectCertSha256: String): FrameChannel = withContext(Dispatchers.IO) {
-        val socket = context(identity, PinnedTrust { it == expectCertSha256 }).socketFactory.createSocket() as SSLSocket
+        val plain = Socket()
         try {
-            socket.connect(InetSocketAddress(host, port), 5_000)
-            socket.soTimeout = HANDSHAKE_TIMEOUT_MS
-            socket.enabledProtocols = protocols(socket.supportedProtocols)
+            plain.connect(InetSocketAddress(host, port), 5_000)
+            plain.soTimeout = HANDSHAKE_TIMEOUT_MS
+            val socket = context(identity, PinnedTrust { it == expectCertSha256 }).over(plain)
             socket.startHandshake()
             // After the handshake a quiet line is the session's to judge (it pings while live).
-            socket.soTimeout = 0
-            TlsFrameChannel(socket)
+            plain.soTimeout = 0
+            TlsFrameChannel(socket, plain)
         } catch (e: Exception) {
-            runCatching { socket.close() }
+            runCatching { plain.close() }
             throw e
         }
     }
 
     private fun context(identity: DeviceIdentity, trust: X509TrustManager) =
         SSLContext.getInstance("TLS").apply { init(arrayOf(identity.keyManager), arrayOf(trust), SecureRandom()) }
+
+    /**
+     * TLS over [plain], which the caller keeps: closing a TLS socket waits for a write that's stuck,
+     * and only closing the one underneath ends that write.
+     */
+    private fun SSLContext.over(plain: Socket): SSLSocket =
+        (socketFactory.createSocket(plain, plain.inetAddress.hostAddress, plain.port, true) as SSLSocket).apply { enabledProtocols = protocols(supportedProtocols) }
 
     /** TLS 1.3, or 1.2 where the platform has no 1.3 (Android before 10). */
     private fun protocols(supported: Array<String>): Array<String> =
@@ -78,7 +88,7 @@ object TlsChannel {
     }
 }
 
-class TlsServer internal constructor(private val socket: SSLServerSocket, private val handshakeTimeoutMs: Int) : SyncListener {
+class TlsServer internal constructor(private val socket: ServerSocket, private val handshakeTimeoutMs: Int, private val secure: (Socket) -> SSLSocket) : SyncListener {
     override val port: Int get() = socket.localPort
 
     /**
@@ -87,17 +97,18 @@ class TlsServer internal constructor(private val socket: SSLServerSocket, privat
      * isn't paired.
      */
     override suspend fun accept(): Incoming {
-        val client = withContext(Dispatchers.IO) { socket.accept() as SSLSocket }
+        val plain = withContext(Dispatchers.IO) { socket.accept() }
         return Incoming {
             withContext(Dispatchers.IO) {
                 try {
-                    client.soTimeout = handshakeTimeoutMs
+                    plain.soTimeout = handshakeTimeoutMs
+                    val client = secure(plain)
                     client.startHandshake()
-                    client.soTimeout = 0
+                    plain.soTimeout = 0
                     val sha = sha256Hex(client.session.peerCertificates.first().encoded)
-                    TlsFrameChannel(client) to sha
+                    TlsFrameChannel(client, plain) to sha
                 } catch (e: Exception) {
-                    runCatching { client.close() }
+                    runCatching { plain.close() }
                     throw e
                 }
             }
@@ -108,7 +119,7 @@ class TlsServer internal constructor(private val socket: SSLServerSocket, privat
 }
 
 /** Length-prefixed frames over a TLS socket. */
-class TlsFrameChannel internal constructor(private val socket: SSLSocket) : FrameChannel {
+class TlsFrameChannel internal constructor(private val socket: SSLSocket, private val plain: Socket) : FrameChannel {
     private val input = DataInputStream(socket.inputStream.buffered())
     private val output = DataOutputStream(socket.outputStream.buffered())
 
@@ -134,9 +145,31 @@ class TlsFrameChannel internal constructor(private val socket: SSLSocket) : Fram
         } catch (e: EOFException) {
             null
         } catch (e: IOException) {
-            if (socket.isClosed) null else throw e
+            if (socket.isClosed || plain.isClosed) null else throw e
         }
     }
 
-    override fun close() { runCatching { socket.close() } }
+    /** Says goodbye when the line takes it; a line that's stuck (the Wi-Fi went) is cut after [GOODBYE_MS]. */
+    override fun close() {
+        if (plain.isClosed) return
+        val goodbye = thread(isDaemon = true, name = "omanote-goodbye") { runCatching { socket.close() } }
+        goodbye.join(GOODBYE_MS)
+        runCatching { plain.close() }
+    }
+
+    private companion object { const val GOODBYE_MS = 1_000L }
 }
+
+/** The ports a device listens on: fixed, so it's found again where it was, and a firewall can let a phone in once. */
+const val SYNC_PORT = 47231
+const val PAIR_PORT = 47232
+
+/** [block] on [port], or on any free port when that one is taken (a second copy of the app). */
+suspend fun <T> onPort(port: Int, block: suspend (Int) -> T): T = try { block(port) } catch (e: java.net.BindException) { block(0) }
+
+/**
+ * Where paired devices connect. The same [port] after every start: an app that's killed never says it
+ * left, and the other device goes on calling where it last was.
+ */
+suspend fun listenForSync(identity: DeviceIdentity, trusted: () -> Set<String>, port: Int = SYNC_PORT): TlsServer =
+    onPort(port) { TlsChannel.listen(identity, trusted, it) }

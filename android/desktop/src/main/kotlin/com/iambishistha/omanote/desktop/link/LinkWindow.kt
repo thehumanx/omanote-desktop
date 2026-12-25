@@ -109,7 +109,19 @@ fun DesktopWindowContent(panel: LinkPanelState, app: @Composable () -> Unit, pag
         val room by androidx.compose.runtime.rememberUpdatedState(if (over || url == null) 0.dp else pw)
         val beyond = remember { com.iambishistha.omanote.ui.shell.WindowBeyond { room * progress.value } }
         Row(Modifier.fillMaxSize()) {
-            Box(Modifier.width(if (over) full else full - pw * p).fillMaxHeight()) {
+            Box(
+                Modifier.width(if (over) full else full - pw * p).fillMaxHeight()
+                    // A press on omanote's side takes the keyboard back from the page (GtkKeyboard).
+                    // Only watched: the press still reaches whatever is under it.
+                    .then(if (url != null) Modifier.pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                                if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Press) GtkKeyboard.takeBack()
+                            }
+                        }
+                    } else Modifier),
+            ) {
                 androidx.compose.runtime.CompositionLocalProvider(com.iambishistha.omanote.ui.shell.LocalWindowBeyond provides beyond) { app() }
             }
         }
@@ -126,7 +138,9 @@ fun DesktopWindowContent(panel: LinkPanelState, app: @Composable () -> Unit, pag
                         .graphicsLayer { alpha = (p * 1.4f).coerceAtMost(1f) },
                 ) {
                     // On the frame the page is a card too, as in Zen's split view (spec 2026-12-11-zen-shell-design).
-                    if (framed) {
+                    // One place for the page either way: a resize across the frame's width moved it between
+                    // two, which built a new web view and reloaded the page.
+                    val card = if (framed) {
                         val shape = androidx.compose.foundation.shape.RoundedCornerShape(com.iambishistha.omanote.ui.shell.CARD_RADIUS)
                         val inset = com.iambishistha.omanote.ui.shell.FRAME_INSET
                         // omanote paints the frame round the card beside its sidebar; else the card brings its own.
@@ -135,15 +149,16 @@ fun DesktopWindowContent(panel: LinkPanelState, app: @Composable () -> Unit, pag
                         // card's corners: it stops short of the card's edge (the border shows round it) and of
                         // its foot, where a strip in the page's own colour carries the rounded corners.
                         val foot = panel.pageColour ?: com.iambishistha.omanote.ui.theme.Omanote.colors.surface
-                        Box(
-                            Modifier.fillMaxSize()
-                                .then(if (beyond.framed) Modifier else Modifier.background(com.iambishistha.omanote.ui.theme.frameColor(com.iambishistha.omanote.ui.theme.LocalDarkTheme.current)))
-                                .padding(top = inset, end = inset, bottom = inset)
-                                .clip(shape)
-                                .background(foot)
-                                .border(1.dp, edge, shape),
-                        ) { page(url, Modifier.padding(start = 1.dp, top = 1.dp, end = 1.dp, bottom = com.iambishistha.omanote.ui.shell.CARD_RADIUS)) }
-                    } else page(url, Modifier)
+                        Modifier
+                            .then(if (beyond.framed) Modifier else Modifier.background(com.iambishistha.omanote.ui.theme.frameColor(com.iambishistha.omanote.ui.theme.LocalDarkTheme.current)))
+                            .padding(top = inset, end = inset, bottom = inset)
+                            .clip(shape)
+                            .background(foot)
+                            .border(1.dp, edge, shape)
+                    } else Modifier
+                    Box(Modifier.fillMaxSize().then(card)) {
+                        page(url, if (framed) Modifier.padding(start = 1.dp, top = 1.dp, end = 1.dp, bottom = com.iambishistha.omanote.ui.shell.CARD_RADIUS) else Modifier)
+                    }
                 }
             }
         }

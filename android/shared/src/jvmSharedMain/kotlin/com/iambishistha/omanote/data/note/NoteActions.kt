@@ -10,7 +10,9 @@ import com.iambishistha.omanote.domain.Note
 import com.iambishistha.omanote.domain.NoteFolder
 import com.iambishistha.omanote.domain.randomId
 
-data class NewNote(val body: String, val createdDateKey: String, val title: String? = null, val folderId: String? = null, val folderName: String? = null)
+data class NewNote(val body: String, val createdDateKey: String, val title: String? = null, val folderId: String? = null, val folderName: String? = null,
+    /** Set for one made elsewhere (the browser's extension): its own id and time. */
+    val id: String? = null, val createdAt: Long? = null)
 
 data class NoteEdit(val body: String, val title: String? = null, val folderId: String? = null, val folderName: String? = null)
 
@@ -26,7 +28,7 @@ class NoteActions(private val db: OmanoteDb, private val repos: Repositories, va
         val folderId = input.folderId ?: ensureNoteFolder(input.folderName)
         val note = repos.notes.upsert(
             Note(
-                id = randomId(), title = input.title, body = input.body, folderId = folderId,
+                id = input.id ?: randomId(), createdAt = input.createdAt ?: 0, title = input.title, body = input.body, folderId = folderId,
                 folderName = folder?.name ?: input.folderName?.trim()?.ifEmpty { null },
                 createdDateKey = input.createdDateKey,
             ),

@@ -1,5 +1,6 @@
 package com.iambishistha.omanote.platform
 
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -29,6 +30,8 @@ expect fun RemoteImage(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Fit,
     onError: (() -> Unit)? = null,
+    /** The picture has arrived and shows (a caller drawing a stand-in until then). */
+    onLoaded: (() -> Unit)? = null,
 )
 
 /** A full-screen dialog's properties: edge to edge on Android, so the sheet can sit on the keyboard. */
@@ -77,6 +80,25 @@ expect fun rememberCreateFile(mime: String, onCreated: (open: () -> java.io.Outp
 @Composable
 expect fun rememberOpenFile(onOpened: (open: () -> java.io.InputStream?) -> Unit): (mimeTypes: Array<String>) -> Unit
 
+/** The system's file picker. [onPicked] gets where each file is, readable for as long as the platform allows; a cancelled pick calls nothing. */
+@Composable
+expect fun rememberFilesPicker(multiple: Boolean = true, onPicked: (List<String>) -> Unit): () -> Unit
+
+/** Asks for a folder (the computer only; nothing on the phone). */
+@Composable
+expect fun rememberFolderPicker(title: String, onPicked: (java.io.File) -> Unit): () -> Unit
+
+/** A picture file drawn small, cropped to fill [modifier]; never holds the full-size picture. */
+@Composable
+expect fun FileThumbnail(location: String, modifier: Modifier, onError: () -> Unit)
+
+/**
+ * Takes files dragged in from the computer's file manager ([onDrop] gets their paths); [onHover] is how
+ * many are over it (0 when the system doesn't say yet), and null once they've left. Nothing on the phone.
+ */
+@Composable
+expect fun Modifier.fileDropTarget(onHover: (Int?) -> Unit, onDrop: (List<String>) -> Unit): Modifier
+
 /** Whether other apps can share into omanote here (Android's share sheet; not on desktop). */
 expect val receivesShares: Boolean
 
@@ -121,9 +143,30 @@ fun Modifier.onSecondaryClick(action: () -> Unit): Modifier = this.then(
     },
 )
 
+/**
+ * Whether a text field has the keyboard: every field marks itself with [typing], so a plain key
+ * meant as a shortcut ("/" writes) never fires while someone types it into a field.
+ */
+object Typing {
+    internal val fields = mutableSetOf<Any>()
+    val active: Boolean get() = fields.isNotEmpty()
+}
+
+/** Marks a text field for [Typing]. */
+@androidx.compose.runtime.Composable
+fun androidx.compose.ui.Modifier.typing(): androidx.compose.ui.Modifier {
+    val me = androidx.compose.runtime.remember { Any() }
+    androidx.compose.runtime.DisposableEffect(me) { onDispose { Typing.fields.remove(me) } }
+    return this.then(androidx.compose.ui.Modifier.onFocusChanged { if (it.isFocused) Typing.fields.add(me) else Typing.fields.remove(me) })
+}
+
 /** The desktop window's keyboard shortcuts, answered by the app's shell while it shows (see AppShell). */
 object KeyShortcuts {
+    /** Ctrl+V (Cmd+V on a Mac), before any text field has it: true when it took files off the clipboard. */
+    var paste: (() -> Boolean)? = null
     var handler: ((androidx.compose.ui.input.key.KeyEvent) -> Boolean)? = null
+    /** Keys nothing on screen took (a plain "/" while no field is being typed in). */
+    var fallback: ((androidx.compose.ui.input.key.KeyEvent) -> Boolean)? = null
 }
 
 /**

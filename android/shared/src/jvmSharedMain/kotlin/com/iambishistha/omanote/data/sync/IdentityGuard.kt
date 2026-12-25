@@ -3,6 +3,7 @@ package com.iambishistha.omanote.data.sync
 import com.iambishistha.omanote.data.db.OmanoteDb
 import com.iambishistha.omanote.data.db.transaction
 import com.iambishistha.omanote.data.repo.Repositories
+import com.iambishistha.omanote.data.transfer.cancelOpenFiles
 
 /**
  * Checks this install's sync key ([certSha256]) against the one the database last knew. A database
@@ -17,6 +18,8 @@ suspend fun checkSyncIdentity(db: OmanoteDb, repos: Repositories, certSha256: St
         db.sync().setMeta(SyncMetaEntity(KEY_CERT, certSha256))
         return false
     }
+    // Nobody will ask the old id for its waiting files.
+    cancelOpenFiles(db, repos, repos.sync.deviceId())
     db.transaction {
         db.sync().deleteAllPeers()
         db.sync().setMeta(SyncMetaEntity(KEY_CERT, certSha256))

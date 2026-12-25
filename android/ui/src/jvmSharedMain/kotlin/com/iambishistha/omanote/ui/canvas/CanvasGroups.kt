@@ -56,7 +56,8 @@ sealed interface FeedRow {
 
     data class KindRule(override val key: Any) : FeedRow { override val contentType: Any get() = "kind-rule" }
     data class FolderTab(val group: DayGroup.Folder, val tip: Boolean) : FeedRow {
-        override val key: Any get() = "folder-" + group.label
+        // Its folderKey, not its name: a todo folder and a bookmark folder can both be "Others".
+        override val key: Any get() = "folder-" + group.folderKey
         override val contentType: Any get() = "folder-tab"
     }
     data class FolderRow(val group: DayGroup.Folder, val item: FeedItem, val last: Boolean) : FeedRow {
@@ -108,9 +109,9 @@ fun FeedRowContent(
 ) {
     when (row) {
         is FeedRow.KindRule -> DottedRule(Modifier.padding(vertical = 6.dp).then(Modifier.testTag("kind-rule")))
-        is FeedRow.FolderTab -> FolderTab(row.group, onOpenFolder, open = editing[row.group.label].orEmpty().isNotEmpty(), tip = row.tip)
+        is FeedRow.FolderTab -> FolderTab(row.group, onOpenFolder, open = editing[row.group.folderKey].orEmpty().isNotEmpty(), tip = row.tip)
         is FeedRow.FolderRow -> {
-            val label = row.group.label
+            val label = row.group.folderKey
             Box(Modifier.padding(top = FOLDER_ROW_GAP, bottom = FOLDER_ROW_GAP + if (row.last) FOLDER_END else 0.dp)) {
                 artifact(row.item) { isEditing ->
                     val now = editing[label].orEmpty()
@@ -119,13 +120,21 @@ fun FeedRowContent(
             }
         }
         is FeedRow.PageInRun -> Box(Modifier.padding(top = if (row.first) PAGE_RUN_PAD else PAGE_GAP, bottom = if (row.last) PAGE_RUN_PAD else 0.dp)) { page(row.item) }
-        is FeedRow.Single -> Box(Modifier.padding(vertical = ROW_GAP)) { artifact(row.item) {} }
+        // Cards, as far apart as a run of page cards.
+        is FeedRow.Single -> Box(Modifier.padding(vertical = if (row.item is FeedItem.FileSendItem) PAGE_GAP / 2 else ROW_GAP)) { artifact(row.item) {} }
     }
 }
+
+/** Settings → Canvas → Folder names: off, a folder's tab and rule give way to a gap. */
+val LocalShowFolderTitles = androidx.compose.runtime.staticCompositionLocalOf { true }
 
 /** A folder's tab and the rule under it, in its colour (the web's canvas folder group); its rows follow. */
 @Composable
 private fun FolderTab(group: DayGroup.Folder, onOpenFolder: (FolderTarget) -> Unit, open: Boolean, tip: Boolean) {
+    if (!LocalShowFolderTitles.current) {
+        Box(Modifier.fillMaxWidth().height(12.dp).testTag("folder-gap"))
+        return
+    }
     val hints = com.iambishistha.omanote.ui.hints.LocalHints.current
     val c = Omanote.colors
     val style = folderColorStyle(c, group.color)
@@ -172,7 +181,7 @@ private fun kindOf(group: DayGroup): kotlin.reflect.KClass<out FeedItem>? = when
 }
 
 private fun groupKey(group: DayGroup): Any = when (group) {
-    is DayGroup.Folder -> "folder-" + group.label
+    is DayGroup.Folder -> "folder-" + group.folderKey
     is DayGroup.PageRun -> "pages-" + group.items.first().id
     is DayGroup.Single -> group.item.id
 }

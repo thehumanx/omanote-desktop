@@ -22,20 +22,32 @@ When you pair with your phone, your computer may ask whether omanote can use the
 
 ## The sidebar
 
-The sidebar lists every section with its count, then **Pinned** links and **Open pages**. What you're looking at sits beside it on a rounded card, and so does a page or a link you open next to it.
+The sidebar lists every section (Todos and Events with how many are open or coming up, Files with how far files on their way have come), then **Pinned** links and what you have **Open**. What you're looking at sits beside it on a rounded card, and so does a page or a link you open next to it.
 
 - **Fold it:** move the pointer to the sidebar's edge near the top, and a small round button appears. Choose it to fold the sidebar to its icons, and again to unfold it. omanote remembers which you chose.
-- **Open pages:** every page you open gets a tab. Choose a tab to show that page beside what you're doing; its **✕** closes the tab. **New page** starts one. Your tabs are still there the next time you open omanote.
+- **Open:** every page you open gets a tab, and so does a link while it's open. Choose a tab to show that page beside what you're doing; its **✕** closes the tab. **New page** starts one. Your tabs are still there the next time you open omanote.
 - **Pinned links:** on a bookmark's **⋯** menu, or the pin in an open link's bar, choose **Pin to sidebar**. It shows with its site's icon; choose it to open the link, or its **✕** to unpin it.
 - **List or Tiles:** Settings → **Sidebar** shows the sections as a list, or as a grid of tiles at the top that leaves more room for tabs.
 
-Open pages and pinned links belong to this computer: they don't sync to your other devices.
+Open tabs and pinned links belong to this computer: they don't sync to your other devices.
 
-In a narrow window the sidebar shrinks to its icons, then gives way to the phone's layout.
+The sidebar shrinks to its icons by itself only when a folder is open in Todos, Notes or Bookmarks and the window is too narrow for both. Close the folder and it comes back. In a very narrow window it gives way to the phone's layout.
 
-## Pages and links beside you
+## Pages, folders and links beside you
 
-A page opens beside the screen you're on, so the sidebar and your sections stay in reach. Its **✕** or Esc closes it. A link you click opens in a panel on the right. For either one, drag the gap between them to make a side wider, or double-click it to reset. The link's bar has **Back** and **Forward**, **Copy link**, **Pin to sidebar**, which saves the link as a bookmark if it isn't one yet and pins it, and **Open in browser**; rest the pointer on a button to see its name. Hold **Back** or **Forward**, or right-click it, to see the pages behind or ahead and jump straight to one. A line along the bar's foot shows a page still loading. While a link is open and not pinned, it shows at the top of **Open pages** with its own **✕**.
+A page opens beside the screen you're on, so the sidebar and your sections stay in reach. Its **✕** or Esc closes it. A folder you open on the canvas, and a #tag you click, open there too, with their actions at the top right; with a folder open, the composer starts in it. In a window too narrow for both, a folder rises over the canvas instead and a tag opens in Tags. A link you click opens in a panel on the right. For either one, drag the gap between them to make a side wider, or double-click it to reset. The link's bar has **Back** and **Forward**, **Copy link**, **Pin to sidebar**, which keeps the link in the sidebar (it doesn't save it as a bookmark), and **Open in browser**; rest the pointer on a button to see its name. Hold **Back** or **Forward**, or right-click it, to see the pages behind or ahead and jump straight to one. A line along the bar's foot shows a page still loading. While a link is open and not pinned, it shows at the top of **Open** with its own **✕**.
+
+## Saving from your browser
+
+With omanote's browser extension (version 4 or newer), you can save from any page in Chrome, Firefox and browsers built on them. There's nothing to sign in to. Open omanote once after installing it, so your browser can find it.
+
+- **Select text** on a page and choose the omanote button beside it.
+- **Right-click** a link, a picture or the page, and choose **Save to omanote**.
+- **Choose omanote's icon** in the browser's toolbar to save the page or write something.
+
+It works with omanote closed: what you saved is there the next time you open it. You can choose a folder, or name a new one.
+
+If it says **Saved in this browser**, your browser couldn't reach omanote. Open omanote once, and what's waiting goes over by itself. On Linux, a browser installed as a Snap or Flatpak is sealed off from your other apps and can't reach omanote; use one installed the usual way.
 
 ## Updates
 
@@ -45,7 +57,8 @@ To check now, or to stop it checking, open **Settings → About**.
 
 ## Keyboard shortcuts
 
-- **Ctrl+N:** write something new
+- **/** or **Ctrl+N:** write something new (/ works when you aren't typing in a box)
 - **Ctrl+K** or **Ctrl+F:** search
 - **Ctrl+,:** Settings
-- **Ctrl+1 to Ctrl+6:** Today, Todos, Notes, Bookmarks, Events, Pages
+- **Ctrl+1 to Ctrl+7:** Today, Todos, Notes, Bookmarks, Events, Pages, Files
+- **Ctrl+V:** with files copied, sends them (on the canvas and Files)

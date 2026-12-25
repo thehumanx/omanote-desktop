@@ -20,6 +20,9 @@ sealed interface Route {
     /** Every page, pinned first (spec 2026-11-25-android-pages-section). */
     data object Pages : Route
 
+    /** Files sent between your devices (spec 2026-12-24-file-sending). */
+    data object Files : Route
+
     /** A page, drawn over the shell like the web's full-screen sheet; it belongs to the canvas. */
     data class Page(val id: String) : Route
 
@@ -53,6 +56,7 @@ fun encodeRoute(route: Route): String {
         is Route.Bookmarks -> with("bookmarks", route.category)
         Route.Events -> "events"
         Route.Pages -> "pages"
+        Route.Files -> "files"
         is Route.Page -> with("page", route.id)
         is Route.Explore -> with("explore", route.hashtag)
         Route.Insights -> "insights"
@@ -74,6 +78,7 @@ fun decodeRoute(text: String): Route? {
         "bookmarks" -> Route.Bookmarks(arg)
         "events" -> Route.Events
         "pages" -> Route.Pages
+        "files" -> Route.Files
         "page" -> arg?.let { Route.Page(it) }
         "explore" -> Route.Explore(arg)
         "insights" -> Route.Insights

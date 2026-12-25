@@ -20,6 +20,9 @@ data class NewBookmark(
     val categoryName: String? = null,
     val clientKey: String? = null,
     val pageId: String? = null,
+    /** Set for one made elsewhere (the browser's extension): its own id and time. */
+    val id: String? = null,
+    val createdAt: Long? = null,
 )
 
 data class BookmarkEdit(val url: String, val categoryId: String)
@@ -34,7 +37,7 @@ class BookmarkActions(private val db: OmanoteDb, private val repos: Repositories
             ?: firstOrInbox()
         val title = runCatching { prettyHostname(input.url) }.getOrNull()?.takeIf { it.isNotEmpty() } ?: input.url
         val bookmark = repos.bookmarks.upsert(
-            Bookmark(id = randomId(), clientKey = input.clientKey, categoryId = category.id, url = input.url, title = title, createdDateKey = input.createdDateKey, pageId = input.pageId),
+            Bookmark(id = input.id ?: randomId(), createdAt = input.createdAt ?: 0, clientKey = input.clientKey, categoryId = category.id, url = input.url, title = title, createdDateKey = input.createdDateKey, pageId = input.pageId),
         )
         record(bookmark.id, "created", bookmark.title, null, restorable = false)
         bookmark

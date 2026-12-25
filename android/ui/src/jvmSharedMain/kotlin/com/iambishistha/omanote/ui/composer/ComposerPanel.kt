@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -74,7 +76,7 @@ import kotlin.math.roundToInt
 /**
  * The composer as its own panel (spec §4): no close button — back, a tap on the dimmed canvas
  * or a drag down on the handle closes it; [header] (the type switcher) centred on top; Save a
- * round ✓ floating bottom-right over the writing area; "New page" a pill beside the type switch. At
+ * round ✓ floating bottom-right over the writing area. At
  * least half the space above the keyboard, growing with its content.
  */
 @Composable
@@ -82,7 +84,6 @@ fun ComposerPanel(
     onDismiss: () -> Unit,
     onSave: () -> Unit,
     canSave: Boolean,
-    onNewPage: (() -> Unit)?,
     header: @Composable () -> Unit,
     /** The folder tab on top of the card (the composer is a folder card), and the card's border colour. */
     tab: (@Composable () -> Unit)? = null,
@@ -93,9 +94,12 @@ fun ComposerPanel(
     title: String = "New item",
     /** False: no Save (a read-only view). */
     showSave: Boolean = true,
+    /** A tap on the card where nothing else takes it: the text it holds gets the cursor. */
+    onTapBody: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val tapBody by androidx.compose.runtime.rememberUpdatedState(onTapBody)
     val density = LocalDensity.current
     val enter = remember { Animatable(1f) }
     val drag = remember { Animatable(0f) }
@@ -125,9 +129,9 @@ fun ComposerPanel(
                         .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
                         .offset { IntOffset(0, (composerRiseOffset(enter.value, roomPx) + drag.value).roundToInt()) }
                         .alpha(composerRiseAlpha(enter.value))
-                        // Centred on the content beside the desktop's sidebar.
-                        .offset(x = com.iambishistha.omanote.ui.shell.LocalSideInset.current / 2)
-                        .widthIn(max = com.iambishistha.omanote.ui.shell.LocalContentMaxWidth.current)
+                        // Centred on the content beside the desktop's sidebar (and, with a panel open, on the screen's column beside it).
+                        .offset(x = (com.iambishistha.omanote.ui.shell.LocalSideInset.current - com.iambishistha.omanote.ui.shell.LocalEndInset.current) / 2)
+                        .widthIn(max = minOf(com.iambishistha.omanote.ui.shell.LocalContentMaxWidth.current, if (com.iambishistha.omanote.ui.shell.LocalEndInset.current > 0.dp) maxWidth - com.iambishistha.omanote.ui.shell.LocalSideInset.current - com.iambishistha.omanote.ui.shell.LocalEndInset.current - 16.dp else maxWidth))
                         .fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -147,8 +151,11 @@ fun ComposerPanel(
                             // Solid: nothing shows through the composer.
                             .background(com.iambishistha.omanote.ui.folders.cardBody(com.iambishistha.omanote.ui.theme.LocalBaseColors.current))
                             .then(if (border != null) Modifier.border(1.dp, border, shape) else Modifier)
-                            // The panel swallows taps, so only a tap on the dim area outside closes it.
-                            .clickable(remember { MutableInteractionSource() }, indication = null) {}
+                            // The panel swallows taps, so only a tap on the dim area outside closes it; one
+                            // on the card's empty space puts the cursor in its text, as if the whole card
+                            // were the field. A pointer tap only: a clickable also clicks on Space and Enter
+                            // typed in the field inside, which would jump the cursor mid-sentence.
+                            .pointerInput(Unit) { detectTapGestures { tapBody?.invoke() } }
                             .testTag("composer-panel")
                             .semantics { paneTitle = title },
                     ) {
@@ -181,15 +188,7 @@ fun ComposerPanel(
                             content()
                         }
                         // The kind switch and Save share the card's foot.
-                        // "New page" sits beside it: every way to make something is in one row.
-                        Row(
-                            Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Box(Modifier.tourAnchor(com.iambishistha.omanote.ui.tour.TourTarget.KINDS)) { header() }
-                            if (onNewPage != null) NewPagePill(onNewPage)
-                        }
+                        Box(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 12.dp).tourAnchor(com.iambishistha.omanote.ui.tour.TourTarget.KINDS)) { header() }
                         // Save shows only once there's something to save: a faded one still reads as tappable.
                         androidx.compose.animation.AnimatedVisibility(
                             visible = showSave && canSave,
@@ -219,26 +218,6 @@ private fun SaveButton(enabled: Boolean, onSave: () -> Unit, modifier: Modifier)
     ) { Icon(Phosphor.Check, contentDescription = null, tint = if (enabled) c.actionPrimaryInk else c.inkFaint, modifier = Modifier.size(18.dp)) }
 }
 
-@Composable
-private fun NewPagePill(onClick: () -> Unit) {
-    val c = Omanote.colors
-    Row(
-        Modifier
-            .hintAnchor(com.iambishistha.omanote.ui.hints.HintId.LONG_NOTE)
-            .clip(CircleShape)
-            .background(c.surfaceMuted)
-            .clickable(onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = "Create new page"; role = Role.Button }
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Icon(Phosphor.FileText, contentDescription = null, tint = c.inkMuted, modifier = Modifier.size(14.dp))
-        Text("New page", color = c.ink, fontSize = 13.sp)
-    }
-}
-
-
 /** The composer's height when there's room for it. */
 private val PANEL_HEIGHT = 440.dp
 
@@ -254,7 +233,7 @@ private fun ComposerHints(blocked: Boolean, content: @Composable () -> Unit) {
 @Composable
 private fun ComposerTips(blocked: Boolean, content: @Composable () -> Unit) {
     val hints = com.iambishistha.omanote.ui.hints.LocalHints.current ?: return content()
-    com.iambishistha.omanote.ui.hints.HintHost(hints, setOf(com.iambishistha.omanote.ui.hints.HintId.FOLDER_TAB, com.iambishistha.omanote.ui.hints.HintId.LONG_NOTE), blocked, content = content)
+    com.iambishistha.omanote.ui.hints.HintHost(hints, setOf(com.iambishistha.omanote.ui.hints.HintId.FOLDER_TAB), blocked, content = content)
 }
 
 /** How far below its place the composer starts: a fifth of the room, like a folder rising from mid-screen. */

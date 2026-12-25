@@ -28,12 +28,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.iambishistha.omanote.domain.RichLine
 import com.iambishistha.omanote.domain.RichSegment
-import com.iambishistha.omanote.domain.hashtagColor
 import com.iambishistha.omanote.domain.richTextLines
 import com.iambishistha.omanote.domain.richTextSegments
 import com.iambishistha.omanote.ui.theme.Omanote
 
-/** One line of rich text (rich-text.tsx's inlineNodes): links open in the browser, hashtags in their colour. */
+/** One line of rich text (rich-text.tsx's inlineNodes): links open in the browser, hashtags in their colour open their tag. */
 @Composable
 fun richTextAnnotated(text: String): AnnotatedString = richTextAnnotated(richTextSegments(text))
 
@@ -41,22 +40,14 @@ fun richTextAnnotated(text: String): AnnotatedString = richTextAnnotated(richTex
 fun richTextAnnotated(segments: List<RichSegment>): AnnotatedString {
     val c = Omanote.colors
     val dark = Omanote.dark
+    val open = LocalOpenTag.current
     val link = TextLinkStyles(SpanStyle(color = c.ink, fontWeight = FontWeight.Bold, textDecoration = TextDecoration.Underline))
     return buildAnnotatedString {
         for (segment in segments) {
             when (segment) {
                 is RichSegment.Text -> append(segment.text)
                 is RichSegment.Link -> withLink(LinkAnnotation.Url(segment.href, link)) { append(segment.label) }
-                is RichSegment.Hashtag -> {
-                    val color = hashtagColor(segment.name)
-                    withStyle(
-                        SpanStyle(
-                            color = Color(android.graphics.Color.parseColor(if (dark) color.darkText else color.lightText)),
-                            background = Color(if (dark) color.darkBg else color.lightBg),
-                            fontWeight = FontWeight.Medium,
-                        ),
-                    ) { append("#${segment.name}") }
-                }
+                is RichSegment.Hashtag -> appendHashtag(segment.name, "#${segment.name}", dark, open)
                 is RichSegment.Mention -> withStyle(SpanStyle(color = c.inkMuted, fontWeight = FontWeight.Medium)) { append("@${segment.email}") }
                 is RichSegment.Code -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = c.surfaceMuted, fontSize = 0.92.em())) { append(segment.text) }
                 is RichSegment.Bold -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(segment.text) }
@@ -77,13 +68,20 @@ fun RichTextPreview(value: String, modifier: Modifier = Modifier, style: TextSty
         for (line in richTextLines(value)) {
             when (line) {
                 RichLine.Blank -> Spacer(Modifier.height(blankGap))
-                is RichLine.Paragraph -> Text(richTextAnnotated(line.segments), style = textStyle)
+                is RichLine.Paragraph -> TaggedText(richTextAnnotated(line.segments), textStyle)
                 // A bullet just before its text, as the editor draws it (NoteText).
                 is RichLine.ListItem -> Row(Modifier.padding(start = com.iambishistha.omanote.editor.ui.NoteText.nestIndent * line.depth)) {
                     Text(line.number?.let { "$it." } ?: "•", style = textStyle, modifier = Modifier.widthIn(min = com.iambishistha.omanote.editor.ui.NoteText.markerMinWidth).padding(end = com.iambishistha.omanote.editor.ui.NoteText.markerGap))
-                    Text(richTextAnnotated(line.segments), style = textStyle)
+                    TaggedText(richTextAnnotated(line.segments), textStyle)
                 }
             }
         }
     }
+}
+
+/** A line with its tags' rounded washes behind them. */
+@Composable
+private fun TaggedText(text: AnnotatedString, style: TextStyle) {
+    val tags = rememberTagLayout()
+    Text(text, Modifier.tagBackgrounds(tags), style = style, onTextLayout = tags.onLayout)
 }

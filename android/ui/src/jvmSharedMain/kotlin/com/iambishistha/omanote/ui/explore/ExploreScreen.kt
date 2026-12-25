@@ -1,5 +1,6 @@
 package com.iambishistha.omanote.ui.explore
 
+import com.iambishistha.omanote.platform.typing
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -50,6 +51,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -74,7 +76,9 @@ import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.shell.BottomNavClearance
 import com.iambishistha.omanote.ui.shell.ToastQueue
 import com.iambishistha.omanote.ui.theme.LocalDarkTheme
+import com.iambishistha.omanote.ui.theme.Motion
 import com.iambishistha.omanote.ui.theme.Omanote
+import com.iambishistha.omanote.ui.theme.placeholder
 import com.iambishistha.omanote.ui.todo.TodoRow
 import kotlin.math.roundToInt
 import kotlin.random.Random
@@ -101,7 +105,13 @@ private fun buildGraph(tags: List<HashtagCount>, usages: List<com.iambishistha.o
 
 /** ExploreScreen.tsx + HashtagGraph.tsx at 375px: the info button, the tag filter, the mind map, and the tagged-items sheet. */
 @Composable
-fun ExploreScreen(model: ExploreModel, canvas: CanvasModel, toasts: ToastQueue) {
+fun ExploreScreen(
+    model: ExploreModel,
+    canvas: CanvasModel,
+    toasts: ToastQueue,
+    /** With room for the right panel: a tag opens there instead of in a sheet over the graph. */
+    onOpenTag: ((String) -> Unit)? = null,
+) {
     val c = Omanote.colors
     val state by model.state.collectAsState()
     val filter by model.filter.collectAsState()
@@ -129,7 +139,9 @@ fun ExploreScreen(model: ExploreModel, canvas: CanvasModel, toasts: ToastQueue) 
                         if (graph.nodes.isEmpty()) {
                             Text("No tags match.", Modifier.align(Alignment.Center), color = c.inkFaint, fontSize = 14.sp)
                         } else {
-                            GraphView(graph, selected, onSelect = { id -> model.selected.value = if (selected == id) null else id })
+                            GraphView(graph, selected, onSelect = { id ->
+                                if (onOpenTag != null) onOpenTag(id) else model.selected.value = if (selected == id) null else id
+                            })
                         }
                         Text(
                             com.iambishistha.omanote.platform.forDevice("Tap a tag to see where it's used · Pinch to zoom", "Click a tag to see where it's used · Scroll to zoom"),
@@ -145,9 +157,28 @@ fun ExploreScreen(model: ExploreModel, canvas: CanvasModel, toasts: ToastQueue) 
         if (comboOpen) ComboDropdown(state.tags, filter, onChange = { model.filter.value = it }, onDismiss = { comboOpen = false })
     }
 
-    selected?.let { tag ->
-        BackHandler { model.selected.value = null }
-        TaggedSheet(tag, model.artifactsFor(tag, state), canvas, toasts, onClose = { model.selected.value = null })
+    // A tag asked for from elsewhere (a click on it in a note) goes to the panel when there is one.
+    if (onOpenTag != null) LaunchedEffect(selected) { selected?.let { onOpenTag(it); model.selected.value = null } }
+    // The sheet glides up as omanote's other drawers do, and back down with its tag still on it, so
+    // the tag outlives the choice until it's out of sight. 1 is out of sight, 0 is open.
+    val open = selected?.takeIf { onOpenTag == null }
+    var leaving by remember { mutableStateOf<String?>(null) }
+    val slide = remember { androidx.compose.animation.core.Animatable(1f) }
+    val still = com.iambishistha.omanote.ui.scene.reducedMotion()
+    LaunchedEffect(open) {
+        if (open != null) leaving = open
+        val to = if (open != null) 0f else 1f
+        if (still) slide.snapTo(to) else slide.animateTo(to, androidx.compose.animation.core.tween(Motion.DRAWER, easing = Motion.Drawer))
+        if (open == null) leaving = null
+    }
+    (open ?: leaving)?.let { tag ->
+        if (open != null) BackHandler { model.selected.value = null }
+        val sheet: @Composable () -> Unit = { TaggedSheet(tag, model.artifactsFor(tag, state), canvas, toasts, open = open != null, slide = { slide.value }, onClose = { model.selected.value = null }) }
+        // On the desktop's frame the sheet belongs to the screen's card: the shell's layer, which is
+        // trimmed to it, and in from the same edges. On a phone, over the screen as it was.
+        val framed = com.iambishistha.omanote.ui.shell.LocalSideNavMode.current != com.iambishistha.omanote.ui.shell.SideNavMode.NONE
+        val inset = com.iambishistha.omanote.ui.shell.FRAME_INSET
+        if (!framed || !com.iambishistha.omanote.ui.shell.ShellOverlay(true, { Box(Modifier.fillMaxSize().padding(top = inset, end = inset, bottom = inset)) { sheet() } }, frosted = false)) sheet()
     }
     if (infoOpen) InfoDialog { infoOpen = false }
 }
@@ -326,8 +357,8 @@ private fun ComboDropdownContent(tags: List<HashtagCount>, selected: List<String
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Phosphor.MagnifyingGlass, contentDescription = null, tint = c.inkFaint, modifier = Modifier.size(14.dp))
                 Box(Modifier.weight(1f)) {
-                    BasicTextField(query, { query = it }, singleLine = true, textStyle = TextStyle(color = c.ink, fontSize = 12.sp, fontFamily = androidx.compose.material3.MaterialTheme.typography.bodyLarge.fontFamily), cursorBrush = SolidColor(c.ink), modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Search hashtags" })
-                    if (query.isEmpty()) Text("Search tags", color = c.inkFaint, fontSize = 12.sp)
+                    BasicTextField(query, { query = it }, singleLine = true, textStyle = TextStyle(color = c.ink, fontSize = 12.sp, fontFamily = androidx.compose.material3.MaterialTheme.typography.bodyLarge.fontFamily), cursorBrush = SolidColor(c.ink), modifier = Modifier.typing().fillMaxWidth().semantics { contentDescription = "Search hashtags" })
+                    if (query.isEmpty()) Text("Search tags", color = c.placeholder, fontSize = 12.sp)
                 }
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
@@ -364,23 +395,26 @@ private fun ComboDropdownContent(tags: List<HashtagCount>, selected: List<String
 }
 
 @Composable
-private fun TaggedSheet(tag: String, artifacts: List<TaggedArtifact>, canvas: CanvasModel, toasts: ToastQueue, onClose: () -> Unit) = com.iambishistha.omanote.ui.theme.OverlayColors { TaggedSheetContent(tag = tag, artifacts = artifacts, canvas = canvas, toasts = toasts, onClose = onClose) }
+private fun TaggedSheet(tag: String, artifacts: List<TaggedArtifact>, canvas: CanvasModel, toasts: ToastQueue, open: Boolean, slide: () -> Float, onClose: () -> Unit) = com.iambishistha.omanote.ui.theme.OverlayColors { TaggedSheetContent(tag = tag, artifacts = artifacts, canvas = canvas, toasts = toasts, open = open, slide = slide, onClose = onClose) }
 
+/** [slide]: how far down it is, 1 out of sight and 0 open. Not [open] (on its way down), a click goes through to the tags behind. */
 @Composable
-private fun TaggedSheetContent(tag: String, artifacts: List<TaggedArtifact>, canvas: CanvasModel, toasts: ToastQueue, onClose: () -> Unit) {
+private fun TaggedSheetContent(tag: String, artifacts: List<TaggedArtifact>, canvas: CanvasModel, toasts: ToastQueue, open: Boolean, slide: () -> Float, onClose: () -> Unit) {
     val c = Omanote.colors
     val today = canvas.state.collectAsState().value.todayKey
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().background(c.ink.copy(alpha = 0.55f)).clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClose))
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - slide() }.background(Color.Black.copy(alpha = 0.32f)).then(if (open) Modifier.clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClose) else Modifier))
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .heightIn(max = 640.dp)
+                .graphicsLayer { translationY = slide() * size.height }
                 .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
                 .background(c.surface)
                 .clickable(remember { MutableInteractionSource() }, indication = null) {}
                 .semantics { contentDescription = "Tagged items" }
+                .testTag("tagged-sheet")
                 .navigationBarsPadding(),
         ) {
             Box(Modifier.height(8.dp))
@@ -394,17 +428,38 @@ private fun TaggedSheetContent(tag: String, artifacts: List<TaggedArtifact>, can
                 }
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                if (artifacts.isEmpty()) Text("Nothing uses this tag right now.", Modifier.padding(vertical = 40.dp), color = c.inkFaint, fontSize = 14.sp)
-                for (a in artifacts) when (a) {
-                    // The web's sheet shows todos read-only: its callbacks do nothing.
-                    is TaggedArtifact.TodoItem -> TodoRow(a.todo, a.todo.dueDateKey ?: a.todo.createdDateKey, today, onToggle = {}, onOpenEditor = {}, onDelete = {})
-                    is TaggedArtifact.NoteItem -> CanvasNoteBlock(a.note, onSave = canvas::saveNote, onDelete = { n -> canvas.deleteNote(n) { title, undo -> toasts.showDeleted("note", title, undo) } })
-                    is TaggedArtifact.EventItem -> CanvasEventBlock(a.event, onSave = canvas::saveEvent, onDelete = { e -> canvas.deleteEvent(e) { title, undo -> toasts.showDeleted("event", title, undo) } })
-                }
-            }
+            TaggedList(artifacts, canvas, toasts, today, Modifier)
         }
     }
+}
+
+/** Every item using a tag, newest first: todos read-only (as on the web), notes and events editable. */
+@Composable
+private fun TaggedList(artifacts: List<TaggedArtifact>, canvas: CanvasModel, toasts: ToastQueue, today: String, modifier: Modifier) {
+    val c = Omanote.colors
+    Column(modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (artifacts.isEmpty()) Text("Nothing uses this tag right now.", Modifier.padding(vertical = 40.dp), color = c.inkFaint, fontSize = 14.sp)
+        for (a in artifacts) when (a) {
+            is TaggedArtifact.TodoItem -> TodoRow(a.todo, a.todo.dueDateKey ?: a.todo.createdDateKey, today, onToggle = {}, onOpenEditor = {}, onDelete = {})
+            is TaggedArtifact.NoteItem -> CanvasNoteBlock(a.note, onSave = canvas::saveNote, onDelete = { n -> canvas.deleteNote(n) { title, undo -> toasts.showDeleted("note", title, undo) } })
+            is TaggedArtifact.EventItem -> CanvasEventBlock(a.event, onSave = canvas::saveEvent, onDelete = { e -> canvas.deleteEvent(e) { title, undo -> toasts.showDeleted("event", title, undo) } })
+        }
+    }
+}
+
+/** A tag in the right panel: the items that use it, under a page's header. */
+@Composable
+fun TagPanel(tag: String, model: ExploreModel, canvas: CanvasModel, toasts: ToastQueue, onClose: () -> Unit) {
+    val c = Omanote.colors
+    val state by model.state.collectAsState()
+    val today = canvas.state.collectAsState().value.todayKey
+    // Every use, whatever Explore's filter is.
+    val artifacts = model.artifactsFor(tag.lowercase(), state.copy(usages = state.allUsages))
+    com.iambishistha.omanote.ui.folders.FolderPanel(
+        "#$tag", icon = null, color = null, menu = emptyList(), onClose = onClose, closeLabel = "Close tag",
+        glyph = { Icon(Phosphor.Hash, contentDescription = null, tint = c.inkMuted, modifier = Modifier.size(20.dp)) },
+        badge = { if (!state.loading) Text("${artifacts.size} ${if (artifacts.size == 1) "item" else "items"}", color = c.inkFaint, fontSize = 12.sp) },
+    ) { m -> TaggedList(artifacts, canvas, toasts, today, m) }
 }
 
 @Composable

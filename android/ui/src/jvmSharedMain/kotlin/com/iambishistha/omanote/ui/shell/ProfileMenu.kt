@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -31,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -155,12 +157,15 @@ private fun AvatarSheetContent(counts: SectionCounts, themeMode: String, onTheme
                 MenuItem(Phosphor.Shield, "Privacy policy", { onDismiss(); uri.openUri("$SITE/privacy") }) { Icon(Phosphor.ArrowSquareOut, null, tint = c.inkFaint, modifier = Modifier.size(16.dp)) }
                 MenuItem(Phosphor.Scroll, "Terms of service", { onDismiss(); uri.openUri("$SITE/terms") }) { Icon(Phosphor.ArrowSquareOut, null, tint = c.inkFaint, modifier = Modifier.size(16.dp)) }
             } else {
-                // Every section, each with a quiet count (left out when there is nothing).
+                SyncRows(onOpen)
+                Divider()
+                // Every section; Todos and Events with a quiet count (left out when there is nothing).
                 MenuItem(Phosphor.CheckSquare, "Todos", { onOpen(Route.Todos()) }) { CountText(counts.openTodos, "open") }
-                MenuItem(Phosphor.FileText, "Notes", { onOpen(Route.Notes()) }) { CountText(counts.notes) }
-                MenuItem(Phosphor.BookmarkSimple, "Bookmarks", { onOpen(Route.Bookmarks()) }) { CountText(counts.bookmarks) }
+                MenuItem(Phosphor.FileText, "Notes", { onOpen(Route.Notes()) })
+                MenuItem(Phosphor.BookmarkSimple, "Bookmarks", { onOpen(Route.Bookmarks()) })
                 MenuItem(Phosphor.CalendarDots, "Events", { onOpen(Route.Events) }) { CountText(counts.eventsThisWeek, "this week") }
-                MenuItem(Phosphor.Newspaper, "Pages", { onOpen(Route.Pages) }) { CountText(counts.pages) }
+                MenuItem(Phosphor.Newspaper, "Pages", { onOpen(Route.Pages) })
+                MenuItem(Phosphor.Copy, "Files", { onOpen(Route.Files) }) { MovingText() }
                 MenuItem(Phosphor.Hash, "Tags", { onOpen(Route.Explore()) })
                 Divider()
                 // On the main list so people see it; Hide (a word: an × in a menu reads as "close") moves it into Learn more.
@@ -224,12 +229,15 @@ private fun DesktopProfileMenu(
     val c = Omanote.colors
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
     Column(Modifier.padding(horizontal = 6.dp)) {
+        SyncRows(onOpen)
+        Divider()
         if (!sectionsInSidebar) {
             MenuItem(Phosphor.CheckSquare, "Todos", { onOpen(Route.Todos()) }) { CountText(counts.openTodos, "open") }
-            MenuItem(Phosphor.FileText, "Notes", { onOpen(Route.Notes()) }) { CountText(counts.notes) }
-            MenuItem(Phosphor.BookmarkSimple, "Bookmarks", { onOpen(Route.Bookmarks()) }) { CountText(counts.bookmarks) }
+            MenuItem(Phosphor.FileText, "Notes", { onOpen(Route.Notes()) })
+            MenuItem(Phosphor.BookmarkSimple, "Bookmarks", { onOpen(Route.Bookmarks()) })
             MenuItem(Phosphor.CalendarDots, "Events", { onOpen(Route.Events) }) { CountText(counts.eventsThisWeek, "this week") }
-            MenuItem(Phosphor.Newspaper, "Pages", { onOpen(Route.Pages) }) { CountText(counts.pages) }
+            MenuItem(Phosphor.Newspaper, "Pages", { onOpen(Route.Pages) })
+            MenuItem(Phosphor.Copy, "Files", { onOpen(Route.Files) }) { MovingText() }
             MenuItem(Phosphor.Hash, "Tags", { onOpen(Route.Explore()) })
             MenuItem(Phosphor.Trash, "Trash", { onOpen(Route.Trash) })
             MenuItem(Phosphor.GearSix, "Settings", { onOpen(Route.Settings) })
@@ -270,10 +278,50 @@ private fun DesktopProfileMenu(
     }
 }
 
+/** How far files on their way have come, where a section's count would be. */
+@Composable
+private fun MovingText() {
+    val now = com.iambishistha.omanote.ui.files.LocalMovingFiles.current.collectAsState().value ?: return
+    Text(now.short, color = Omanote.colors.inkFaint, fontSize = 13.sp)
+}
+
 @Composable
 private fun CountText(n: Int, suffix: String? = null) {
     if (n <= 0) return
     Text(if (suffix != null) "$n $suffix" else "$n", color = Omanote.colors.inkFaint, fontSize = 13.sp)
+}
+
+/**
+ * Sync at the top of the profile menu: each paired device, whether it's connected and when it last
+ * synced; with none, Pair a device. Either opens Settings, where sync lives.
+ */
+@Composable
+private fun SyncRows(onOpen: (Route) -> Unit) {
+    val c = Omanote.colors
+    val sync = com.iambishistha.omanote.ui.sync.LocalSyncMark.current
+    val now = com.iambishistha.omanote.ui.components.LocalClock.current.now()
+    if (sync.devices.isEmpty()) {
+        MenuItem(Phosphor.Monitor, "Pair a device to sync", { onOpen(Route.Settings) })
+        return
+    }
+    for (d in sync.devices) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onOpen(Route.Settings) }
+                .semantics(mergeDescendants = true) {}.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box {
+                Icon(Phosphor.Monitor, contentDescription = null, tint = c.inkMuted, modifier = Modifier.size(20.dp))
+                // The avatar's dot: green while connected to this one, grey when not.
+                Box(Modifier.align(Alignment.BottomEnd).offset(2.dp, 2.dp).size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(c.surface).padding(1.5.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (d.connected) c.successSolid else c.inkFaint))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(d.name, color = c.ink, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(com.iambishistha.omanote.ui.sync.deviceStatus(d, now), color = c.inkFaint, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+        }
+    }
 }
 
 @Composable

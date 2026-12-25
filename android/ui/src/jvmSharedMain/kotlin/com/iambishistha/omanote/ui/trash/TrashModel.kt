@@ -44,10 +44,13 @@ class TrashModel(
     val entries: StateFlow<List<TrashEntry>?> = combine(
         combine(repos.todos.observeTrash(), repos.notes.observeTrash(), repos.bookmarks.observeTrash(), repos.events.observeTrash(), repos.pages.observeTrash()) { t, n, b, e, p -> Items(t, n, b, e, p) },
         combine(repos.todoFolders.observeTrash(), repos.noteFolders.observeTrash(), repos.bookmarkCategories.observeTrash()) { t, n, b -> Folders(t, n, b) },
-    ) { items, folders -> build(items, folders) }.stateIn(scope, SharingStarted.Eagerly, null)
+        repos.files.observeTrash(),
+    ) { items, folders, files -> build(items, folders, files) }.stateIn(scope, SharingStarted.Eagerly, null)
 
-    private fun build(i: Items, f: Folders): List<TrashEntry> {
+    private fun build(i: Items, f: Folders, files: List<com.iambishistha.omanote.domain.SentFile>): List<TrashEntry> {
         val out = mutableListOf<TrashEntry>()
+        // A card, however many files it held. Its id here is the send's.
+        files.groupBy { it.sendId }.forEach { (send, them) -> out += TrashEntry(TrashKind.FILE, send, com.iambishistha.omanote.ui.files.sendTitle(them), them.maxOf { it.deletedAt ?: 0 }) }
         val todoFolderAt = f.todo.associate { it.id to it.deletedAt }
         val noteFolderAt = f.note.associate { it.id to it.deletedAt }
         val categoryAt = f.bookmark.associate { it.id to it.deletedAt }
@@ -92,6 +95,7 @@ class TrashModel(
             TrashKind.BOOKMARK -> bookmarks.restore(entry.id)
             TrashKind.EVENT -> events.restore(entry.id)
             TrashKind.PAGE -> pages.restore(entry.id)
+            TrashKind.FILE -> db.transaction { for (f in db.files().bySend(entry.id)) repos.files.restore(f.row.id) }
             TrashKind.TODO_FOLDER -> {
                 val folder = repos.todoFolders.get(entry.id) ?: return
                 val with = db.todos().byFolder(folder.id).map { it.row }.filter { deletedTogether(it.deletedAt, folder.deletedAt) }
@@ -137,7 +141,10 @@ class TrashModel(
     }
 
     /** Delete forever: [entry] (with what belongs to it) goes now. */
-    suspend fun erase(entry: TrashEntry) { purger.erase(entry.kind, entry.id) }
+    suspend fun erase(entry: TrashEntry) {
+        if (entry.kind == TrashKind.FILE) for (f in db.files().bySend(entry.id).filter { it.row.deletedAt != null }) purger.erase(entry.kind, f.row.id)
+        else purger.erase(entry.kind, entry.id)
+    }
 
     /** Empty trash: everything in it goes now. */
     suspend fun empty() { purger.empty() }

@@ -50,6 +50,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import com.iambishistha.omanote.domain.EventEntry
 import com.iambishistha.omanote.domain.Todo
 import com.iambishistha.omanote.ui.components.LocalClock
@@ -64,7 +65,15 @@ import com.iambishistha.omanote.ui.todo.TodoCheckmark
 
 /** The Events tab at 375px (EventScreen.tsx): the agenda or the timeline, search, and "+" for a new event. */
 @Composable
-fun EventsScreen(model: EventsModel, toasts: ToastQueue, onAddEvent: () -> Unit) {
+fun EventsScreen(
+    model: EventsModel,
+    toasts: ToastQueue,
+    onAddEvent: () -> Unit,
+    /** Opens a todo in its editor, from the week. */
+    onOpenTodo: (Todo) -> Unit = {},
+    /** Writes a todo for a day and a time ("14:00"), or for the whole day. */
+    onPlanTodo: (day: String, time: String?) -> Unit = { _, _ -> },
+) {
     val c = Omanote.colors
     val state by model.state.collectAsState()
     val view by model.view.collectAsState()
@@ -73,12 +82,14 @@ fun EventsScreen(model: EventsModel, toasts: ToastQueue, onAddEvent: () -> Unit)
     val onDelete = { e: EventEntry -> model.delete(e) { title, undo -> toasts.showDeleted("event", title, undo) }; Unit }
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // With room for seven days beside each other (a computer), the calendar is the week.
+    val weekFits = com.iambishistha.omanote.ui.shell.LocalWeekFits.current
     // The view switch sits on the heading row beside "Events" (in its own row when shown alone).
     val viewSwitch: @Composable () -> Unit = {
         com.iambishistha.omanote.ui.components.ChromeSegmented(
             items = listOf(
-                com.iambishistha.omanote.ui.components.ChromeSegment(EventView.AGENDA.name, icon = Phosphor.CalendarDots, description = "Calendar view"),
-                com.iambishistha.omanote.ui.components.ChromeSegment(EventView.TIMELINE.name, icon = Phosphor.List, description = "Timeline view"),
+                com.iambishistha.omanote.ui.components.ChromeSegment(EventView.AGENDA.name, label = if (weekFits) "Week" else null, icon = if (weekFits) null else Phosphor.CalendarDots, description = if (weekFits) "Week view" else "Calendar view"),
+                com.iambishistha.omanote.ui.components.ChromeSegment(EventView.TIMELINE.name, label = if (weekFits) "Timeline" else null, icon = if (weekFits) null else Phosphor.List, description = "Timeline view"),
             ),
             activeKey = view.name,
             onChange = { model.view.value = EventView.valueOf(it) },
@@ -86,6 +97,25 @@ fun EventsScreen(model: EventsModel, toasts: ToastQueue, onAddEvent: () -> Unit)
         )
     }
     val switchInHeading = com.iambishistha.omanote.ui.shell.HeadingActions(viewSwitch)
+    if (weekFits && view == EventView.AGENDA) {
+        val scroll = rememberWeekScroll()
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        val clock = LocalClock.current
+        val hour = with(androidx.compose.ui.platform.LocalDensity.current) { 48.dp.toPx() }
+        // A frame after opening, while it's read from the database, the space stays empty.
+        model.week.collectAsState().value?.let { week ->
+            com.iambishistha.omanote.ui.shell.AfterHeading {
+                WeekStepper(week, onStep = { model.weekOffset.value += it }, onToday = {
+                    model.weekOffset.value = 0
+                    val now = java.time.Instant.ofEpochMilli(clock.now()).atZone(clock.zone).let { it.hour * 60 + it.minute }
+                    scope.launch { scroll.animateScrollTo(nowScroll(now, hour)) }
+                })
+            }
+            WeekView(week, scroll, onToggle = model::toggleTodo, onOpen = { item -> item.todo?.let(onOpenTodo) ?: item.event?.let { editing = it } }, onPlan = onPlanTodo, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+        }
+        EventEditor(editing, model, onDelete) { editing = null }
+        return
+    }
 
     androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
     Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -106,9 +136,13 @@ fun EventsScreen(model: EventsModel, toasts: ToastQueue, onAddEvent: () -> Unit)
         }
     }
     }
-    editing?.let { e ->
-        EventEditorSheet(e, onSave = { label, time, notes -> model.save(e, label, time, notes); editing = null }, onDelete = { onDelete(e); editing = null }, onClose = { editing = null })
-    }
+    EventEditor(editing, model, onDelete) { editing = null }
+}
+
+@Composable
+private fun EventEditor(editing: EventEntry?, model: EventsModel, onDelete: (EventEntry) -> Unit, onClose: () -> Unit) {
+    val e = editing ?: return
+    EventEditorSheet(e, onSave = { label, time, notes -> model.save(e, label, time, notes); onClose() }, onDelete = { onDelete(e); onClose() }, onClose = onClose)
 }
 
 /** AgendaView's day: its label, the all-day todos, then the timed events and todos. */

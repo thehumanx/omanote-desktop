@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -60,6 +61,7 @@ val NAV_SECTIONS: List<Pair<String, Route>> = listOf(
     "Bookmarks" to Route.Bookmarks(),
     "Events" to Route.Events,
     "Pages" to Route.Pages,
+    "Files" to Route.Files,
 )
 
 /** Where [route] sits in the row, or null where the pull doesn't work (an open folder, a page, settings…). */
@@ -228,6 +230,13 @@ fun Modifier.navGestures(
     }
 }
 
+/**
+ * A page's title, the canvas's day and the pulled-down names are one size, as each stands in for the
+ * other: 36, smaller with the phone's text size, and never past their 40dp line with a larger one.
+ */
+@Composable
+fun titleSize(size: Float = 36f): androidx.compose.ui.unit.TextUnit = with(androidx.compose.ui.platform.LocalDensity.current) { minOf(size, size.dp.toSp().value).sp }
+
 /** True while the name row stands in for the page's own heading: the heading hides under it. */
 val LocalNavTitleHidden = androidx.compose.runtime.compositionLocalOf { false }
 
@@ -268,6 +277,8 @@ fun NavRow(current: Int, reveal: Float, onSelect: (Int) -> Unit, modifier: Modif
             // you want; nothing opens until you tap. Swiping on the lowered page still steps pages.
             .horizontalScroll(scroll)
             .padding(start = 16.dp)
+            // The title's line, whatever size the names are.
+            .height(40.dp)
             .testTag("nav-row"),
         horizontalArrangement = Arrangement.spacedBy(20.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -284,8 +295,8 @@ fun NavRow(current: Int, reveal: Float, onSelect: (Int) -> Unit, modifier: Modif
                     .semantics { role = Role.Tab; selected = i == current },
                 color = ink,
                 fontFamily = com.iambishistha.omanote.ui.theme.LocalTitleFont.current,
-                fontSize = 36.sp,
-                lineHeight = 40.sp,
+                fontSize = titleSize(),
+                lineHeight = titleSize(40f),
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
                 softWrap = false,

@@ -1,5 +1,8 @@
 package com.iambishistha.omanote.ui.events
 
+import com.iambishistha.omanote.platform.typing
+import com.iambishistha.omanote.ui.components.suggestionKeys
+import com.iambishistha.omanote.ui.components.tagBackgrounds
 import com.iambishistha.omanote.ui.composer.EditorPanel
 import com.iambishistha.omanote.ui.composer.FolderChoice
 import androidx.compose.foundation.rememberScrollState
@@ -31,6 +34,7 @@ import com.iambishistha.omanote.ui.components.LocalClock
 import com.iambishistha.omanote.ui.components.OButton
 import com.iambishistha.omanote.ui.components.RichTextPreview
 import com.iambishistha.omanote.ui.theme.Omanote
+import com.iambishistha.omanote.ui.theme.placeholder
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 
@@ -41,6 +45,8 @@ internal fun SheetField(value: String, onChange: (String) -> Unit, placeholder: 
     var field by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(value, androidx.compose.ui.text.TextRange(value.length))) }
     if (field.text != value) field = androidx.compose.ui.text.input.TextFieldValue(value, androidx.compose.ui.text.TextRange(value.length))
     var focused by remember { mutableStateOf(false) }
+    val keys = com.iambishistha.omanote.ui.components.rememberSuggestionKeys()
+    val tags = com.iambishistha.omanote.ui.components.rememberTagLayout()
     Box {
         BasicTextField(
             value = field,
@@ -53,15 +59,16 @@ internal fun SheetField(value: String, onChange: (String) -> Unit, placeholder: 
             textStyle = TextStyle(color = c.ink, fontSize = if (big) 17.sp else 15.sp, lineHeight = 24.sp, fontFamily = androidx.compose.material3.MaterialTheme.typography.bodyLarge.fontFamily),
             cursorBrush = SolidColor(c.ink),
             visualTransformation = if (suggest) com.iambishistha.omanote.ui.components.rememberHashtagHighlight() else androidx.compose.ui.text.input.VisualTransformation.None,
-            modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label },
+            onTextLayout = tags.onLayout,
+            modifier = Modifier.typing().suggestionKeys(keys).tagBackgrounds(tags).fillMaxWidth().onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label },
             decorationBox = { inner ->
                 Box {
-                    if (value.isEmpty()) Text(placeholder, color = c.inkFaint, fontSize = if (big) 17.sp else 15.sp, lineHeight = 24.sp)
+                    if (value.isEmpty()) Text(placeholder, color = c.placeholder, fontSize = if (big) 17.sp else 15.sp, lineHeight = 24.sp)
                     inner()
                 }
             },
         )
-        if (suggest && focused) com.iambishistha.omanote.ui.components.TextSuggestions(field) { picked ->
+        if (suggest && focused) com.iambishistha.omanote.ui.components.TextSuggestions(field, keys) { picked ->
             field = picked
             onChange(picked.text)
         }

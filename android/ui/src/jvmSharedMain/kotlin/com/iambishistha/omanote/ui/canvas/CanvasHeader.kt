@@ -5,6 +5,8 @@ import com.iambishistha.omanote.ui.hints.hintAnchor
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -63,7 +65,7 @@ private val STEP_DISTANCE = 56.dp
 
 /** "2 todos · 1 note · 1 event": zeros left out; empty when the day has nothing. */
 fun formatDayCounts(counts: DayCounts): String = listOf(
-    counts.todos to "todo", counts.notes to "note", counts.bookmarks to "bookmark", counts.events to "event",
+    counts.todos to "todo", counts.notes to "note", counts.bookmarks to "bookmark", counts.events to "event", counts.files to "file",
 ).filter { it.first > 0 }.joinToString(" · ") { (n, word) -> "$n ${if (n == 1) word else "${word}s"}" }
 
 /**
@@ -111,7 +113,7 @@ fun CanvasHeader(
                 Modifier.tourAnchor(com.iambishistha.omanote.ui.tour.TourTarget.DATE).testTag("change-day").clickable(onClickLabel = "Change day", role = Role.Button) { picking = true }
                     .semantics(mergeDescendants = true) {},
             ) {
-                Text(dayHeading(dateKey, todayKey), Modifier.alpha(if (com.iambishistha.omanote.ui.shell.LocalNavTitleHidden.current) 0f else 1f), color = c.ink, fontFamily = com.iambishistha.omanote.ui.theme.LocalTitleFont.current, fontSize = 36.sp, lineHeight = 40.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Visible, fontWeight = FontWeight.ExtraBold)
+                Text(dayHeading(dateKey, todayKey), Modifier.height(40.dp).wrapContentHeight(unbounded = true).alpha(if (com.iambishistha.omanote.ui.shell.LocalNavTitleHidden.current) 0f else 1f), color = c.ink, fontFamily = com.iambishistha.omanote.ui.theme.LocalTitleFont.current, fontSize = com.iambishistha.omanote.ui.shell.titleSize(), lineHeight = com.iambishistha.omanote.ui.shell.titleSize(40f), overflow = androidx.compose.ui.text.style.TextOverflow.Visible, fontWeight = FontWeight.ExtraBold)
                 // The chevron says the date opens something: the day jump.
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(date.format(FULL_DATE), color = c.inkFaint, fontSize = 13.sp, fontWeight = FontWeight.Bold)

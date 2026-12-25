@@ -58,6 +58,7 @@ class Exporter(
             bookmarkCategories = db.bookmarkCategories().all().map { it.row }.filter { it.deletedAt == null },
             events = db.events().all().map { it.row }.filter { it.deletedAt == null },
             history = db.history().all().map { it.row },
+            files = db.files().all().map { it.row }.filter { it.deletedAt == null }.map { ExportFile(it.name, it.size, it.createdAt) },
             images = exportImages,
             imageErrors = errors,
             appSettings = settings()?.let { ExportSettings.of(it) },

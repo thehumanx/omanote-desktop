@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -86,13 +88,30 @@ fun TodoCheckmark(checked: Boolean, onClick: (() -> Unit)?, modifier: Modifier =
  * (pair it with `Modifier.alignBy(FirstBaseline)` on that text). Centring the boxes isn't enough:
  * Lato sits its letters high in a line, so text looked a little above the circle. The letters'
  * middle is taken halfway between the x-height and the cap height, about 0.31em above the
- * baseline; a wrapped todo keeps its circle on the first line.
+ * baseline; a wrapped todo keeps its circle on the first line. Pass the text's [FirstLine] so the
+ * desktop's misreported baseline is allowed for.
  */
 @Composable
-fun androidx.compose.foundation.layout.RowScope.onFirstLine(fontSize: androidx.compose.ui.unit.TextUnit): Modifier {
+fun androidx.compose.foundation.layout.RowScope.onFirstLine(fontSize: androidx.compose.ui.unit.TextUnit, line: FirstLine? = null): Modifier {
     val lift = with(androidx.compose.ui.platform.LocalDensity.current) { fontSize.toPx() * LETTER_MIDDLE }
-    return Modifier.alignBy { it.measuredHeight / 2 + kotlin.math.round(lift).toInt() }
+    return Modifier.alignBy { it.measuredHeight / 2 + kotlin.math.round(lift - (line?.top ?: 0f)).toInt() }
 }
+
+/**
+ * The text beside a checkmark, as it's drawn: give it [onTextLayout] and pass this to [onFirstLine].
+ * On desktop a text with a line height leaves room above its first line (2-3dp) and reports its
+ * first baseline without it, so its letters sit that much below the baseline the row aligns to and
+ * the circle looked high beside them. This measures that room so the circle can follow the letters.
+ */
+class FirstLine {
+    internal var top by androidx.compose.runtime.mutableFloatStateOf(0f)
+    val onTextLayout: (androidx.compose.ui.text.TextLayoutResult) -> Unit = { r ->
+        if (com.iambishistha.omanote.platform.isDesktop && r.lineCount > 0) top = r.getLineTop(0).coerceAtLeast(0f)
+    }
+}
+
+@Composable
+fun rememberFirstLine(): FirstLine = androidx.compose.runtime.remember { FirstLine() }
 
 /** Halfway between Lato's x-height (0.506em) and cap height (0.723em), halved: the letters' middle above the baseline. */
 private const val LETTER_MIDDLE = 0.31f

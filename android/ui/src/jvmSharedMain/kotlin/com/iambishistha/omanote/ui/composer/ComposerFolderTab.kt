@@ -1,5 +1,6 @@
 package com.iambishistha.omanote.ui.composer
 
+import com.iambishistha.omanote.platform.typing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -50,6 +51,7 @@ import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.LocalBaseColors
 import com.iambishistha.omanote.ui.theme.Motion
 import com.iambishistha.omanote.ui.theme.Omanote
+import com.iambishistha.omanote.ui.theme.placeholder
 import com.iambishistha.omanote.ui.theme.Radius
 import com.iambishistha.omanote.ui.theme.fade
 
@@ -82,7 +84,7 @@ fun ComposerFolderTab(choice: FolderChoice, picking: Boolean, fixed: Boolean, on
         if (fixed) Icon(Phosphor.Clock, contentDescription = null, tint = ink, modifier = Modifier.size(14.dp))
         else FolderGlyph(choice.icon, choice.color, size = 16.dp, open = true)
         Text(choice.label, Modifier.weight(1f, fill = false), color = ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        // No count here: while writing it's noise. The folder list below still shows each count.
+        // No count here: while writing it's noise. The folder list below shows a todo folder's open count.
     }
 }
 
@@ -118,7 +120,7 @@ fun FolderStack(choices: List<FolderChoice>, current: FolderChoice, recent: List
                 singleLine = true,
                 textStyle = TextStyle(color = c.ink, fontSize = 15.sp, fontFamily = androidx.compose.material3.MaterialTheme.typography.bodyLarge.fontFamily),
                 cursorBrush = SolidColor(c.ink),
-                modifier = Modifier
+                modifier = Modifier.typing()
                     .fillMaxWidth()
                     .focusRequester(field)
                     .clip(RoundedCornerShape(10.dp))
@@ -128,7 +130,7 @@ fun FolderStack(choices: List<FolderChoice>, current: FolderChoice, recent: List
                     .semantics { contentDescription = "Search or name a folder" },
                 decorationBox = { inner ->
                     Box {
-                        if (query.isEmpty()) Text(if (naming) "New folder name" else "Search or create a folder", color = c.inkFaint, fontSize = 15.sp)
+                        if (query.isEmpty()) Text(if (naming) "New folder name" else "Search or create a folder", color = c.placeholder, fontSize = 15.sp)
                         inner()
                     }
                 },
@@ -160,7 +162,7 @@ private fun Group(label: String, choices: List<FolderChoice>, onPick: (String) -
     for (choice in choices) Divider(choice, false) { onPick(choice.value) }
 }
 
-/** One folder in the stack: a divider in its colour, with its icon, name and count. */
+/** One folder in the stack: a divider in its colour, with its icon, name and (todo folders) open count. */
 @Composable
 private fun Divider(choice: FolderChoice, current: Boolean, onClick: () -> Unit) {
     val base = LocalBaseColors.current

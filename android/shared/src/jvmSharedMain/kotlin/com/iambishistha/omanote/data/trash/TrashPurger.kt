@@ -63,6 +63,7 @@ class TrashPurger(private val db: OmanoteDb, private val images: ImageStore, pri
                     TrashKind.BOOKMARK -> db.bookmarks().erase(chunk)
                     TrashKind.EVENT -> db.events().erase(chunk)
                     TrashKind.PAGE -> db.pages().erase(chunk)
+                    TrashKind.FILE -> { forgetFiles(chunk); db.files().erase(chunk) }
                     TrashKind.TODO_FOLDER -> db.todoFolders().erase(chunk)
                     TrashKind.NOTE_FOLDER -> db.noteFolders().erase(chunk)
                     TrashKind.BOOKMARK_CATEGORY -> db.bookmarkCategories().erase(chunk)
@@ -83,16 +84,24 @@ class TrashPurger(private val db: OmanoteDb, private val images: ImageStore, pri
         }
     }
 
+    /** Where erased cards' files are, and how far they got, go with them. The files stay. */
+    private suspend fun forgetFiles(ids: List<String>) = ids.chunked(500).forEach { db.files().deletePlaces(it); db.files().deleteTransfers(it) }
+
     private suspend fun sweep(before: Long): PurgeReport {
         val rows = db.transaction {
             val index = db.index()
             suspend fun dropIndex(type: String, ids: List<String>) = ids.forEach { index.deleteHashtags(type, it); index.deleteSearch(type, it) }
             val gone = listOf("todo" to db.todos().purgeable(before), "note" to db.notes().purgeable(before), "page" to db.pages().purgeable(before),
-                "bookmark" to db.bookmarks().purgeable(before), "event" to db.events().purgeable(before))
+                "bookmark" to db.bookmarks().purgeable(before), "event" to db.events().purgeable(before), "file" to db.files().purgeable(before))
             for ((type, ids) in gone) dropIndex(type, ids)
             // A paired device mustn't bring these back: each leaves a tombstone (spec 2026-11-26-direct-sync §4).
-            val kinds = mapOf("todo" to "todos", "note" to "notes", "page" to "pages", "bookmark" to "bookmarks", "event" to "events")
+            val kinds = mapOf("todo" to "todos", "note" to "notes", "page" to "pages", "bookmark" to "bookmarks", "event" to "events", "file" to "files")
             for ((type, ids) in gone) leaveTombstones(kinds.getValue(type), ids)
+            forgetFiles(gone.last().second)
+            // A link outlives its item by the Trash's 30 days, so emptying Trash early still removes the event from Google.
+            val links = clock.now() - TRASH_DAYS * 86_400_000L
+            leaveTombstones("calendar_links", db.calendar().purgeable(links))
+            db.calendar().purge(links)
             leaveTombstones("todo_folders", db.sync().purgeableTodoFolders(before))
             leaveTombstones("note_folders", db.sync().purgeableNoteFolders(before))
             leaveTombstones("bookmark_categories", db.sync().purgeableBookmarkCategories(before))
@@ -100,7 +109,7 @@ class TrashPurger(private val db: OmanoteDb, private val images: ImageStore, pri
             // Their titles leave History too: "for good" means gone from the phone and from exports.
             gone.flatMap { it.second }.chunked(500).forEach { db.history().deleteFor(it) }
             db.todos().purge(before) + db.notes().purge(before) + db.pages().purge(before) + db.bookmarks().purge(before) +
-                db.events().purge(before) + db.todoFolders().purge(before) + db.noteFolders().purge(before) + db.bookmarkCategories().purge(before)
+                db.events().purge(before) + db.files().purge(before) + db.todoFolders().purge(before) + db.noteFolders().purge(before) + db.bookmarkCategories().purge(before)
         }
         return PurgeReport(rows, sweepImages())
     }

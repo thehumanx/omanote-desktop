@@ -21,6 +21,9 @@ class AppContainer(
     val repos = Repositories(db, clock)
     val images = ImageStore(File(filesDir, "images"), db, clock)
 
+    /** Sending files to a paired device: cards only, the sync moves them. */
+    val files = com.iambishistha.omanote.data.transfer.FileActions(db, repos, clock)
+
     /** Lives as long as the process: background work the app starts and doesn't wait for. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 

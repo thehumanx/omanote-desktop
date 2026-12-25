@@ -44,6 +44,9 @@ fun CanvasNoteBlock(note: Note, onSave: (Note, String) -> Unit, onDelete: (Note)
             RowMenuEntry("Delete", Phosphor.Trash, destructive = true) { onDelete(note) },
         ),
         modifier = Modifier.fillMaxWidth(),
+        // A double-click (double tap) edits; on a computer a drag selects the words.
+        onDoubleClick = { editing = true; onEditingChange(true) },
+        selectableText = true,
     ) {
         androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
             RichTextPreview(normalizeLegacyNoteBodyForTiptap(note.body), style = com.iambishistha.omanote.editor.ui.noteBodyStyle(), blankGap = com.iambishistha.omanote.editor.ui.NoteText.blockGap)

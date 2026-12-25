@@ -1,5 +1,6 @@
 package com.iambishistha.omanote.ui.search
 
+import com.iambishistha.omanote.platform.typing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import com.iambishistha.omanote.ui.components.scrollEdgeFade
@@ -63,6 +64,7 @@ import com.iambishistha.omanote.domain.fromDateKey
 import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Motion
 import com.iambishistha.omanote.ui.theme.Omanote
+import com.iambishistha.omanote.ui.theme.placeholder
 import com.iambishistha.omanote.ui.theme.OverlayColors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -74,7 +76,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** What global search looks through: everything, or one kind. */
-enum class SearchKind(val label: String) { ALL("All"), TODOS("Todos"), NOTES("Notes"), BOOKMARKS("Bookmarks"), EVENTS("Events"), PAGES("Pages") }
+enum class SearchKind(val label: String) { ALL("All"), TODOS("Todos"), NOTES("Notes"), BOOKMARKS("Bookmarks"), EVENTS("Events"), PAGES("Pages"), FILES("Files") }
 
 /** One result: where it lives in time, so a tap can open that day (or the thing itself). */
 data class SearchHit(val kind: SearchKind, val id: String, val title: String, val dateKey: String, val sortAt: Long)
@@ -98,13 +100,14 @@ fun searchEverything(data: DayData, raw: String, kind: SearchKind): List<SearchH
     if (on(SearchKind.BOOKMARKS)) data.bookmarks.filter { it.deletedAt == null && it.pageId == null && has(it.title, it.url, it.description) }.forEach { hits += SearchHit(SearchKind.BOOKMARKS, it.id, it.title.ifBlank { it.url }, it.createdDateKey, it.createdAt) }
     if (on(SearchKind.EVENTS)) data.events.filter { it.deletedAt == null && has(it.label, it.notes) }.forEach { hits += SearchHit(SearchKind.EVENTS, it.id, it.label, it.createdDateKey, it.createdAt) }
     if (on(SearchKind.PAGES)) data.pages.filter { it.deletedAt == null && (has(it.title) || pageText(it.docJson).lowercase().contains(q)) }.forEach { hits += SearchHit(SearchKind.PAGES, it.id, it.title.orEmpty(), it.createdDateKey, it.createdAt) }
+    if (on(SearchKind.FILES)) com.iambishistha.omanote.domain.fileSends(data.files).forEach { s -> s.files.firstOrNull { has(it.name) }?.let { hits += SearchHit(SearchKind.FILES, s.sendId, it.name, s.dateKey, s.createdAt) } }
     return hits.sortedWith(compareByDescending<SearchHit> { it.dateKey }.thenByDescending { it.sortAt })
 }
 
 class SearchModel(repos: Repositories, scope: CoroutineScope) {
     val query = MutableStateFlow("")
     val kind = MutableStateFlow(SearchKind.ALL)
-    private val live = combine(repos.todos.observeLive(), repos.notes.observeLive(), repos.bookmarks.observeLive(), repos.events.observeLive(), repos.pages.observeLive()) { t, n, b, e, p -> DayData(t, n, b, e, p) }
+    private val live = combine(repos.todos.observeLive(), repos.notes.observeLive(), repos.bookmarks.observeLive(), repos.events.observeLive(), combine(repos.pages.observeLive(), repos.files.observeLive(), ::Pair)) { t, n, b, e, (p, f) -> DayData(t, n, b, e, p, f) }
     /** Every kind's matches; the panel filters by [kind] and counts each kind for its tabs. */
     val hits: StateFlow<List<SearchHit>> = combine(live, query) { d, q -> searchEverything(d, q, SearchKind.ALL) }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
@@ -156,9 +159,9 @@ private fun GlobalSearchContent(model: SearchModel, onOpen: (SearchHit) -> Unit,
                 BasicTextField(
                     query, { model.query.value = it }, singleLine = true,
                     textStyle = TextStyle(color = c.ink, fontSize = 18.sp, fontFamily = androidx.compose.material3.MaterialTheme.typography.bodyLarge.fontFamily), cursorBrush = SolidColor(c.ink),
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Search everything" },
+                    modifier = Modifier.typing().fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Search everything" },
                 )
-                if (query.isEmpty()) Text("Search", color = c.inkFaint, fontSize = 18.sp)
+                if (query.isEmpty()) Text("Search", color = c.placeholder, fontSize = 18.sp)
             }
             Text("Cancel", Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClose).padding(horizontal = 10.dp, vertical = 8.dp), color = c.inkMuted, fontSize = 15.sp)
         }
@@ -185,7 +188,7 @@ private fun GlobalSearchContent(model: SearchModel, onOpen: (SearchHit) -> Unit,
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
         val resultsState = androidx.compose.foundation.lazy.rememberLazyListState()
         when {
-            !typed -> SearchEmpty(SearchArt.Idle, "Search everything you've written", "Find anything you've written: todos, notes, links, events and pages.")
+            !typed -> SearchEmpty(SearchArt.Idle, "Search everything you've written", "Find anything you've written: todos, notes, links, events, pages and files.")
             hits.isEmpty() -> SearchEmpty(
                 SearchArt.Nothing,
                 "Nothing matches “${query.trim()}”",
@@ -289,6 +292,7 @@ private fun iconFor(kind: SearchKind): ImageVector = when (kind) {
     SearchKind.BOOKMARKS -> Phosphor.BookmarkSimple
     SearchKind.EVENTS -> Phosphor.Clock
     SearchKind.PAGES -> Phosphor.FileText
+    SearchKind.FILES -> Phosphor.Copy
     SearchKind.ALL -> Phosphor.MagnifyingGlass
 }
 

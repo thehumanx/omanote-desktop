@@ -164,10 +164,10 @@ private fun Gallery(
         onClose = onClose,
         menuOf = { menuFor(model, it, onEdit) },
         expanded = expanded,
-        row = { row -> com.iambishistha.omanote.ui.folders.FolderListRow(row.name, row.category?.icon, row.category?.color, row.bookmarks.size, onOpen = { onOpenCategory(row.key) }) },
+        row = { row -> com.iambishistha.omanote.ui.folders.FolderListRow(row.name, row.category?.icon, row.category?.color, onOpen = { onOpenCategory(row.key) }) },
     ) { row ->
         val ordered = model.bookmarksIn(row, newest = true)
-        FolderGalleryCard(row.name, row.category?.icon, row.category?.color, row.bookmarks.size, menuFor(model, row, onEdit), onOpen = { onOpenCategory(row.key) }) {
+        FolderGalleryCard(row.name, row.category?.icon, row.category?.color, menuFor(model, row, onEdit), onOpen = { onOpenCategory(row.key) }) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (ordered.isEmpty()) Text("No bookmarks yet", color = c.inkFaint, fontSize = 14.sp)
                 for (b in ordered.take(3)) Text(b.title.ifBlank { b.url }, color = c.ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -227,6 +227,29 @@ private fun CategoryContents(model: BookmarksModel, row: BookmarkRow, onEditBook
     }
 }
 
+/** A Bookmarks category in the right panel: its bookmarks under a page's header. */
+@Composable
+fun BookmarkCategoryPanel(model: BookmarksModel, categoryKey: String, toasts: ToastQueue, onClose: () -> Unit) {
+    val state by model.state.collectAsState()
+    var editing by remember { mutableStateOf<Bookmark?>(null) }
+    var edit by remember { mutableStateOf<CategoryEdit?>(null) }
+    CategoryDialogs(model, edit, onDone = { edit = null }, onDeleted = onClose)
+    val row = state.row(categoryKey) ?: return
+    val onDelete = { b: Bookmark -> model.delete(b) { title, undo -> toasts.showDeleted("bookmark", title, undo) }; Unit }
+    com.iambishistha.omanote.ui.folders.FolderPanel(row.name, row.category?.icon, row.category?.color, menuFor(model, row, { edit = it }, pin = false), onClose) { m ->
+        CategoryContents(model, row, onEditBookmark = { editing = it }, onDelete = onDelete, size = m)
+    }
+    editing?.let { b ->
+        BookmarkEditorSheet(
+            b,
+            state.categories,
+            onSave = { url, categoryId -> model.save(b, url, categoryId); editing = null },
+            onDelete = { onDelete(b); editing = null },
+            onClose = { editing = null },
+        )
+    }
+}
+
 /** A Bookmarks category lifted over another screen (the canvas): its card, holding its bookmarks. */
 @Composable
 fun BookmarkCategoryLifted(model: BookmarksModel, categoryKey: String, toasts: ToastQueue, lifted: com.iambishistha.omanote.ui.folders.LiftedFolder) {
@@ -239,7 +262,7 @@ fun BookmarkCategoryLifted(model: BookmarksModel, categoryKey: String, toasts: T
     val onDelete = { b: Bookmark -> model.delete(b) { title, undo -> toasts.showDeleted("bookmark", title, undo) }; Unit }
     val slot = com.iambishistha.omanote.ui.folders.OpenFolderSlot(lifted.open, { m -> CategoryContents(model, row, onEditBookmark = { editing = it }, onDelete = onDelete, size = m) }, lifted.close, lifted.room, lifted.lift)
     androidx.compose.runtime.CompositionLocalProvider(com.iambishistha.omanote.ui.folders.LocalOpenFolder provides slot) {
-        FolderGalleryCard(row.name, row.category?.icon, row.category?.color, row.bookmarks.size, menuFor(model, row, { edit = it }, pin = false), onOpen = {}) {}
+        FolderGalleryCard(row.name, row.category?.icon, row.category?.color, menuFor(model, row, { edit = it }, pin = false), onOpen = {}) {}
     }
     editing?.let { b ->
         BookmarkEditorSheet(

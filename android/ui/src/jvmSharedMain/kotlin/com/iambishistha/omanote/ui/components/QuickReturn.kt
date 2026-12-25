@@ -66,6 +66,18 @@ class QuickReturnState {
     }
 }
 
+/**
+ * At the top of [list] the header always shows. The list can get there without a scroll up (a jump,
+ * or rows going away), and at the top there is nothing left to scroll that would bring it back.
+ */
+@androidx.compose.runtime.Composable
+fun QuickReturnState.ShowAtTop(list: androidx.compose.foundation.lazy.LazyListState) {
+    androidx.compose.runtime.LaunchedEffect(this, list) {
+        androidx.compose.runtime.snapshotFlow { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 }
+            .collect { atTop -> if (atTop) show() }
+    }
+}
+
 /** Lays the header out with its top [QuickReturnState.hidden] slid out of view, giving the room to the page below. */
 fun Modifier.quickReturn(state: QuickReturnState): Modifier = clipToBounds().layout { measurable, constraints ->
     val p = measurable.measure(constraints.copy(minHeight = 0))

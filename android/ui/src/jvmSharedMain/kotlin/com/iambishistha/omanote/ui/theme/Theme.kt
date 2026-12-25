@@ -63,7 +63,8 @@ fun sceneColors(base: OmanoteColors, dark: Boolean): OmanoteColors {
             canvas = Color.Transparent,
             surface = base.surface.copy(alpha = 0.78f),
             surfaceRaised = base.surfaceRaised.copy(alpha = 0.78f),
-            surfaceMuted = base.surfaceMuted.copy(alpha = 0.78f),
+            // A wash of ink: the light grey vanished on a pale painting (a folder's icon box, a chip).
+            surfaceMuted = ink.copy(alpha = 0.08f),
             surfaceHover = ink.copy(alpha = 0.09f),
             line = ink.copy(alpha = 0.08f),
             lineStrong = ink.copy(alpha = 0.16f),
@@ -76,6 +77,13 @@ fun sceneColors(base: OmanoteColors, dark: Boolean): OmanoteColors {
         )
     }
 }
+
+/**
+ * The example text in an empty field, quieter than anything written there. Fields sit on cards of
+ * their own, so it doesn't take [OmanoteColors.inkFaint], which a scene darkens for text straight on
+ * the painting: that made an empty composer look filled in.
+ */
+val OmanoteColors.placeholder: Color get() = ink.copy(alpha = 0.5f)
 
 /**
  * What dialogs, menus and sheets use: the plain surfaces, fully opaque, so a busy scene never reads

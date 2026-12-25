@@ -84,6 +84,33 @@ data class EventEntry(
     val createdDateKey: String = "",
 )
 
+/**
+ * One file sent from [fromDevice] to [toDevice] (device ids); files sent together share [sendId].
+ * The file itself is never kept: this is its card. [state]: open, delivered or cancelled.
+ */
+@Serializable
+data class SentFile(
+    val id: String,
+    val sendId: String,
+    val name: String,
+    val mimeType: String,
+    /** Null when the app it came from didn't say. */
+    val size: Long?,
+    val fromDevice: String,
+    val toDevice: String,
+    val state: String = OPEN,
+    val createdAt: Long = 0,
+    val createdDateKey: String = "",
+    val updatedAt: Long = 0,
+    val deletedAt: Long? = null,
+) {
+    companion object {
+        const val OPEN = "open"
+        const val DELIVERED = "delivered"
+        const val CANCELLED = "cancelled"
+    }
+}
+
 @Serializable
 data class HistoryItem(
     val id: String,

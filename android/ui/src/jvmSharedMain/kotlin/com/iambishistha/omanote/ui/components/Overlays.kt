@@ -1,5 +1,6 @@
 package com.iambishistha.omanote.ui.components
 
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,7 +41,8 @@ private fun DesktopDialogFrame(onDismissRequest: () -> Unit, closesOutside: Bool
         contentAlignment = androidx.compose.ui.Alignment.Center,
     ) {
         androidx.compose.foundation.layout.Box(
-            androidx.compose.ui.Modifier.padding(24.dp).widthIn(max = DESKTOP_DIALOG_WIDTH)
+            // Centred on the screens beside the sidebar, as sheets are.
+            androidx.compose.ui.Modifier.offset(x = com.iambishistha.omanote.ui.shell.LocalSideInset.current / 2).padding(24.dp).widthIn(max = DESKTOP_DIALOG_WIDTH)
                 // Clicks on the card stay on the card.
                 .clickable(androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {}
                 .testTag("desktop-dialog"),

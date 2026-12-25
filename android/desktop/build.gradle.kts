@@ -39,6 +39,17 @@ dependencies {
     testImplementation(compose.desktop.uiTestJUnit4)
 }
 
+// How Google knows omanote on a computer (docs/google-calendar-apps.md). Not in the repo: Gradle
+// properties (~/.gradle/gradle.properties) or environment variables. Without them the app builds
+// as usual and Settings doesn't offer Google Calendar.
+val googleClient by tasks.registering(WriteProperties::class) {
+    destinationFile.set(layout.buildDirectory.file("generated/google/google-client.properties"))
+    for (name in listOf("id", "secret")) {
+        property(name, providers.gradleProperty("omanote.google.desktop.$name").orElse(providers.environmentVariable("OMANOTE_GOOGLE_DESKTOP_${name.uppercase()}")).orElse(""))
+    }
+}
+sourceSets.main { resources.srcDir(files(layout.buildDirectory.dir("generated/google")).builtBy(googleClient)) }
+
 compose.desktop {
     application {
         mainClass = "com.iambishistha.omanote.desktop.MainKt"
@@ -74,7 +85,7 @@ compose.desktop {
                 else -> targetFormats(TargetFormat.Deb, TargetFormat.AppImage)
             }
             packageName = "omanote"
-            packageVersion = "1.1.0"
+            packageVersion = "1.2.0"
             description = "A canvas for your thoughts"
             vendor = "omanote"
             // The whole Java runtime: JmDNS, TLS and the database each pull in modules a trimmed one can miss.
@@ -138,7 +149,7 @@ val packageLinuxTarGz by tasks.registering(Tar::class) {
     group = "compose desktop"
     description = "Packs the app, its runtime and an installer script into a .tar.gz."
     dependsOn("createReleaseDistributable")
-    val version = "1.1.0"
+    val version = "1.2.0"
     archiveFileName.set("omanote-$version-linux-x64.tar.gz")
     destinationDirectory.set(layout.buildDirectory.dir("compose/binaries/main-release/tar"))
     compression = Compression.GZIP

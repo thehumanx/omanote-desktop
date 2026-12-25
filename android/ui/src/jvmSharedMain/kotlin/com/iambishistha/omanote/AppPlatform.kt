@@ -32,6 +32,24 @@ interface AppPlatform {
     /** Direct sync on this platform. */
     fun sync(container: AppContainer, onTodosChanged: suspend (Collection<String>) -> Unit): SyncHost
 
+    /** Reading files to send; null where the platform can't yet. */
+    fun fileAccess(): com.iambishistha.omanote.data.transfer.FileAccess? = null
+
+    /** Where received files go; null where the platform can't yet. */
+    fun fileInbox(container: AppContainer): com.iambishistha.omanote.data.transfer.FileInbox? = null
+
+    /** Opening, moving and deleting files on this device; null where the platform can't yet. */
+    fun fileShelf(container: AppContainer): com.iambishistha.omanote.data.files.FileShelf? = null
+
+    /** Signing in to Google for the calendar; null where the platform can't. */
+    fun calendarSignIn(container: AppContainer): com.iambishistha.omanote.system.calendar.CalendarSignIn? = null
+
+    /** Files copied in the computer's file manager, ready to paste; none for copied text. */
+    fun copiedFiles(): List<String> = emptyList()
+
+    /** Where received files go unless Settings names another folder; null where that can't be chosen. */
+    val receivedFolder: java.io.File? get() = null
+
     /** A fresh in-memory database, for the walkthrough's practice session. */
     fun practiceDatabase(): OmanoteDb
 

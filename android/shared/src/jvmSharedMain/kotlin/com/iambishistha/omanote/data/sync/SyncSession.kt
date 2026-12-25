@@ -49,7 +49,15 @@ class SyncSession(
     /** While live: how often to ping, and how long a silent line is given before the session ends. */
     private val pingMs: Long = 15_000,
     private val idleMs: Long = 45_000,
+    /** What this app can do beyond version 1, said in the hello ([FEATURE_FILES]). */
+    private val features: List<String> = emptyList(),
+    /** What the other device can do, once it has said hello. */
+    private val onPeerFeatures: (List<String>) -> Unit = {},
+    /** The other device has files to move and wants the file line opened. */
+    private val onOpenFiles: () -> Unit = {},
 ) {
+    @Volatile private var peerFeatures: List<String> = emptyList()
+
     private val sendLock = Mutex()
     @Volatile private var active: FrameChannel? = null
 
@@ -57,6 +65,11 @@ class SyncSession(
 
     /** After a local write: the connected peer asks for changes again. Does nothing when not connected. */
     suspend fun nudge() { active?.let { runCatching { it.say(Msg.Nudge) } } }
+
+    /** Asks the other device to dial the file line. Nothing is sent to one that doesn't know files. */
+    suspend fun askToOpenFiles() {
+        if (FEATURE_FILES in peerFeatures) active?.let { runCatching { it.say(Msg.OpenFiles) } }
+    }
 
     /** [onRoundComplete]: both sides have everything the other had (each time, while live). */
     suspend fun run(
@@ -130,11 +143,13 @@ class SyncSession(
         }
         val self = repos.sync.deviceId()
         val myKeeper = when (recopy) { Recopy.KEEP_THIS -> self; Recopy.KEEP_PEER -> peerId; null -> null }
-        channel.say(Msg.Hello(self, protocol, clock(), myKeeper))
+        channel.say(Msg.Hello(self, protocol, clock(), myKeeper, features))
         val hello = receive() as? Msg.Hello ?: return SyncResult.Interrupted
         if (hello.protocol != protocol) { runCatching { channel.say(Msg.Bye("protocol")) }; return SyncResult.Incompatible }
         if (hello.deviceId != peerId) { runCatching { channel.say(Msg.Bye("device")) }; return SyncResult.Incompatible }
         if (abs(hello.clockMillis - clock()) > MAX_CLOCK_SKEW_MS) { runCatching { channel.say(Msg.Bye("clock")) }; return SyncResult.ClockSkew }
+        peerFeatures = hello.features
+        onPeerFeatures(hello.features)
         val peerName = db.sync().peer(peerId)?.name ?: "Another device"
         // Both devices chose, differently (each kept its own, or each the other's): ask again.
         if (myKeeper != null && hello.recopyKeeper != null && myKeeper != hello.recopyKeeper) {
@@ -210,6 +225,7 @@ class SyncSession(
                 Msg.ImagesDone -> finishPull()
                 Msg.Done -> { peerDone = true; if (pullDone) roundComplete() }
                 Msg.Nudge -> askForChanges()
+                Msg.OpenFiles -> onOpenFiles()
                 Msg.Ping -> Unit
                 is Msg.Bye -> return when (msg.reason) {
                     "clock" -> SyncResult.ClockSkew

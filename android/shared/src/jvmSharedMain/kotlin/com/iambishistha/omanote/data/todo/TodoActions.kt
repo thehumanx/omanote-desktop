@@ -18,6 +18,7 @@ import com.iambishistha.omanote.domain.occursOnDateKey
 import com.iambishistha.omanote.domain.parseVirtualOccurrenceId
 import com.iambishistha.omanote.domain.previousOccurrenceOnOrBefore
 import com.iambishistha.omanote.domain.randomId
+import com.iambishistha.omanote.domain.tickedItself
 import com.iambishistha.omanote.domain.toDateKey
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -48,6 +49,9 @@ data class NewTodo(
     val clientKey: String? = null,
     /** The page that owns this todo; deleting the page deletes it too. */
     val pageId: String? = null,
+    /** Set for one made elsewhere (the browser's extension): its own id and time. */
+    val id: String? = null,
+    val createdAt: Long? = null,
 )
 
 data class TodoEdit(
@@ -110,13 +114,13 @@ class TodoActions(
             val folder = resolveFolder(input.folderId, input.folderName)
             val todo = repos.todos.upsert(
                 Todo(
-                    id = randomId(),
+                    id = input.id ?: randomId(),
                     title = input.title,
                     dueDateKey = due,
                     dueTime = input.dueTime?.trim()?.ifEmpty { null },
                     priority = input.priority,
                     status = "open",
-                    createdAt = now,
+                    createdAt = input.createdAt ?: now,
                     createdDateKey = input.createdDateKey,
                     folderId = folder.id,
                     folderName = folder.name,
@@ -167,7 +171,7 @@ class TodoActions(
                 ),
             )
             val doneAt = todo.completedAt
-            if (todo.status == "done" && doneAt != null) {
+            if (todo.status == "done" && doneAt != null && !tickedItself(todo)) {
                 syncDerivedEvent(target, edit.title, null, null, doneAt, deleted = todo.deletedAt != null)
             }
             val diff = buildJsonObject {
@@ -233,7 +237,7 @@ class TodoActions(
             val now = clock.now()
             repos.todos.upsert(todo.copy(deletedAt = null))
             val doneAt = todo.completedAt
-            if (todo.status == "done" && doneAt != null) {
+            if (todo.status == "done" && doneAt != null && !tickedItself(todo)) {
                 syncDerivedEvent(id, todo.title, null, null, doneAt, deleted = false)
             }
             record("edited", id, todo.title, timestamp = now)
@@ -366,6 +370,10 @@ class TodoActions(
             val now = clock.now()
             val next = Instant.ofEpochMilli(now + minutes * 60_000L).atZone(clock.zone)
             repos.todos.upsert(todo.copy(dueDateKey = toDateKey(next.toLocalDate()), dueTime = "%02d:%02d".format(next.hour, next.minute), reminderFiredAt = null))
+            // Being reminded later doesn't move the meeting in Google.
+            for (link in db.calendar().byItem(id).map { it.row }) if (link.fromGoogle && link.deletedAt == null) {
+                repos.calendarLinks.upsert(link.copy(sent = link.sent.copy(date = toDateKey(next.toLocalDate()), time = "%02d:%02d".format(next.hour, next.minute))))
+            }
             val diff = buildJsonObject { put("minutes", JsonPrimitive(minutes)) }
             record("snoozed", id, todo.title, diff = diff.toString(), timestamp = now)
         }
@@ -388,6 +396,9 @@ class TodoActions(
     }
 
     // ------------------------------------------------------------------ shared rules
+
+    /** A meeting that ticked itself when it ended logs no event: nobody did it. */
+    private suspend fun tickedItself(todo: Todo) = db.calendar().byItem(todo.id).any { todo.tickedItself(it.row) }
 
     /** `softDeleteTodo`: hide the row, its completion event, and record a restorable deletion. Call inside a transaction. */
     internal suspend fun softDelete(todo: Todo, timestamp: Long) {

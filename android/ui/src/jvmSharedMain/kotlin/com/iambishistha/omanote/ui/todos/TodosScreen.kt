@@ -1,5 +1,6 @@
 package com.iambishistha.omanote.ui.todos
 
+import com.iambishistha.omanote.ui.components.tagBackgrounds
 import androidx.compose.foundation.lazy.items
 import com.iambishistha.omanote.ui.todo.onFirstLine
 import com.iambishistha.omanote.ui.components.scrollEdgeFade
@@ -104,7 +105,6 @@ fun TodosScreen(
     onCloseFolder: () -> Unit = {},
 ) {
     val state by model.state.collectAsState()
-    val editing by model.editing.collectAsState()
     val prompt by model.recurringDelete.collectAsState()
     var edit by remember { mutableStateOf<FolderEdit?>(null) }
     val onEdit = { e: FolderEdit -> edit = e }
@@ -119,6 +119,14 @@ fun TodosScreen(
     prompt?.let {
         RecurringDeleteDialog(it.title, onThisDay = { model.deleteScope("day") }, onThisAndFuture = { model.deleteScope("future") }, onAll = { model.deleteScope("all") }, onClose = { model.recurringDelete.value = null })
     }
+    TodoEditorHost(model)
+}
+
+/** The open todo's editor, for the screens that open todos from the Todos model (Todos, the week in Events). */
+@Composable
+fun TodoEditorHost(model: TodosModel) {
+    val state by model.state.collectAsState()
+    val editing by model.editing.collectAsState()
     editing?.let { todo ->
         TodoEditorSheet(
             todo = todo,
@@ -195,7 +203,7 @@ private fun FolderGallery(
         menuOf = { todoFolderMenu(model, it, onEdit) },
         expanded = expanded,
         row = { card ->
-            com.iambishistha.omanote.ui.folders.FolderListRow(card.folder.name, card.folder.icon, card.folder.color, card.total, onOpen = { onOpenFolder(card.folder.id) }) {
+            com.iambishistha.omanote.ui.folders.FolderListRow(card.folder.name, card.folder.icon, card.folder.color, onOpen = { onOpenFolder(card.folder.id) }) {
                 com.iambishistha.omanote.ui.folders.TodoProgressBadge(card.done, card.total)
             }
         },
@@ -240,22 +248,25 @@ private fun FolderCardView(model: TodosModel, card: FolderCard, todayKey: String
     val ordered = todoPreviewOrder(card.items, todayKey)
     val rows = ordered.take(CARD_ROWS).map { previewRow(it, card.items, todayKey) }
     val menu = todoFolderMenu(model, card, onEdit)
-    FolderGalleryCard(folder.name, folder.icon, folder.color, card.items.size, menu, onOpen = { onOpenFolder(folder.id) }) {
+    FolderGalleryCard(folder.name, folder.icon, folder.color, menu, onOpen = { onOpenFolder(folder.id) }, badge = { com.iambishistha.omanote.ui.folders.TodoProgressBadge(card.done, card.total) }) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (rows.isEmpty()) Text("No todos yet", color = c.inkFaint, fontSize = 14.sp)
             rows.forEachIndexed { i, row ->
                 if (i > 0) com.iambishistha.omanote.ui.canvas.DottedRule()
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TodoCheckmark(checked = row.checked, onClick = { model.toggleId(row.toggleId) }, modifier = Modifier.size(28.dp).then(onFirstLine(14.sp)))
+                    val firstLine = com.iambishistha.omanote.ui.todo.rememberFirstLine()
+                    TodoCheckmark(checked = row.checked, onClick = { model.toggleId(row.toggleId) }, modifier = Modifier.size(28.dp).then(onFirstLine(14.sp, firstLine)))
                     // The title as rows show it: a [label](url) link reads as its label, not markup.
+                    val titleTags = com.iambishistha.omanote.ui.components.rememberTagLayout()
                     Text(
                         com.iambishistha.omanote.ui.components.richTextAnnotated(row.todo.title),
-                        Modifier.weight(1f).alignBy(androidx.compose.ui.layout.FirstBaseline),
+                        Modifier.weight(1f).alignBy(androidx.compose.ui.layout.FirstBaseline).tagBackgrounds(titleTags),
                         color = if (row.checked) c.inkFaint else c.ink,
                         fontSize = 14.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         textDecoration = if (row.checked) TextDecoration.LineThrough else null,
+                        onTextLayout = { firstLine.onTextLayout(it); titleTags.onLayout(it) },
                     )
                     if (row.chip.isNotEmpty()) Text(row.chip, Modifier.alignBy(androidx.compose.ui.layout.FirstBaseline), color = c.inkFaint, fontSize = 12.sp)
                 }
@@ -380,6 +391,19 @@ private fun EmptyBlock(title: String, description: String, action: String?, onAc
 
 /** A Todos folder lifted over another screen (the canvas): its card, holding its todos. */
 @Composable
+fun TodoFolderPanel(model: TodosModel, folderId: String, toasts: ToastQueue, onAddTodo: (String) -> Unit, onClose: () -> Unit) {
+    val state by model.state.collectAsState()
+    var edit by remember { mutableStateOf<FolderEdit?>(null) }
+    TodoFolderDialogs(model, edit, onDone = { edit = null }, onDeleted = { onClose() })
+    val card = state.cards.firstOrNull { it.folder.id == folderId } ?: return
+    com.iambishistha.omanote.ui.folders.FolderPanel(
+        card.folder.name, card.folder.icon, card.folder.color, todoFolderMenu(model, card, { edit = it }, pin = false), onClose,
+        badge = { com.iambishistha.omanote.ui.folders.TodoProgressBadge(card.done, card.total) },
+    ) { m -> FolderContents(model, card, state.todayKey, toasts, onAddTodo, m) }
+}
+
+/** A Todos folder lifted over another screen (the canvas), when the window has no room for the panel. */
+@Composable
 fun TodoFolderLifted(model: TodosModel, folderId: String, toasts: ToastQueue, onAddTodo: (String) -> Unit, lifted: com.iambishistha.omanote.ui.folders.LiftedFolder) {
     val state by model.state.collectAsState()
     var edit by remember { mutableStateOf<FolderEdit?>(null) }
@@ -388,6 +412,6 @@ fun TodoFolderLifted(model: TodosModel, folderId: String, toasts: ToastQueue, on
     val card = state.cards.firstOrNull { it.folder.id == folderId } ?: return
     val slot = com.iambishistha.omanote.ui.folders.OpenFolderSlot(lifted.open, { m -> FolderContents(model, card, state.todayKey, toasts, onAddTodo, m) }, lifted.close, lifted.room, lifted.lift)
     androidx.compose.runtime.CompositionLocalProvider(com.iambishistha.omanote.ui.folders.LocalOpenFolder provides slot) {
-        FolderGalleryCard(card.folder.name, card.folder.icon, card.folder.color, card.items.size, todoFolderMenu(model, card, { edit = it }, pin = false), onOpen = {}) {}
+        FolderGalleryCard(card.folder.name, card.folder.icon, card.folder.color, todoFolderMenu(model, card, { edit = it }, pin = false), onOpen = {}, badge = { com.iambishistha.omanote.ui.folders.TodoProgressBadge(card.done, card.total) }) {}
     }
 }

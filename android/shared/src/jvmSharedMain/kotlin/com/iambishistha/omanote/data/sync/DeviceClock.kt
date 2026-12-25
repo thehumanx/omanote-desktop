@@ -69,6 +69,8 @@ class DeviceClock internal constructor(private val db: OmanoteDb) {
         "bookmark_categories" -> unstampedBookmarkCategories()
         "bookmarks" -> unstampedBookmarks()
         "events" -> unstampedEvents()
+        "files" -> unstampedFiles()
+        "calendar_links" -> unstampedCalendarLinks()
         "history" -> unstampedHistory()
         else -> error("Not a synced kind: $kind")
     }

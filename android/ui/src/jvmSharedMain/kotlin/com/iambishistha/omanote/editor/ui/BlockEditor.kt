@@ -1,5 +1,7 @@
 package com.iambishistha.omanote.editor.ui
 
+import com.iambishistha.omanote.ui.theme.placeholder
+import androidx.compose.ui.layout.boundsInWindow
 import com.iambishistha.omanote.editor.model.IMAGE_MIN_WIDTH
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.ime
@@ -63,6 +65,32 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.iambishistha.omanote.editor.model.Block
+import com.iambishistha.omanote.editor.model.BlockRange
+import com.iambishistha.omanote.editor.model.deleteRange
+import com.iambishistha.omanote.editor.model.isEmpty
+import com.iambishistha.omanote.editor.model.marksAcross
+import com.iambishistha.omanote.editor.model.ordered
+import com.iambishistha.omanote.editor.model.rangeText
+import com.iambishistha.omanote.editor.model.replaceRange
+import com.iambishistha.omanote.editor.model.segments
+import com.iambishistha.omanote.editor.model.selectAllRange
+import com.iambishistha.omanote.editor.model.toggleMarkAcross
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.pointer.isShiftPressed as pointerShift
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.AnnotatedString
 import com.iambishistha.omanote.editor.model.Caret
 import com.iambishistha.omanote.editor.model.EditorState
 import com.iambishistha.omanote.editor.model.RichText
@@ -126,6 +154,8 @@ fun BlockEditor(
     focusHandle: ((() -> Boolean) -> Unit)? = null,
     /** Which block has the cursor and what's selected (null: none), for a page's keyboard bar. */
     onFocus: ((EditorFocus?) -> Unit)? = null,
+    /** A link pasted into the empty document (the composer: it becomes a bookmark). Null: pasted as text. */
+    onLinkIntoEmpty: ((String) -> Unit)? = null,
 ) {
     val current by rememberUpdatedState(state)
     // The image tapped to edit (its size handle and delete); typing anywhere puts it down.
@@ -138,6 +168,53 @@ fun BlockEditor(
     var focusedId by remember { mutableStateOf<String?>(null) }
     var selections by remember { mutableStateOf(mapOf<String, TextRange>()) }
     var slash by remember { mutableStateOf<Pair<String, String>?>(null) }
+    // A selection across blocks (Ctrl+A, a mouse drag over several lines); null while the
+    // selection, if any, is inside one field. Dropped once it no longer fits the document.
+    var range by remember { mutableStateOf<BlockRange?>(null) }
+    val liveRange = range?.takeIf { !state.isEmpty(it) }
+    val rangeParts = liveRange?.let { r -> state.segments(r).associate { it.blockId to TextRange(it.start, it.end) } }.orEmpty()
+    // Where each field's text is, to find the block and letter under the mouse during a drag.
+    val geometry = remember { mutableMapOf<String, FieldGeometry>() }
+    val area = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+    val outer = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+    // A mouse button held in the text: the floating toolbar waits for the drag to end.
+    var mouseDown by remember { mutableStateOf(false) }
+    // A drag's start (in the blocks column, so it stays on its letter as the list scrolls) and
+    // where the mouse is now (in the window, where it stays put while the list moves under it).
+    val drag = remember { arrayOfNulls<Offset>(2) }
+    // The text a link is being asked for (its dialog takes the keyboard, which puts the toolbar away).
+    var linkFor by remember { mutableStateOf<BlockRange?>(null) }
+    androidx.compose.runtime.SideEffect { geometry.keys.retainAll(state.blocks.mapTo(HashSet()) { it.id }) }
+
+    /** The block and offset under [pos] (in the blocks column): the nearest line when it's between or past them. */
+    fun hit(pos: Offset): Caret? {
+        val column = area[0]?.takeIf { it.isAttached } ?: return null
+        var best: Pair<Float, Caret>? = null
+        for (block in current.blocks) {
+            val g = geometry[block.id] ?: continue
+            val coords = g.coords?.takeIf { it.isAttached } ?: continue
+            val layout = g.layout ?: continue
+            val text = block.richText?.text ?: (block as? Block.CodeBlock)?.code ?: continue
+            val local = coords.localPositionOf(column, pos)
+            val height = coords.size.height.toFloat()
+            val distance = when {
+                local.y < 0f -> -local.y
+                local.y > height -> local.y - height
+                else -> 0f
+            }
+            if (best != null && distance >= best.first) continue
+            // Above a line: its start; below it: its end; on it: the letter under the mouse.
+            val offset = when {
+                local.y < 0f -> 0
+                local.y > height -> text.length
+                else -> layout.getOffsetForPosition(local) - 1
+            }
+            best = distance to Caret(block.id, offset.coerceIn(0, text.length))
+            if (distance == 0f) break
+        }
+        return best?.second
+    }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val numbers = listNumbers(state.blocks)
     val ink = MaterialTheme.colorScheme.onSurface
     // The app's font and the same size and lines as a note being read (NoteText).
@@ -145,6 +222,23 @@ fun BlockEditor(
 
     fun eventsFor(block: Block, raw: () -> String) = FieldEvents(
         onEdit = { newRaw, sel ->
+            val across = range?.takeIf { !current.isEmpty(it) }
+            if (across != null) {
+                // Typed or pasted over a selection that crosses blocks: only what came in counts,
+                // whatever the field itself had selected.
+                val (from, to) = RichText(raw()).changedRange(newRaw)
+                range = null
+                slash = null
+                onStateChange(current.replaceRange(across, newRaw.substring(from, to), keepId = block.id))
+                return@FieldEvents
+            }
+            val intoEmpty = onLinkIntoEmpty?.takeIf { current.blocks.size == 1 && block is Block.Paragraph && block.text.text.isEmpty() && sel.collapsed }
+            val emptyLink = intoEmpty?.let { pastedLink(newRaw) }
+            if (intoEmpty != null && emptyLink != null) {
+                slash = null
+                intoEmpty(emptyLink)
+                return@FieldEvents
+            }
             val pastedUrl = if (current.schema == Schema.PAGE && block is Block.Paragraph && block.text.text.isEmpty() && sel.collapsed) pastedLink(newRaw) else null
             if (pastedUrl != null) {
                 slash = null
@@ -168,19 +262,110 @@ fun BlockEditor(
         },
         onEnter = { without, at ->
             slash = null
-            onStateChange(current.editText(block.id, without).splitAt(Caret(block.id, at)))
+            val across = range?.takeIf { !current.isEmpty(it) }
+            range = null
+            if (across != null) {
+                val cut = current.deleteRange(across, keepId = block.id)
+                onStateChange(cut.caret?.let { cut.splitAt(it) } ?: cut)
+            } else {
+                onStateChange(current.editText(block.id, without).splitAt(Caret(block.id, at)))
+            }
         },
         onMergeBackward = {
             slash = null
-            onStateChange(current.mergeBackward(block.id))
+            val across = range?.takeIf { !current.isEmpty(it) }
+            range = null
+            onStateChange(if (across != null) current.deleteRange(across, keepId = block.id) else current.mergeBackward(block.id))
         },
         onTab = { shift -> onStateChange(if (shift) current.outdent(block.id) else current.indent(block.id)) },
         onFocus = { focused ->
-            if (focused) focusedId = block.id else if (focusedId == block.id) focusedId = null
+            // The keyboard leaving the line it was on puts a cross-line selection down.
+            if (focused) focusedId = block.id else if (focusedId == block.id) { focusedId = null; range = null }
         },
     )
 
-    Column(if (scrollable) modifier.imePadding() else modifier) {
+    /** Where Shift and [key] take a selection's end at [from]: a letter along, or a line up or down. */
+    fun step(from: Caret, key: Key): Caret? {
+        val blocks = current.blocks
+        val i = blocks.indexOfFirst { it.id == from.blockId }.takeIf { it >= 0 } ?: return null
+        val len = blocks[i].richText?.text?.length ?: (blocks[i] as? Block.CodeBlock)?.code?.length ?: 0
+        fun lenOf(b: Block) = b.richText?.text?.length ?: (b as? Block.CodeBlock)?.code?.length ?: 0
+        return when (key) {
+            Key.DirectionRight -> if (from.offset < len) Caret(from.blockId, from.offset + 1) else blocks.getOrNull(i + 1)?.let { Caret(it.id, 0) }
+            Key.DirectionLeft -> if (from.offset > 0) Caret(from.blockId, from.offset - 1) else blocks.getOrNull(i - 1)?.let { Caret(it.id, lenOf(it)) }
+            else -> {
+                // A line up or down from where the selection ends, at the same left edge.
+                val g = geometry[from.blockId] ?: return null
+                val coords = g.coords?.takeIf { it.isAttached } ?: return null
+                val layout = g.layout ?: return null
+                val column = area[0]?.takeIf { it.isAttached } ?: return null
+                val rect = layout.getCursorRect((from.offset + 1).coerceIn(0, layout.layoutInput.text.length))
+                val line = rect.bottom - rect.top
+                val y = if (key == Key.DirectionDown) rect.bottom + line * 0.6f else rect.top - line * 0.6f
+                val target = column.localPositionOf(coords, Offset(rect.left, y))
+                val hitAt = hit(target) ?: return null
+                // Past the first or last line: the document's start or end.
+                when {
+                    hitAt != from -> hitAt
+                    key == Key.DirectionDown -> blocks.last().let { Caret(it.id, lenOf(it)) }
+                    else -> Caret(blocks.first().id, 0)
+                }.takeIf { it != from }
+            }
+        }
+    }
+
+    // Keys for a selection across blocks. Seen before the focused field's own handling, which
+    // only knows its own line.
+    val rangeKeys = Modifier.onPreviewKeyEvent { e ->
+        if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+        val cmd = e.isCtrlPressed || e.isMetaPressed
+        if (cmd && e.key == Key.A) {
+            // The whole document, not just the line with the cursor. One line: the field does it.
+            val all = current.selectAllRange() ?: return@onPreviewKeyEvent false
+            if (all.anchor.blockId == all.focus.blockId) { range = null; return@onPreviewKeyEvent false }
+            range = all
+            slash = null
+            return@onPreviewKeyEvent true
+        }
+        // Shift and an arrow: past the line's edge, the selection carries on into the next line.
+        if (e.isShiftPressed && !cmd && e.key in STEP_KEYS) {
+            val anchor = range?.anchor ?: focusedId?.let { id -> selections[id]?.let { Caret(id, it.start) } } ?: return@onPreviewKeyEvent false
+            val from = range?.focus ?: focusedId?.let { id -> selections[id]?.let { Caret(id, it.end) } } ?: return@onPreviewKeyEvent false
+            val to = step(from, e.key) ?: return@onPreviewKeyEvent (range != null)
+            // Still inside the one line, with no selection across: the field moves it itself.
+            if (range == null && to.blockId == from.blockId) return@onPreviewKeyEvent false
+            // Back to where it started: just the cursor again.
+            range = if (to == anchor) null else BlockRange(anchor, to)
+            if (range == null) onStateChange(current.withCaret(to))
+            slash = null
+            return@onPreviewKeyEvent true
+        }
+        val across = range?.takeIf { !current.isEmpty(it) } ?: return@onPreviewKeyEvent false
+        val keep = focusedId
+        when {
+            cmd && (e.key == Key.C || e.key == Key.Insert) -> { clipboard.setText(AnnotatedString(current.rangeText(across))); true }
+            cmd && e.key == Key.X -> {
+                clipboard.setText(AnnotatedString(current.rangeText(across)))
+                range = null
+                onStateChange(current.deleteRange(across, keepId = keep)); true
+            }
+            e.key == Key.Backspace || e.key == Key.Delete -> {
+                range = null
+                onStateChange(current.deleteRange(across, keepId = keep)); true
+            }
+            e.key == Key.Escape -> { range = null; true }
+            e.key in COLLAPSE_KEYS && !e.isShiftPressed -> {
+                // Off the selection to the side the arrow points, as in a browser.
+                val (start, end) = current.ordered(across) ?: return@onPreviewKeyEvent false
+                range = null
+                onStateChange(current.withCaret(if (e.key == Key.DirectionLeft || e.key == Key.DirectionUp) start else end)); true
+            }
+            e.key in COLLAPSE_KEYS || e.key == Key.Tab -> { range = null; false }
+            else -> false
+        }
+    }
+
+    Column((if (scrollable) modifier.imePadding() else modifier).then(rangeKeys).onGloballyPositioned { outer[0] = it }) {
         // Keep the line being typed on screen when the keyboard, toolbar or slash menu shrinks the view.
         // The keyboard too: inside an open folder's list the editor doesn't scroll itself, so as the
         // keyboard rises (and the list shrinks above it) the line is brought back into view.
@@ -188,11 +373,74 @@ fun BlockEditor(
         LaunchedEffect(viewportHeight, slash, focusedId, state.caret, keyboard) {
             focusedId?.let { bringers[it]?.bringIntoView() }
         }
+        // A drag held past the top or bottom of what shows (a note in a folder's list, a long page):
+        // the list scrolls that way, a step every frame or so, and the selection follows.
+        LaunchedEffect(mouseDown) {
+            while (mouseDown) {
+                kotlinx.coroutines.delay(32)
+                val column = area[0]?.takeIf { it.isAttached } ?: continue
+                val from = drag[0] ?: continue
+                val pointer = drag[1] ?: continue
+                val at = column.windowToLocal(pointer)
+                val shown = column.boundsInWindow()
+                val y = pointer.y
+                val step = when {
+                    y > shown.bottom - 8f -> 24f
+                    y < shown.top + 8f -> -24f
+                    else -> continue
+                }
+                val target = hit(at.copy(y = at.y + step)) ?: continue
+                val g = geometry[target.blockId]?.coords?.takeIf { it.isAttached } ?: continue
+                val local = g.localPositionOf(column, at.copy(y = at.y + step))
+                bringers[target.blockId]?.bringIntoView(androidx.compose.ui.geometry.Rect(0f, local.y - 4f, 1f, local.y + 28f))
+                val anchor = hit(from)
+                if (anchor != null && anchor.blockId != target.blockId) range = BlockRange(anchor, target)
+            }
+        }
         Column(
             Modifier
                 .then(if (scrollable) Modifier.weight(1f) else Modifier)
                 .fillMaxWidth()
                 .onSizeChanged { viewportHeight = it.height }
+                // A mouse drag that leaves the line it started on selects across lines, as in a
+                // browser. Only watched, never consumed: inside one line the field selects itself.
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        var press: Offset? = null
+                        while (true) {
+                            val e = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = e.changes.firstOrNull() ?: continue
+                            if (change.type != PointerType.Mouse) continue
+                            when (e.type) {
+                                PointerEventType.Press -> if (e.buttons.isPrimaryPressed) {
+                                    // Shift+click in another line: the selection runs from the cursor to there.
+                                    val anchor = range?.anchor ?: focusedId?.let { id -> selections[id]?.let { Caret(id, it.start) } }
+                                    val target = if (e.keyboardModifiers.pointerShift && anchor != null) hit(change.position) else null
+                                    if (anchor != null && target != null && target.blockId != anchor.blockId) {
+                                        change.consume()
+                                        range = BlockRange(anchor, target)
+                                        continue
+                                    }
+                                    press = change.position
+                                    mouseDown = true
+                                    range = null
+                                }
+                                PointerEventType.Move -> {
+                                    val from = press
+                                    drag[0] = from
+                                    drag[1] = area[0]?.takeIf { it.isAttached }?.localToWindow(change.position)
+                                    if (from != null && e.buttons.isPrimaryPressed) {
+                                        val anchor = hit(from)
+                                        val focus = hit(change.position)
+                                        range = if (anchor != null && focus != null && anchor.blockId != focus.blockId) BlockRange(anchor, focus) else null
+                                    }
+                                }
+                                PointerEventType.Release -> { press = null; mouseDown = false; drag[0] = null; drag[1] = null }
+                            }
+                        }
+                    }
+                }
+                .onGloballyPositioned { area[0] = it }
                 .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                 .padding(contentPadding),
         ) {
@@ -230,6 +478,9 @@ fun BlockEditor(
                             focusRequester = requester,
                             textStyle = body.copy(fontFamily = FontFamily.Monospace, fontSize = 14.sp),
                             events = eventsFor(block) { block.code },
+                            rangePart = rangeParts[block.id],
+                            inRange = liveRange != null,
+                            geometry = geometry.getOrPut(block.id) { FieldGeometry() },
                             modifier = rowModifier.background(com.iambishistha.omanote.ui.theme.Omanote.colors.surfaceMuted, RoundedCornerShape(8.dp)).padding(12.dp),
                         )
                         else -> {
@@ -257,7 +508,7 @@ fun BlockEditor(
                                 if (block is Block.TodoBlock) ChecklistBox(todoDone, enabled = todo != null) { todo?.let { host?.toggle(it) } }
                                 Box(Modifier.weight(1f)) {
                                     if (placeholder != null && state.blocks.size == 1 && rich.text.isEmpty()) {
-                                        Text(placeholder, style = style.copy(color = ink.copy(alpha = 0.4f)))
+                                        Text(placeholder, style = style.copy(color = com.iambishistha.omanote.ui.theme.Omanote.colors.placeholder))
                                     }
                                     BlockField(
                                         blockId = block.id,
@@ -268,6 +519,9 @@ fun BlockEditor(
                                         textStyle = if (todoDone) style.copy(textDecoration = TextDecoration.LineThrough, color = ink.copy(alpha = 0.5f)) else style,
                                         events = eventsFor(block) { rich.text },
                                         modifier = Modifier.fillMaxWidth(),
+                                        rangePart = rangeParts[block.id],
+                                        inRange = liveRange != null,
+                                        geometry = geometry.getOrPut(block.id) { FieldGeometry() },
                                     )
                                 }
                             }
@@ -300,27 +554,62 @@ fun BlockEditor(
         val sel = focused?.let { selections[it.id] } ?: TextRange(0)
         val reported = focused?.let { EditorFocus(it.id, sel) }
         androidx.compose.runtime.SideEffect { onFocus?.invoke(reported) }
-        // A note's bar, only while text is selected (a page has its keyboard bar instead, drawn by
-        // the page above the keyboard). Selecting words is how a note reaches bold, links and the rest.
-        if (state.schema == Schema.NOTE && focused != null && focusedText != null && !sel.collapsed) {
-            MarkToolbar(
-                schema = state.schema,
-                active = focusedText.marksAt(sel.min, sel.max),
-                onToggle = { type, href ->
-                    if (!sel.collapsed) {
-                        val mark = if (type == "link") {
-                            PmMark("link", href?.let { JsonObject(mapOf("href" to JsonPrimitive(it))) })
-                        } else {
-                            PmMark(type)
-                        }
-                        onStateChange(current.toggleMark(focused.id, sel.min, sel.max, mark))
-                    }
-                },
-            )
+        // The mark buttons, only while text is selected (on a phone a page has its keyboard bar instead,
+        // drawn by the page). Selecting words is how a note reaches bold, links and the rest.
+        val target: BlockRange? = liveRange ?: if (focused != null && focusedText != null && !sel.collapsed) {
+            BlockRange(Caret(focused.id, sel.min), Caret(focused.id, sel.max))
+        } else {
+            null
+        }
+        // A page on a computer too: it has no keyboard bar there.
+        if ((state.schema == Schema.NOTE || com.iambishistha.omanote.platform.isDesktop) && target != null && linkFor == null) {
+            val active = state.marksAcross(target)
+            val toggle = { type: String -> onStateChange(current.toggleMarkAcross(target, PmMark(type))) }
+            if (com.iambishistha.omanote.platform.isDesktop) {
+                // Over the selection, as Notion's; it waits for the mouse to let go.
+                val box = selectionBox(target, state, geometry, outer[0])
+                if (!mouseDown && box != null) FloatingMarkToolbar(state.schema, active, box, onToggle = toggle, onAskLink = { linkFor = target })
+            } else {
+                MarkToolbar(state.schema, active, onToggle = toggle, onAskLink = { linkFor = target })
+            }
+        }
+    }
+    linkFor?.let { at ->
+        LinkDialog { url ->
+            linkFor = null
+            val end = current.ordered(at)?.second
+            val linked = if (url != null) current.toggleMarkAcross(at, PmMark("link", JsonObject(mapOf("href" to JsonPrimitive(url))))) else current
+            // Back to the text, just after what was linked.
+            onStateChange(if (end != null) linked.withCaret(end) else linked)
         }
     }
 }
 
+
+/**
+ * The first line of [range]'s text, in [into]'s pixels: where the floating toolbar sits. Null
+ * while a field it needs isn't laid out.
+ */
+private fun selectionBox(range: BlockRange, state: EditorState, geometry: Map<String, FieldGeometry>, into: androidx.compose.ui.layout.LayoutCoordinates?): androidx.compose.ui.unit.IntRect? {
+    val parent = into?.takeIf { it.isAttached } ?: return null
+    val (start, end) = state.ordered(range) ?: return null
+    val g = geometry[start.blockId] ?: return null
+    val coords = g.coords?.takeIf { it.isAttached } ?: return null
+    val layout = g.layout ?: return null
+    // Field offsets lead with the sentinel.
+    val textLength = layout.layoutInput.text.length
+    val from = (start.offset + 1).coerceAtMost(textLength)
+    val line = layout.getLineForOffset(from)
+    val left = layout.getHorizontalPosition(from, usePrimaryDirection = true)
+    val to = (end.offset + 1).coerceAtMost(textLength)
+    val right = if (end.blockId == start.blockId && layout.getLineForOffset(to) == line) layout.getHorizontalPosition(to, usePrimaryDirection = true) else layout.getLineRight(line)
+    val topLeft = parent.localPositionOf(coords, Offset(minOf(left, right), layout.getLineTop(line)))
+    val bottomRight = parent.localPositionOf(coords, Offset(maxOf(left, right), layout.getLineBottom(line)))
+    return androidx.compose.ui.unit.IntRect(topLeft.x.toInt(), topLeft.y.toInt(), bottomRight.x.toInt(), bottomRight.y.toInt())
+}
+
+private val STEP_KEYS = setOf(Key.DirectionLeft, Key.DirectionRight, Key.DirectionUp, Key.DirectionDown)
+private val COLLAPSE_KEYS = setOf(Key.DirectionLeft, Key.DirectionRight, Key.DirectionUp, Key.DirectionDown, Key.MoveHome, Key.MoveEnd)
 
 /** The block with the cursor in a [BlockEditor], and its selection (collapsed: just a cursor). */
 data class EditorFocus(val blockId: String, val selection: TextRange)

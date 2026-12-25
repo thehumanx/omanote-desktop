@@ -16,6 +16,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
  */
 class HeadingActionsSlot {
     val byScreen = mutableStateMapOf<Any, @Composable () -> Unit>()
+    /** What stands right after the title (the week's ‹ Today ›), for the few screens that have it. */
+    val afterTitle = mutableStateMapOf<Any, @Composable () -> Unit>()
 }
 
 val LocalHeadingActions = staticCompositionLocalOf<HeadingActionsSlot?> { null }
@@ -29,8 +31,15 @@ val LocalScreenKey = staticCompositionLocalOf<Any> { Unit }
  * controls in its own row instead.
  */
 @Composable
-fun HeadingActions(content: @Composable () -> Unit): Boolean {
-    val slot = LocalHeadingActions.current ?: return false
+fun HeadingActions(content: @Composable () -> Unit): Boolean = intoHeading(content) { it.byScreen }
+
+/** Puts [content] right after the heading's title; gone when the caller stops composing it. */
+@Composable
+fun AfterHeading(content: @Composable () -> Unit): Boolean = intoHeading(content) { it.afterTitle }
+
+@Composable
+private fun intoHeading(content: @Composable () -> Unit, place: (HeadingActionsSlot) -> MutableMap<Any, @Composable () -> Unit>): Boolean {
+    val slot = place(LocalHeadingActions.current ?: return false)
     val screen = LocalScreenKey.current
     // Handed over after every composition of the screen, so the heading redraws with the screen's
     // latest state (a value read here, like the view mode).
@@ -40,10 +49,10 @@ fun HeadingActions(content: @Composable () -> Unit): Boolean {
         // body in place, so handing over [content] itself looks like no change to the heading.
         val mine: @Composable () -> Unit = { content() }
         owner[0] = mine
-        slot.byScreen[screen] = mine
+        slot[screen] = mine
     }
     DisposableEffect(slot, screen) {
-        onDispose { if (slot.byScreen[screen] === owner[0]) slot.byScreen.remove(screen) }
+        onDispose { if (slot[screen] === owner[0]) slot.remove(screen) }
     }
     return true
 }

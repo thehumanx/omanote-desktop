@@ -33,14 +33,14 @@ import com.iambishistha.omanote.ui.theme.Radius
 /** One line of the canvas's "Reminders" card: a lead in ink, the rest muted, and what tapping it does. */
 data class Notice(val lead: String, val rest: String, val onClick: () -> Unit)
 
-/** CanvasSystemNotice: a "Reminders" header (not "Updates", which is What's new) and a card with the notice. */
+/** CanvasSystemNotice: a "Reminders" header (or another [title]) (not "Updates", which is What's new) and a card with the notice. */
 @Composable
-fun SystemNotice(notices: List<Notice>) {
+fun SystemNotice(notices: List<Notice>, title: String = "REMINDERS") {
     if (notices.isEmpty()) return
     val c = Omanote.colors
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("REMINDERS", color = c.inkFaint, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+            Text(title, color = c.inkFaint, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
             Box(Modifier.weight(1f).height(1.dp).background(c.line))
         }
         Column(

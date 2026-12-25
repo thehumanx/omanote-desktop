@@ -26,6 +26,7 @@ import com.iambishistha.omanote.domain.EventEntry
 import com.iambishistha.omanote.domain.formatTimeLabel
 import com.iambishistha.omanote.ui.components.LocalClock
 import com.iambishistha.omanote.ui.components.hashtagAnnotated
+import com.iambishistha.omanote.ui.components.tagBackgrounds
 import com.iambishistha.omanote.ui.theme.Omanote
 import com.iambishistha.omanote.ui.theme.Radius
 import java.time.Instant
@@ -41,8 +42,10 @@ fun EventRow(event: EventEntry) {
     Column(Modifier.fillMaxWidth().testTag("event-row").padding(vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         // The icon sits where a todo's checkmark does, on the label's first line.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            com.iambishistha.omanote.ui.todo.RowGlyph(com.iambishistha.omanote.ui.icons.Phosphor.Clock, onFirstLine(16.sp))
-            Text(hashtagAnnotated(event.label), Modifier.weight(1f).alignBy(androidx.compose.ui.layout.FirstBaseline), color = c.ink, fontSize = 16.sp, lineHeight = 24.sp)
+            val firstLine = com.iambishistha.omanote.ui.todo.rememberFirstLine()
+            com.iambishistha.omanote.ui.todo.RowGlyph(com.iambishistha.omanote.ui.icons.Phosphor.Clock, onFirstLine(16.sp, firstLine))
+            val labelTags = com.iambishistha.omanote.ui.components.rememberTagLayout()
+            Text(hashtagAnnotated(event.label), Modifier.weight(1f).alignBy(androidx.compose.ui.layout.FirstBaseline).tagBackgrounds(labelTags), color = c.ink, fontSize = 16.sp, lineHeight = 24.sp, onTextLayout = { firstLine.onTextLayout(it); labelTags.onLayout(it) })
             Text(formatTimeLabel(hhmm(event.loggedAt, LocalClock.current.zone)), Modifier.alignBy(androidx.compose.ui.layout.FirstBaseline).padding(start = 8.dp), color = c.inkFaint, fontSize = 12.sp)
         }
         event.notes?.takeIf { it.isNotBlank() }?.let { Text(it, Modifier.padding(start = 30.dp), color = c.inkMuted, fontSize = 14.sp, lineHeight = 28.sp) }

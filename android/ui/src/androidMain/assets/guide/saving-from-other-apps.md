@@ -13,8 +13,11 @@ A short message confirms it was saved.
 
 - **A link becomes a bookmark,** filed in a folder named after the app it came from: Instagram, YouTube, TikTok, X, Reddit, Spotify and others. Links from anywhere else go to **Saved**.
 - **Text becomes a note.**
+- **Photos, videos and other files go to your computer,** if you've paired it. See **Sending files**.
 
-Both land on today's canvas, and in Bookmarks or Notes.
+They all land on today's canvas, and in Bookmarks, Notes or Files.
+
+On a computer, save from your browser instead: see **omanote on your computer**.
 
 ## Can't see omanote in the Share list?
 

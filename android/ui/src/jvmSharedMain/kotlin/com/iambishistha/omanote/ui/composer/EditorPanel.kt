@@ -49,7 +49,6 @@ fun EditorPanel(
         onDismiss = onDismiss,
         onSave = { onSave?.invoke() },
         canSave = onSave != null && canSave,
-        onNewPage = null,
         header = { if (onDelete != null) DeleteButton(onDelete) },
         tab = { ComposerFolderTab(folder, picking, fixed = folders == null) { picking = !picking } },
         border = if (folders == null) null else folderCardBorder(folder),

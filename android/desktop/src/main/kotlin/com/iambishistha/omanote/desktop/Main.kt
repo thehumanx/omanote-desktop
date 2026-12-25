@@ -1,5 +1,6 @@
 package com.iambishistha.omanote.desktop
 
+import androidx.compose.ui.layout.layout
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -27,18 +28,19 @@ import com.iambishistha.omanote.ui.settings.ReminderStatus
 import java.io.File
 import kotlinx.coroutines.launch
 
-/** Opens [uri] with the system: the default browser, the mail app. */
+/**
+ * Opens [uri] with the system: the default browser, the mail app. Off the window's thread: Java's
+ * own launcher (gnome_url_show on Linux) waits on the browser and can hang, which froze omanote
+ * after Open in browser (2026-12-22). On Linux, xdg-open first: it starts and returns.
+ */
 fun openWithSystem(uri: String) {
-    runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(uri)) }
-        .onFailure {
-            val os = System.getProperty("os.name").orEmpty()
-            val opener = when {
-                os.startsWith("Mac", ignoreCase = true) -> "open"
-                os.startsWith("Windows", ignoreCase = true) -> null
-                else -> "xdg-open"
-            }
-            if (opener != null) runCatching { ProcessBuilder(opener, uri).start() }
-        }
+    Thread({
+        val os = System.getProperty("os.name").orEmpty()
+        val linux = !os.startsWith("Mac", ignoreCase = true) && !os.startsWith("Windows", ignoreCase = true)
+        if (linux && runCatching { ProcessBuilder("xdg-open", uri).start() }.isSuccess) return@Thread
+        runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(uri)) }
+            .onFailure { if (os.startsWith("Mac", ignoreCase = true)) runCatching { ProcessBuilder("open", uri).start() } }
+    }, "open-with-system").apply { isDaemon = true; start() }
 }
 
 /**
@@ -94,6 +96,14 @@ suspend fun shutdown(graph: AppGraph) {
     graph.container.db.close()
 }
 
+/** Adds what the browser's extension left in [dir]'s inbox, with each new bookmark's title and picture fetched. */
+private fun inboxWatcher(graph: AppGraph, dir: File) = com.iambishistha.omanote.desktop.inbox.InboxWatcher(
+    com.iambishistha.omanote.data.inbox.Inbox(dir), graph.repos, graph.container.scope,
+    com.iambishistha.omanote.data.inbox.InboxActions(graph.container.db, graph.noteActions, graph.todoActions, graph.bookmarkActions)::add,
+    onBookmark = { graph.linkPreviews.fillBookmark(it) },
+    onUnread = { graph.toasts.show("A save from your browser couldn't be read. It's kept in omanote's inbox folder.") },
+)
+
 /** Whether this desktop can show notifications (on Linux, libnotify's notify-send is installed). */
 private val canNotify: Boolean by lazy {
     com.iambishistha.omanote.desktop.reminders.notificationsAvailable(System.getProperty("os.name").orEmpty(), System.getenv("PATH").orEmpty())
@@ -126,7 +136,9 @@ private fun startTrainingWatchdog() = Thread({
     Runtime.getRuntime().halt(0)
 }, "training-watchdog").apply { isDaemon = true; start() }
 
-fun main() {
+fun main(args: Array<String>) {
+    // Before anything else: started by a browser with something to save, omanote only takes that and ends.
+    if (com.iambishistha.omanote.desktop.inbox.startedByBrowser(args)) com.iambishistha.omanote.desktop.inbox.helperMain()
     if (trainingRun) startTrainingWatchdog()
     // First of all: the system's C++ library before the database's (NativeLoadOrder.kt).
     com.iambishistha.omanote.desktop.perf.PerfMonitor.boot("main")
@@ -148,6 +160,7 @@ fun main() {
     val dir = if (trainingRun) java.nio.file.Files.createTempDirectory("omanote-training").toFile() else defaultDataDir()
     com.iambishistha.omanote.platform.RemoteImages.cache = com.iambishistha.omanote.platform.RemoteImageCache(java.io.File(dir, "image-cache"))
     val graph = desktopGraph(dir)
+    tellOfLastCrash(dir, graph.toasts)
     com.iambishistha.omanote.desktop.perf.PerfMonitor.boot("graph")
     if (trainingRun) System.err.println("omanote training run: graph")
     // Debug only (OMANOTE_PERF=1): the performance overlay and its log; and with OMANOTE_PERF_SEED, a heavy made-up day.
@@ -155,7 +168,10 @@ fun main() {
     com.iambishistha.omanote.desktop.perf.seedForBenchmark(graph)
     if (trainingRun) com.iambishistha.omanote.desktop.perf.seedDay(graph, 30)
     // Sync runs while the window is open (spec "Sync runs").
-    if (!trainingRun) graph.sync.start()
+    if (!trainingRun) { graph.sync.start(); graph.startCalendar() }
+    // What the browser's extension saved, now and while omanote is open.
+    val inbox = if (trainingRun) null else inboxWatcher(graph, dir).also { it.start() }
+    if (!trainingRun) com.iambishistha.omanote.desktop.inbox.signUpInstalledOmanote(dir)
     com.iambishistha.omanote.desktop.perf.PerfMonitor.boot("sync-start")
     val scale = extraUiScale()
     // An update that installs closes omanote the normal way (below), so the database closes cleanly.
@@ -180,7 +196,11 @@ fun main() {
     // Debug only: the overlay's F6 opens a local page in the link panel (no network).
     if (com.iambishistha.omanote.desktop.perf.PerfMonitor.enabled) {
         val page = File(dir, "perf-link.html").apply { writeText("<!doctype html><title>bench</title><body style='font:16px sans-serif;padding:40px'>" + "<p>Benchmark link page.</p>".repeat(40)) }
-        com.iambishistha.omanote.platform.PerfProbe.actions["open-link"] = { panel.open(page.toURI().toString()) }
+        // OMANOTE_PERF_LINK: open that address instead, to check a real site.
+        val link = System.getenv("OMANOTE_PERF_LINK")?.takeIf { it.isNotBlank() } ?: page.toURI().toString()
+        com.iambishistha.omanote.platform.PerfProbe.actions["open-link"] = { panel.open(link) }
+        // F4 fails a frame's layout, as a real bug would, to check a crash closes the app (crashed()).
+        com.iambishistha.omanote.platform.PerfProbe.actions["crash"] = { debugCrash.value = true }
     }
     // The sidebar as last folded or unfolded, kept across restarts.
     val sideCollapse = com.iambishistha.omanote.ui.shell.SideNavCollapse(windowPrefs.getBoolean("sideNavCollapsed", false)) {
@@ -195,11 +215,8 @@ fun main() {
     val pageSplit = com.iambishistha.omanote.ui.shell.PageSplit(
         windowPrefs.getFloat("pageSplitLeft", com.iambishistha.omanote.ui.shell.PAGE_SPLIT_LEFT.value).dp,
     ) { windowPrefs.edit().putFloat("pageSplitLeft", it.value).apply() }
-    // The link bar's pin: a page that isn't a bookmark yet is saved as one, then pinned.
-    val linkPinning = com.iambishistha.omanote.desktop.link.LinkPinning(graph.repos.bookmarks.observeLive(), sideTabs) { url ->
-        graph.bookmarkActions.create(com.iambishistha.omanote.data.bookmark.NewBookmark(url = url, createdDateKey = graph.todayTicker.todayKey.value))
-            .also { graph.linkPreviews.fillBookmark(it) }
-    }
+    // The link bar's pin: a bookmark pins as itself, any other page by its address.
+    val linkPinning = com.iambishistha.omanote.desktop.link.LinkPinning(graph.repos.bookmarks.observeLive(), sideTabs)
     // The window's own overlays (its dialogs and menus), which Escape checks before closing a link.
     val overlays = com.iambishistha.omanote.platform.OverlayStack()
     // Nucleus would end the process itself when the window closes, skipping the shutdown below; and
@@ -207,6 +224,13 @@ fun main() {
     useCursorTheme()
     com.iambishistha.omanote.desktop.perf.PerfMonitor.boot("before-window")
     if (trainingRun) System.err.println("omanote training run: before-window")
+    // An error out of the window's loop (a bad frame, say) ends that loop and the main thread, but the
+    // app's other threads kept the process, and its dead window, up: nothing could close it. Caught
+    // here, it's kept in last-crash.txt, the database closes as on a normal quit, and the process ends.
+    // Nucleus would first show its own "Fatal Error" dialog of stack trace and wait on it: on Hyprland
+    // the owner never saw it, so the window just hung (2026-12-22). The error is kept here instead.
+    System.setProperty("nucleus.tao.fatalErrorDialog", "false")
+    val crash = runCatching {
     nucleusApplication(exitProcessOnExit = false, enableSingleInstance = false) {
         // On macOS Nucleus composes on the process's first thread, which the JVM didn't start and so
         // has no class loader; Compose loads every resource (the window's icon first) through it.
@@ -233,8 +257,10 @@ fun main() {
             onPreviewKeyEvent = { e ->
                 com.iambishistha.omanote.desktop.perf.PerfMonitor.onKey(e) ||
                 (e.type == KeyEventType.KeyDown && e.key == Key.Escape && com.iambishistha.omanote.desktop.link.escape(back, panel) { com.iambishistha.omanote.platform.layerOpen(overlays) }) ||
+                    (com.iambishistha.omanote.desktop.files.isPaste(e) && com.iambishistha.omanote.platform.KeyShortcuts.paste?.invoke() == true) ||
                     com.iambishistha.omanote.platform.KeyShortcuts.handler?.invoke(e) == true
             },
+            onKeyEvent = { e -> com.iambishistha.omanote.platform.KeyShortcuts.fallback?.invoke(e) == true },
         ) {
             remember {
                 com.iambishistha.omanote.desktop.perf.PerfMonitor.boot("window-composing")
@@ -268,6 +294,7 @@ fun main() {
                         // omanote's pane: its menus and dialogs draw inside it, over everything else in it.
                         com.iambishistha.omanote.platform.OverlayArea(overlays) {
                             OmanoteApp(graph, remember(graph) { DesktopHost(graph, updates, panel) })
+                            if (debugCrash.value) androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.layout { _, _ -> error("omanote debug crash (F4)") })
                         }
                     },
                     page = { url, m -> if (!quitting) com.iambishistha.omanote.desktop.link.LinkPanel(panel, url, ::openWithSystem, m, pinning = linkPinning) },
@@ -277,6 +304,8 @@ fun main() {
             }
         }
     }
+    }.exceptionOrNull()
+    if (crash != null) crashed(crash, dir)
     // Closing the window stops sync before the database closes (no background process left).
     // The app's scopes run on the window's thread, and stopping them waits for their last steps
     // there. On macOS that loop never runs again once the window is gone (nor does Nucleus fall
@@ -292,6 +321,7 @@ fun main() {
         val leftovers = drainWindowThread?.let { drainNow ->
             launch(kotlinx.coroutines.Dispatchers.Default) { while (true) { runCatching { drainNow() }; kotlinx.coroutines.delay(5) } }
         }
+        inbox?.closeAndWait()
         shutdown(graph)
         leftovers?.cancel()
     }
@@ -301,4 +331,41 @@ fun main() {
     if (stopSignals.exitCode != 0) kotlin.system.exitProcess(stopSignals.exitCode)
     // The training run ends here whatever else still runs (TRAINING_RUN_LIMIT_MS's note).
     if (trainingRun) kotlin.system.exitProcess(0)
+    // After a crash, out without waiting on the window's threads or the shutdown hooks.
+    if (crash != null) Runtime.getRuntime().halt(1)
+}
+
+/**
+ * The start after a crash says so once: the window had simply vanished. The report stays in the
+ * data folder, renamed so it's told only once, and the toast opens it.
+ */
+internal fun tellOfLastCrash(dir: java.io.File, toasts: com.iambishistha.omanote.ui.shell.ToastQueue, open: (String) -> Unit = ::openWithSystem) {
+    val crash = java.io.File(dir, "last-crash.txt").takeIf { it.isFile } ?: return
+    val seen = java.io.File(dir, "last-crash-seen.txt")
+    seen.delete()
+    if (!crash.renameTo(seen)) return
+    toasts.show("omanote closed after an error.", actionLabel = "See report") { open(seen.toURI().toString()) }
+}
+
+/** Debug only (OMANOTE_PERF=1, F4): a frame whose layout fails. */
+private val debugCrash = androidx.compose.runtime.mutableStateOf(false)
+
+/** How long a crashed app may take to close its database before it's ended regardless. */
+private const val CRASH_SHUTDOWN_MS = 5_000L
+
+/**
+ * An error ended the window's loop: says so on stderr and in [dir]'s last-crash.txt (the app's
+ * stack, for a bug report), and makes sure the process ends even if closing the database hangs.
+ */
+private fun crashed(error: Throwable, dir: java.io.File) {
+    System.err.println("omanote: the window stopped on an error; closing")
+    error.printStackTrace()
+    runCatching {
+        java.io.File(dir, "last-crash.txt").writeText("${java.time.Instant.now()}\n${error.stackTraceToString()}")
+    }
+    Thread({
+        Thread.sleep(CRASH_SHUTDOWN_MS)
+        System.err.println("omanote: still closing after ${CRASH_SHUTDOWN_MS / 1000} s; ending it")
+        Runtime.getRuntime().halt(1)
+    }, "crash-watchdog").apply { isDaemon = true; start() }
 }

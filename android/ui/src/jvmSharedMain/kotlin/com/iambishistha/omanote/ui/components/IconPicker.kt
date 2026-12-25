@@ -1,5 +1,7 @@
 package com.iambishistha.omanote.ui.components
 
+import androidx.compose.foundation.layout.width
+import com.iambishistha.omanote.platform.typing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.iambishistha.omanote.domain.FOLDER_COLORS
 import com.iambishistha.omanote.ui.theme.Omanote
+import com.iambishistha.omanote.ui.theme.placeholder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -75,9 +78,9 @@ private val EMOJI_GROUPS = listOf(
 ).map { (name, list) -> name to list.split(" ") }
 
 /**
- * Picking an icon and a colour for a folder, category or page: a large preview, the colours in a
- * row, then an Icons / Emoji switch over a grid (emoji searchable by word). Solid, and nothing
- * behind it is blurred. Only a named icon or an emoji is ever saved.
+ * Picking an icon and a colour for a folder, category or page, kept small: the preview beside the
+ * name, the colours in a row, the Icons / Emoji switch beside the emoji search, then a dense grid.
+ * Solid, and nothing behind it is blurred. Only a named icon or an emoji is ever saved.
  */
 @Composable
 fun IconPickerSheet(
@@ -94,6 +97,7 @@ fun IconPickerSheet(
     var query by remember { mutableStateOf("") }
     Sheet(
         label = "Change icon",
+        maxWidth = 400.dp,
         onDismiss = onDismiss,
         onSave = {
             icon?.let { if (isEmojiIcon(it)) { recentEmoji.remove(it); recentEmoji.add(0, it); while (recentEmoji.size > 12) recentEmoji.removeAt(recentEmoji.lastIndex) } }
@@ -102,44 +106,46 @@ fun IconPickerSheet(
     ) {
         val c = Omanote.colors
         val style = folderColorStyle(c, color)
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            // The preview: the icon as it will look, in its colour.
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Box(Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(style?.surface ?: c.surfaceMuted).semantics { contentDescription = "Icon preview" }, contentAlignment = Alignment.Center) {
-                    IconValue(icon, fallback, 32.dp, style?.ink ?: c.inkMuted)
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // The preview (the icon as it will look, in its colour) beside the name.
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(style?.surface ?: c.surfaceMuted).semantics { contentDescription = "Icon preview" }, contentAlignment = Alignment.Center) {
+                    IconValue(icon, fallback, 20.dp, style?.ink ?: c.inkMuted)
                 }
-                Column(Modifier.weight(1f)) {
-                    Text(title, color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("Pick an icon and a colour", color = c.inkFaint, fontSize = 13.sp)
-                }
+                Text(title, Modifier.weight(1f), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (icon != null) Text("Remove", Modifier.clip(RoundedCornerShape(8.dp)).clickable { icon = null }.padding(horizontal = 8.dp, vertical = 6.dp), color = c.inkMuted, fontSize = 13.sp)
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ColorDot(null, color == null) { color = null }
                 for (key in FOLDER_COLORS) ColorDot(key, color == key) { color = key }
             }
-            ChromeSegmented(
-                items = listOf(ChromeSegment("icons", "Icons"), ChromeSegment("emoji", "Emoji")),
-                activeKey = tab,
-                onChange = { tab = it },
-                label = "Icon kind",
-                fill = true,
-            )
-            if (tab == "emoji") {
-                BasicTextField(
-                    value = query,
-                    onValueChange = { query = it.replace("\n", "") },
-                    singleLine = true,
-                    textStyle = TextStyle(color = c.ink, fontSize = 15.sp, fontFamily = androidx.compose.material3.MaterialTheme.typography.bodyLarge.fontFamily),
-                    cursorBrush = SolidColor(c.ink),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .border(1.dp, c.line, RoundedCornerShape(10.dp))
-                        .padding(horizontal = 12.dp, vertical = 9.dp)
-                        .semantics { contentDescription = "Search emoji" },
-                    decorationBox = { inner -> Box { if (query.isEmpty()) Text("Search emoji: pen, cake, plane…", color = c.inkFaint, fontSize = 15.sp); inner() } },
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChromeSegmented(
+                    items = listOf(ChromeSegment("icons", "Icons"), ChromeSegment("emoji", "Emoji")),
+                    activeKey = tab,
+                    onChange = { tab = it },
+                    label = "Icon kind",
+                    modifier = Modifier.width(140.dp),
+                    fill = true,
+                    height = 32.dp,
                 )
+                if (tab == "emoji") {
+                    BasicTextField(
+                        value = query,
+                        onValueChange = { query = it.replace("\n", "") },
+                        singleLine = true,
+                        textStyle = TextStyle(color = c.ink, fontSize = 13.sp, fontFamily = androidx.compose.material3.MaterialTheme.typography.bodyLarge.fontFamily),
+                        cursorBrush = SolidColor(c.ink),
+                        modifier = Modifier.typing()
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(c.surfaceMuted)
+                            .border(1.dp, c.line, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                            .semantics { contentDescription = "Search emoji" },
+                        decorationBox = { inner -> Box { if (query.isEmpty()) Text("Search: pen, cake…", color = c.placeholder, fontSize = 13.sp); inner() } },
+                    )
+                }
             }
             val assets = com.iambishistha.omanote.platform.rememberAssets()
             LaunchedEffect(Unit) { withContext(Dispatchers.IO) { EmojiIndexCache.get(assets) } }
@@ -148,7 +154,7 @@ fun IconPickerSheet(
                 val hits = if (q.isEmpty()) emptyList() else withContext(Dispatchers.Default) { EmojiIndexCache.get(assets).search(q, limit = 48).map { it.emoji } }
                 withContext(Dispatchers.Main.immediate) { value = hits }
             }
-            LazyVerticalGrid(GridCells.Fixed(6), Modifier.fillMaxWidth().height(280.dp), verticalArrangement = Arrangement.spacedBy(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            LazyVerticalGrid(GridCells.Adaptive(44.dp), Modifier.fillMaxWidth().height(232.dp), verticalArrangement = Arrangement.spacedBy(2.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 fun label(text: String) = item(span = { GridItemSpan(maxLineSpan) }, key = "label-$text") {
                     Text(text.uppercase(), Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp), color = c.inkFaint, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
                 }
@@ -180,7 +186,7 @@ fun IconPickerSheet(
 private fun Cell(selected: Boolean, value: String, color: String?, onClick: () -> Unit) {
     val c = Omanote.colors
     val style = folderColorStyle(c, color)
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(10.dp)
     Box(
         Modifier
             .aspectRatio(1f)
@@ -189,7 +195,7 @@ private fun Cell(selected: Boolean, value: String, color: String?, onClick: () -
             .clickable(onClick = onClick)
             .semantics { contentDescription = value; this.selected = selected },
         contentAlignment = Alignment.Center,
-    ) { IconValue(value, com.iambishistha.omanote.ui.icons.Phosphor.Folder, 24.dp, style?.ink ?: c.inkMuted) }
+    ) { IconValue(value, com.iambishistha.omanote.ui.icons.Phosphor.Folder, 20.dp, style?.ink ?: c.inkMuted) }
 }
 
 /** A colour swatch; null is "no colour", crossed through. */
@@ -199,7 +205,7 @@ private fun ColorDot(key: String?, selected: Boolean, onClick: () -> Unit) {
     val style = folderColorStyle(c, key)
     Box(
         Modifier
-            .size(30.dp)
+            .size(24.dp)
             .clip(CircleShape)
             .background(style?.surface ?: c.surfaceMuted)
             .border(1.dp, style?.ink?.copy(alpha = 0.4f) ?: c.lineFocus, CircleShape)
@@ -208,7 +214,7 @@ private fun ColorDot(key: String?, selected: Boolean, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         // The chosen colour carries a check in its own ink, not a ring.
-        if (selected) Icon(com.iambishistha.omanote.ui.icons.Phosphor.Check, contentDescription = null, tint = style?.ink ?: c.inkMuted, modifier = Modifier.size(16.dp))
-        else if (key == null) Box(Modifier.size(width = 2.dp, height = 18.dp).graphicsLayer { rotationZ = 45f }.background(c.dangerInk.copy(alpha = 0.7f)))
+        if (selected) Icon(com.iambishistha.omanote.ui.icons.Phosphor.Check, contentDescription = null, tint = style?.ink ?: c.inkMuted, modifier = Modifier.size(13.dp))
+        else if (key == null) Box(Modifier.size(width = 2.dp, height = 14.dp).graphicsLayer { rotationZ = 45f }.background(c.dangerInk.copy(alpha = 0.7f)))
     }
 }

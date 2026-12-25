@@ -4,6 +4,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.ui.graphics.graphicsLayer
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -69,6 +71,9 @@ val LocalSideNav = staticCompositionLocalOf { false }
  */
 val LocalSideInset = staticCompositionLocalOf { 0.dp }
 
+/** The right panel's width while one is open beside the screen: the composer centres on the screen's column, clear of it. */
+val LocalEndInset = staticCompositionLocalOf { 0.dp }
+
 /** Which sidebar the shell is showing (NONE on the phone and in a narrow window). */
 val LocalSideNavMode = androidx.compose.runtime.compositionLocalOf { SideNavMode.NONE }
 
@@ -97,6 +102,10 @@ class SideTabs(openPages: List<String>, pinnedLinks: List<String>, private val o
     fun pin(id: String) { if (id !in links) { links.add(id); save() } }
     fun unpin(id: String) { if (links.remove(id)) save() }
     fun isPinned(id: String) = id in links
+    /** Pins a page open beside omanote by its address, without saving it as a bookmark. */
+    fun pinAddress(url: String, title: String?) { if (pinnedAddress(url) == null) { links.add(addressPin(url, title)); save() } }
+    /** The pin holding [url] by address, if there is one. */
+    fun pinnedAddress(url: String): String? = links.firstOrNull { pin -> pinAddress(pin)?.first?.let { sameAddressPin(it, url) } == true }
     /** The link open beside omanote (the desktop's page), so a pinned bookmark at it shows open. */
     var openLink by androidx.compose.runtime.mutableStateOf<String?>(null)
     /** The open link's page title, once it has loaded. */
@@ -106,9 +115,29 @@ class SideTabs(openPages: List<String>, pinnedLinks: List<String>, private val o
     /** Drops the tabs whose page or bookmark is gone (deleted here or on another device). */
     fun keepOnly(pageIds: Set<String>?, linkIds: Set<String>?) {
         val p = pageIds?.let { ids -> pages.removeAll { it !in ids } } ?: false
-        val l = linkIds?.let { ids -> links.removeAll { it !in ids } } ?: false
+        // A pin by address has no bookmark to lose.
+        val l = linkIds?.let { ids -> links.removeAll { it !in ids && pinAddress(it) == null } } ?: false
         if (p || l) save()
     }
+}
+
+/**
+ * A pin by address ("u:" then the address and its title, each URL-encoded so the list's commas and
+ * the "|" between them can't clash); any other pin is a bookmark's id.
+ */
+fun addressPin(url: String, title: String?): String =
+    "u:" + java.net.URLEncoder.encode(url, "UTF-8") + "|" + java.net.URLEncoder.encode(title.orEmpty(), "UTF-8")
+
+/** The address and title in a pin made by [addressPin]; null for a bookmark's pin. */
+fun pinAddress(pin: String): Pair<String, String?>? {
+    if (!pin.startsWith("u:")) return null
+    val (url, title) = pin.removePrefix("u:").split('|', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+    return java.net.URLDecoder.decode(url, "UTF-8") to java.net.URLDecoder.decode(title, "UTF-8").ifBlank { null }
+}
+
+private fun sameAddressPin(a: String, b: String): Boolean {
+    fun norm(u: String) = u.trim().substringAfter("://").removePrefix("www.").trimEnd('/')
+    return norm(a).equals(norm(b), ignoreCase = true)
 }
 
 /** The window's [SideTabs]; none on the phone. */
@@ -129,12 +158,12 @@ class SideTabsContent(
     val shownLink: String? = null,
     val onOpenLink: (String) -> Unit,
     val onUnpin: (String) -> Unit,
-    /** The link open beside omanote when it isn't pinned: a row of its own under Open pages. */
+    /** The link open beside omanote when it isn't pinned: a row of its own under Open. */
     val openLink: SideTab? = null,
     val onCloseLink: () -> Unit = {},
 )
 
-/** The narrowest window that shows the sidebar (as the icon rail). */
+/** The narrowest window that shows the sidebar; under it, the phone layout. */
 val SIDEBAR_MIN_WIDTH = 760.dp
 
 /** The fold disc's top, and how near the cursor must come for it to show. */
@@ -168,6 +197,12 @@ class PageSplit(left: Dp = PAGE_SPLIT_LEFT, private val onChange: (Dp) -> Unit =
     fun reset() { left = PAGE_SPLIT_LEFT; onChange(left) }
 }
 
+/**
+ * Whether the window has room for the right panel (a page, folder or tag beside the screen). Without
+ * it, a folder lifts over the screen and a tag opens in Tags (spec 2026-12-22-folder-panel-design).
+ */
+val LocalPanelFits = androidx.compose.runtime.compositionLocalOf { false }
+
 /** The window's [PageSplit]; none on the phone, where a page beside keeps [PAGE_SPLIT_LEFT]. */
 val LocalPageSplit = staticCompositionLocalOf<PageSplit?> { null }
 
@@ -175,9 +210,12 @@ val LocalPageSplit = staticCompositionLocalOf<PageSplit?> { null }
 fun pageSplitLeft(room: Dp, wanted: Dp): Dp =
     if (room - PAGE_BESIDE_MIN < PAGE_SPLIT_LEFT_MIN) PAGE_SPLIT_LEFT_MIN.coerceAtMost(room) else wanted.coerceIn(PAGE_SPLIT_LEFT_MIN, room - PAGE_BESIDE_MIN)
 
-/** Whether a page can sit beside the screen in a pane [width] wide with the sidebar in [mode]: the sidebar shows and the page gets [PAGE_BESIDE_MIN]. */
+/**
+ * Whether a page can sit beside the screen in a pane [width] wide: the sidebar shows ([mode]) and
+ * both get their minimums. The sidebar never folds to make that room: without it, the page opens over.
+ */
 fun pageFitsBeside(width: Dp, mode: SideNavMode): Boolean =
-    mode != SideNavMode.NONE && minOf(width - mode.width, SPLIT_COLUMN) - PAGE_SPLIT_LEFT - PAGE_SPLIT_GAP - 16.dp >= PAGE_BESIDE_MIN
+    mode != SideNavMode.NONE && width - mode.width >= PAGE_SPLIT_LEFT_MIN + PAGE_BESIDE_MIN
 
 /** How the sidebar shows at a window width: full, an icon rail, or not at all (the phone layout). */
 enum class SideNavMode(val width: Dp) { FULL(240.dp), RAIL(64.dp), NONE(0.dp) }
@@ -192,12 +230,15 @@ class SideNavCollapse(collapsed: Boolean, private val onChange: (Boolean) -> Uni
 /** The window's [SideNavCollapse]; none (never folded) on the phone and in tests that don't ask. */
 val LocalSideNavCollapse = staticCompositionLocalOf<SideNavCollapse?> { null }
 
-/** [collapsed]: folded by hand, so a sidebar with room for its labels shows only the icons. */
-fun sideNavMode(enabled: Boolean, windowWidth: Dp, collapsed: Boolean = false): SideNavMode = when {
-    !enabled -> SideNavMode.NONE
-    windowWidth >= 1100.dp -> if (collapsed) SideNavMode.RAIL else SideNavMode.FULL
-    windowWidth >= SIDEBAR_MIN_WIDTH -> SideNavMode.RAIL
-    else -> SideNavMode.NONE
+/**
+ * The sidebar keeps its labels, so it's the person who folds it ([collapsed]). It gives way by itself
+ * only for a folder open [beside] its section's list, when neither would have the room to be read.
+ */
+fun sideNavMode(enabled: Boolean, windowWidth: Dp, collapsed: Boolean = false, beside: Boolean = false): SideNavMode = when {
+    !enabled || windowWidth < SIDEBAR_MIN_WIDTH -> SideNavMode.NONE
+    collapsed -> SideNavMode.RAIL
+    beside && windowWidth < SideNavMode.FULL.width + PAGE_SPLIT_LEFT_MIN + PAGE_BESIDE_MIN -> SideNavMode.RAIL
+    else -> SideNavMode.FULL
 }
 
 private data class SideItem(val label: String, val icon: ImageVector, val route: Route, val count: Int? = null)
@@ -249,10 +290,11 @@ fun SideNav(
     val sections = listOf(
         SideItem(canvasDay ?: "Today", Phosphor.House, Route.Canvas),
         SideItem("Todos", Phosphor.CheckSquare, Route.Todos(), counts.openTodos),
-        SideItem("Notes", Phosphor.FileText, Route.Notes(), counts.notes),
-        SideItem("Bookmarks", Phosphor.BookmarkSimple, Route.Bookmarks(), counts.bookmarks),
+        SideItem("Notes", Phosphor.FileText, Route.Notes()),
+        SideItem("Bookmarks", Phosphor.BookmarkSimple, Route.Bookmarks()),
         SideItem("Events", Phosphor.CalendarDots, Route.Events, counts.eventsThisWeek),
-        SideItem("Pages", Phosphor.Newspaper, Route.Pages, counts.pages),
+        SideItem("Pages", Phosphor.Newspaper, Route.Pages),
+        SideItem("Files", Phosphor.Copy, Route.Files),
     )
     val more = listOf(
         SideItem("Tags", Phosphor.Hash, Route.Explore()),
@@ -282,7 +324,11 @@ fun SideNav(
         ) {
             // The phone's sync mark, on the avatar's corner: the dot on the 32dp photo's edge.
             val sync = com.iambishistha.omanote.ui.sync.LocalSyncMark.current
-            Box(Modifier.size(32.dp)) {
+            // Resting the pointer on the photo says what the dot means (the dot is too small to aim at).
+            val avatarHover = remember { MutableInteractionSource() }
+            val onAvatar by avatarHover.collectIsHoveredAsState()
+            Box(Modifier.size(32.dp).hoverable(avatarHover)) {
+                if (sync.hasPeers) com.iambishistha.omanote.ui.components.HoverTip(com.iambishistha.omanote.ui.sync.syncMarkTip(sync.status, sync.connected), onAvatar, wide = true)
                 com.iambishistha.omanote.ui.profile.UserAvatar(Modifier.size(32.dp))
                 Box(Modifier.align(Alignment.BottomEnd)) {
                     com.iambishistha.omanote.ui.sync.SyncMark(sync.status, sync.hasPeers, sync.connected, ring = if (nav.glass) nav.active else c.surface, dotSize = 9.dp, dotOffset = 2.dp, badgeSize = 16.dp, badgeOffset = 4.dp)
@@ -297,7 +343,7 @@ fun SideNav(
         // The middle scrolls when there are more tabs than room; the foot stays put.
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (tiles && full) SectionTiles(sections.map { Triple(it, !searching && it.isCurrent(current), it.count) }, onSelect)
-        else for (item in sections) SideRow(item.label, item.icon, !searching && item.isCurrent(current), full, item.count, back = if (item.route == Route.Canvas && canvasDay != null) onCanvasToday else null) { onSelect(item.route) }
+        else for (item in sections) SideRow(item.label, item.icon, !searching && item.isCurrent(current), full, item.count, files = item.route == Route.Files, back = if (item.route == Route.Canvas && canvasDay != null) onCanvasToday else null) { onSelect(item.route) }
         Spacer(Modifier.height(14.dp))
         for (item in more) SideRow(item.label, item.icon, !searching && item.isCurrent(current), full, null) { onSelect(item.route) }
         tabs?.let { t ->
@@ -305,7 +351,7 @@ fun SideNav(
                 TabsHeading("Pinned", full)
                 for (link in t.links) SideRow(link.label, Phosphor.Globe, false, full, null, image = link.faviconUrl, closeLabel = "Unpin ${link.label}", onClose = { t.onUnpin(link.id) }, open = link.id == t.shownLink) { t.onOpenLink(link.id) }
             }
-            TabsHeading("Open pages", full)
+            TabsHeading("Open", full)
             t.openLink?.let { link -> SideRow(link.label, Phosphor.Globe, false, full, null, image = link.faviconUrl, closeLabel = "Close ${link.label}", onClose = t.onCloseLink, open = true) {} }
             // An open page or link is open beside the screen you're on, not where you are: it has its
             // own mark (an outline), and the screen keeps the filled chip.
@@ -328,11 +374,11 @@ private val LocalSideLabels = staticCompositionLocalOf { 1f }
 
 /**
  * The fold: a small disc on the sidebar's edge, level with the profile, its caret pointing the way
- * the sidebar will go. Always shown (not on hover), so it can be found.
+ * the sidebar will go. It shows while the cursor is near ([visible]). It sits half on the scene, so
+ * its edge and caret hold their contrast on every background (FoldHandleContrastTest).
  */
 @Composable
 fun FoldHandle(edge: Dp, folded: Boolean, visible: Boolean, onToggle: () -> Unit) {
-    val c = Omanote.colors
     val base = com.iambishistha.omanote.ui.theme.LocalBaseColors.current
     // It comes and goes with the cursor nearing it, easing like a hover.
     val shown by androidx.compose.animation.core.animateFloatAsState(if (visible) 1f else 0f, androidx.compose.animation.core.tween(com.iambishistha.omanote.ui.theme.Motion.BASE, easing = com.iambishistha.omanote.ui.theme.Motion.EaseOut), label = "fold-disc")
@@ -342,11 +388,11 @@ fun FoldHandle(edge: Dp, folded: Boolean, visible: Boolean, onToggle: () -> Unit
             .graphicsLayer { alpha = shown; scaleX = 0.85f + 0.15f * shown; scaleY = 0.85f + 0.15f * shown }
             .shadow(2.dp, androidx.compose.foundation.shape.CircleShape)
             .clip(androidx.compose.foundation.shape.CircleShape).background(base.surface)
-            .border(1.dp, c.line, androidx.compose.foundation.shape.CircleShape)
+            .border(1.dp, base.inkFaint, androidx.compose.foundation.shape.CircleShape)
             .clickable(onClick = onToggle)
             .semantics { contentDescription = if (folded) "Expand sidebar" else "Collapse sidebar"; role = androidx.compose.ui.semantics.Role.Button },
         contentAlignment = Alignment.Center,
-    ) { Icon(if (folded) Phosphor.CaretRight else Phosphor.CaretLeft, contentDescription = null, tint = c.inkMuted, modifier = Modifier.size(12.dp)) }
+    ) { Icon(if (folded) Phosphor.CaretRight else Phosphor.CaretLeft, contentDescription = null, tint = base.ink, modifier = Modifier.size(12.dp)) }
 }
 
 /** A small heading over a group of tabs; a gap alone in the rail. */
@@ -382,7 +428,17 @@ private fun SectionTiles(items: List<Triple<SideItem, Boolean, Int?>>, onSelect:
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(if (selected) Phosphor.fill(item.icon) else item.icon, contentDescription = null, tint = if (selected) nav.activeInk else nav.inkMuted, modifier = Modifier.size(18.dp))
-                    if (count != null && count > 0) Text("$count", color = nav.inkMuted.copy(alpha = 0.8f), fontSize = 10.sp, modifier = Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 7.dp))
+                    // The count as a badge in the tile's corner, on the same faint wash as a row's count
+                    // pill: a bare number beside the icon read as an exponent.
+                    if (count != null && count > 0) {
+                        val countInk = if (selected) nav.activeInk else nav.inkMuted
+                        Box(
+                            Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp)
+                                .clip(CircleShape).background(countInk.copy(alpha = 0.1f))
+                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                        ) { Text("$count", color = countInk, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1) }
+                    }
+                    if (item.route == Route.Files) com.iambishistha.omanote.ui.files.MovingPill(if (selected) nav.activeInk else nav.ink, small = true, Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp))
                     // The name, under the tile, while hovered.
                     if (hovered) {
                         val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.roundToPx() }
@@ -411,7 +467,7 @@ private class BelowTile(private val gap: Int) : androidx.compose.ui.window.Popup
  * outlined rather than filled.
  */
 @Composable
-private fun SideRow(label: String, icon: ImageVector, selected: Boolean, full: Boolean, count: Int?, image: String? = null, closeLabel: String? = null, onClose: (() -> Unit)? = null, faint: Boolean = false, open: Boolean = false, back: (() -> Unit)? = null, onClick: () -> Unit) {
+private fun SideRow(label: String, icon: ImageVector, selected: Boolean, full: Boolean, count: Int?, image: String? = null, closeLabel: String? = null, onClose: (() -> Unit)? = null, faint: Boolean = false, open: Boolean = false, files: Boolean = false, back: (() -> Unit)? = null, onClick: () -> Unit) {
     val labels = LocalSideLabels.current
     val c = Omanote.colors
     val nav = com.iambishistha.omanote.ui.theme.rememberNavColors()
@@ -434,8 +490,15 @@ private fun SideRow(label: String, icon: ImageVector, selected: Boolean, full: B
         horizontalArrangement = if (full) Arrangement.Start else Arrangement.Center,
     ) {
         var imageFailed by remember(image) { mutableStateOf(false) }
-        if (image != null && !imageFailed) com.iambishistha.omanote.platform.RemoteImage(model = image, contentDescription = null, modifier = Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)), onError = { imageFailed = true })
+        var imageShown by remember(image) { mutableStateOf(false) }
+        // A site's icon over the row's own icon, which shows until it has arrived (one still loading,
+        // or one that never comes, leaves no blank).
+        if (image != null && !imageFailed) Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+            if (!imageShown) Icon(icon, contentDescription = null, tint = if (faint) nav.inkMuted.copy(alpha = 0.7f) else nav.inkMuted, modifier = Modifier.size(18.dp))
+            com.iambishistha.omanote.platform.RemoteImage(model = image, contentDescription = null, modifier = Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)), onError = { imageFailed = true }, onLoaded = { imageShown = true })
+        }
         else Icon(if (selected || open) com.iambishistha.omanote.ui.icons.Phosphor.fill(icon) else icon, contentDescription = null, tint = if (selected) nav.activeInk else if (open) nav.ink else if (faint) nav.inkMuted.copy(alpha = 0.7f) else nav.inkMuted, modifier = Modifier.size(18.dp))
+        if (files && !full) Box(Modifier.size(0.dp).wrapContentSize(unbounded = true)) { com.iambishistha.omanote.ui.files.MovingBar(nav.ink, Modifier.offset(x = (-9).dp, y = 14.dp)) }
         if (full) {
             Spacer(Modifier.width(12.dp))
             Text(label, color = if (faint) nav.inkMuted else ink, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp, fontWeight = if (selected) FontWeight.Bold else if (open) FontWeight.Medium else FontWeight.Normal, modifier = Modifier.weight(1f).graphicsLayer { alpha = labels })
@@ -450,6 +513,7 @@ private fun SideRow(label: String, icon: ImageVector, selected: Boolean, full: B
                     .semantics { contentDescription = closeLabel ?: "Close"; role = androidx.compose.ui.semantics.Role.Button },
                 contentAlignment = Alignment.Center,
             ) { Icon(Phosphor.X, contentDescription = null, tint = if (selected) nav.activeInk.copy(alpha = 0.7f) else nav.inkMuted, modifier = Modifier.size(12.dp)) }
+            if (files) com.iambishistha.omanote.ui.files.MovingPill(if (selected) nav.activeInk else nav.ink, small = false, Modifier.graphicsLayer { alpha = labels })
             // The count on a pill: a faint wash of the row's own ink, so it holds on the chip, a hover and a scene alike.
             if (count != null && count > 0) {
                 val countInk = if (selected) nav.activeInk else nav.inkMuted

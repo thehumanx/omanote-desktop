@@ -28,6 +28,9 @@ import androidx.compose.foundation.layout.size
 /** The web's Button variants (src/components/ui.tsx). */
 enum class ButtonVariant { Default, Soft, Ghost, Danger }
 
+/** True on a card as grey as a soft button (light theme): the button goes a shade darker so it shows. */
+val LocalOnGreyCard = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /** A button's fill and label for [variant]. */
 fun buttonColors(c: com.iambishistha.omanote.ui.theme.OmanoteColors, variant: ButtonVariant, dark: Boolean = false): Pair<Color, Color> = when (variant) {
     // The main action: near-black in light, white in dark.
@@ -59,7 +62,8 @@ fun OButton(
     val c = Omanote.colors
     val dark = Omanote.dark
     val shape = CircleShape
-    val (bg, ink) = buttonColors(c, variant, dark)
+    val (usual, ink) = buttonColors(c, variant, dark)
+    val bg = if (variant == ButtonVariant.Soft && !dark && LocalOnGreyCard.current) c.ink.copy(alpha = 0.08f) else usual
     var m = modifier.alpha(if (enabled || !dimDisabled) 1f else 0.4f)
     if (variant == ButtonVariant.Default) {
         m = m.shadow(if (large) 6.dp else 3.dp, shape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.3f))

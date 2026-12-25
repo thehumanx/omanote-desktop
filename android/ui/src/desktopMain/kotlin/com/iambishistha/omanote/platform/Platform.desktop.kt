@@ -1,5 +1,6 @@
 package com.iambishistha.omanote.platform
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.fillMaxSize
@@ -66,7 +67,7 @@ private fun load(model: Any): ImageBitmap? {
 }
 
 @Composable
-actual fun RemoteImage(model: Any?, contentDescription: String?, modifier: Modifier, contentScale: ContentScale, onError: (() -> Unit)?) {
+actual fun RemoteImage(model: Any?, contentDescription: String?, modifier: Modifier, contentScale: ContentScale, onError: (() -> Unit)?, onLoaded: (() -> Unit)?) {
     val key = when (model) { is File -> model.absolutePath; null -> ""; else -> model.toString() }
     val image by produceState(images[key], key) {
         if (value != null || model == null || key in failed) return@produceState
@@ -78,7 +79,10 @@ actual fun RemoteImage(model: Any?, contentDescription: String?, modifier: Modif
     val fresh = remember(key) { images[key] == null }
     val fade = remember(key) { androidx.compose.animation.core.Animatable(if (fresh) 0f else 1f) }
     if (bitmap != null && fresh) LaunchedEffect(bitmap) { fade.animateTo(1f, androidx.compose.animation.core.tween(220)) }
-    if (bitmap != null) Image(bitmap, contentDescription = contentDescription, modifier = modifier.graphicsLayer { alpha = fade.value }, contentScale = contentScale)
+    if (bitmap != null) {
+        Image(bitmap, contentDescription = contentDescription, modifier = modifier.graphicsLayer { alpha = fade.value }, contentScale = contentScale)
+        if (onLoaded != null) LaunchedEffect(bitmap) { onLoaded() }
+    }
     else if (model == null || key in failed) LaunchedEffect(key) { onError?.invoke() }
     // Still loading: hold the picture's place, so what's beside it doesn't move when it arrives.
     // A larger picture (a link's thumbnail) shows a quiet placeholder; a site's icon stays clear.
@@ -86,6 +90,22 @@ actual fun RemoteImage(model: Any?, contentDescription: String?, modifier: Modif
         val muted = com.iambishistha.omanote.ui.theme.Omanote.colors.surfaceMuted
         androidx.compose.foundation.layout.Box(modifier.drawBehind { if (size.minDimension > 40.dp.toPx()) drawRect(muted) })
     }
+}
+
+@Composable
+actual fun rememberFilesPicker(multiple: Boolean, onPicked: (List<String>) -> Unit): () -> Unit =
+    rememberSystemDialog(ask = { askForFiles(if (multiple) "Send files" else "Pick the file", multiple) }) { files -> onPicked(files.map { it.absolutePath }) }
+
+@Composable
+actual fun rememberFolderPicker(title: String, onPicked: (File) -> Unit): () -> Unit =
+    rememberSystemDialog(ask = { askForFolder(title) }) { onPicked(it.first()) }
+
+@Composable
+actual fun FileThumbnail(location: String, modifier: Modifier, onError: () -> Unit) {
+    val image by produceState(Thumbnails.ready(location), location) {
+        if (value == null) { value = Thumbnails.load(location); if (value == null) onError() }
+    }
+    image?.let { Image(it, contentDescription = null, modifier = modifier, contentScale = ContentScale.Crop) }
 }
 
 actual fun edgeToEdgeDialogProperties(): DialogProperties = DialogProperties(usePlatformDefaultWidth = false)

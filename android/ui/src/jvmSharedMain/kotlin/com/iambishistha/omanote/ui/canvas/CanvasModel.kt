@@ -77,7 +77,7 @@ data class CanvasState(
     val earliestKey: String = todayKey,
 )
 
-data class DayCounts(val todos: Int, val notes: Int, val bookmarks: Int, val events: Int)
+data class DayCounts(val todos: Int, val notes: Int, val bookmarks: Int, val events: Int, val files: Int = 0)
 
 private data class Folders(val todo: List<TodoFolder>, val note: List<NoteFolder>, val categories: Map<String, BookmarkCategory>)
 
@@ -121,8 +121,8 @@ class CanvasModel(
         repos.notes.observeLive().onEach { com.iambishistha.omanote.platform.PerfProbe.markOnce("canvas-data-notes") },
         repos.bookmarks.observeLive().onEach { com.iambishistha.omanote.platform.PerfProbe.markOnce("canvas-data-bookmarks") },
         repos.events.observeLive().onEach { com.iambishistha.omanote.platform.PerfProbe.markOnce("canvas-data-events") },
-        repos.pages.observeLive().onEach { com.iambishistha.omanote.platform.PerfProbe.markOnce("canvas-data-pages") },
-    ) { todos, notes, bookmarks, events, pages -> DayData(todos, notes, bookmarks, events, pages) }
+        combine(repos.pages.observeLive().onEach { com.iambishistha.omanote.platform.PerfProbe.markOnce("canvas-data-pages") }, repos.files.observeLive(), ::Pair),
+    ) { todos, notes, bookmarks, events, (pages, files) -> DayData(todos, notes, bookmarks, events, pages, files) }
 
     private val folders = combine(repos.todoFolders.observeLive(), repos.noteFolders.observeLive(), repos.bookmarkCategories.observeLive()) { t, n, b ->
         Folders(t, n, b.associateBy { it.id })
@@ -177,6 +177,7 @@ class CanvasModel(
                 notes = feed.count { it is FeedItem.NoteItem },
                 bookmarks = feed.count { it is FeedItem.BookmarkItem },
                 events = feed.count { it is FeedItem.EventItem },
+                files = feed.sumOf { (it as? FeedItem.FileSendItem)?.send?.files?.size ?: 0 },
             ),
             datesWithContent = withContent,
             dayActivity = com.iambishistha.omanote.domain.contentCountsByDay(d),
