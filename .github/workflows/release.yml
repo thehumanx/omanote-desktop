@@ -84,7 +84,7 @@ jobs:
           # installs them with omanote (YouTube said "can't play this video" without them). Not
           # Depends: without them omanote still runs and sends links to the browser.
           DEB=../dist/omanote-linux-amd64.deb; X=../build/deb-x
-          rm -rf "$X"; dpkg-deb -R "$DEB" "$X"
+          mkdir -p ../build; rm -rf "$X"; dpkg-deb -R "$DEB" "$X"
           if grep -q '^Recommends:' "$X/DEBIAN/control"; then echo "the .deb already has Recommends: merge by hand"; exit 1; fi
           echo 'Recommends: libwebkit2gtk-4.1-0, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-libav' >> "$X/DEBIAN/control"
           dpkg-deb --root-owner-group -b "$X" "$DEB"

@@ -51,10 +51,8 @@ import com.iambishistha.omanote.data.bookmark.NewBookmark
 import com.iambishistha.omanote.data.event.NewEvent
 import com.iambishistha.omanote.data.note.NewNote
 import com.iambishistha.omanote.data.todo.NewTodo
-import com.iambishistha.omanote.domain.Clock
 import com.iambishistha.omanote.domain.LinkPreview
 import com.iambishistha.omanote.domain.addDaysToDateKey
-import com.iambishistha.omanote.domain.toDateKey
 import com.iambishistha.omanote.platform.RemoteImageCache
 import com.iambishistha.omanote.platform.RemoteImages
 import com.iambishistha.omanote.ui.composer.ComposerDraft
@@ -64,9 +62,24 @@ import com.iambishistha.omanote.ui.hints.HintId
 import com.iambishistha.omanote.ui.shell.Route
 import com.iambishistha.omanote.ui.theme.Lato
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.clipToBounds
+import com.iambishistha.omanote.data.sync.PeerEntity
+import com.iambishistha.omanote.data.transfer.FilePlaceEntity
+import com.iambishistha.omanote.domain.CalendarLink
+import com.iambishistha.omanote.domain.FixedClock
+import com.iambishistha.omanote.domain.SentFile
+import com.iambishistha.omanote.domain.SentShape
+import com.iambishistha.omanote.domain.linkId
+import com.iambishistha.omanote.ui.shell.LocalContentMaxWidth
+import com.iambishistha.omanote.ui.shell.LocalSideNav
+import java.time.LocalDateTime
 import org.jetbrains.skia.EncodedImageFormat
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -74,38 +87,36 @@ import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 import java.time.ZoneId
-import kotlin.random.Random
 
 /**
- * The Play Store's phone screenshots, 1080×1920, drawn from the app itself: each screen rendered at
- * a phone's size and set in a phone on omanote's green, with its caption. To desktop/build/play-store;
- * flattened to RGB (Play takes no alpha) and copied to docs/play-store/assets/.
+ * The Play Store's pictures, drawn from the app itself: eight phone screenshots (1080×1920), each
+ * screen set in a phone or a computer's window on omanote's green with its caption, and the feature
+ * graphic (1024×500). To desktop/build/play-store; flattened to RGB (Play takes no alpha) and copied
+ * to docs/play-store/assets/.
  */
 class PlayStoreShotsTest {
-    /** The clock items are made with: moved back to give Insights a year of history. */
-    private class MovableClock : Clock {
-        var offset = 0L
-        override fun now(): Long = System.currentTimeMillis() + offset
-        override val zone: ZoneId = ZoneId.systemDefault()
-    }
+    private val zone: ZoneId = ZoneId.systemDefault()
+    private val today = "2027-01-12"
+    private fun at(day: String, time: String) = LocalDateTime.parse("${day}T$time").atZone(zone).toInstant().toEpochMilli()
+    private val clock = FixedClock(at(today, "09:41"), zone)
 
     private val out = File("build/play-store")
     private val posterDensity = Density(1080f / 390f)
 
-    @Test fun rendersThePlayStoreScreenshots() {
+    @Test fun rendersThePlayStorePictures() {
         // The essay's picture lives in the website's folder, which the public desktop repo doesn't have.
         assumeTrue(File("../../public/landing/design-thumb.webp").exists())
         out.deleteRecursively(); out.mkdirs()
         val dir = Files.createTempDirectory("omanote").toFile()
-        val clock = MovableClock()
-        val graph = desktopGraph(dir, clock = clock)
         val cache = RemoteImageCache(File(dir, "image-cache"))
         RemoteImages.cache = cache
-        runBlocking { seed(graph, clock, cache) }
+        val scenes = listOf("morning", "meadow", "night", "aurora").associateWith { painted(it) }
+        val graph = newGraph(File(dir, "day"))
+        runBlocking { seed(graph, cache, scenes) }
         Thread.sleep(600)
 
-        val today = app(graph)
-        poster("phone-1-your-day.png", "Get it down\nbefore it's gone", "Todos, notes, links, events and pages,\non one page for each day.") { Phone(today) }
+        val day = app(graph)
+        poster("phone-1-your-day.png", "Get it down\nbefore it's gone", "Todos, notes, links, events and pages,\non one page for each day.") { Phone(day) }
 
         ComposerDraftStore(graph.platform.preferences("omanote.ui")).write(
             ComposerDraft(DraftMode.TODO, listOf("Pay EMI every last Saturday for the next 5 months"), "", emptyList(), ""),
@@ -115,89 +126,138 @@ class PlayStoreShotsTest {
         ComposerDraftStore(graph.platform.preferences("omanote.ui")).clear()
         poster("phone-2-plain-words.png", "Write it the way\nyou'd say it", "Dates, times and repeats\ncome from what you type.") { Phone(composer) }
 
+        val meetings = newGraph(File(dir, "week"))
+        runBlocking { seedWeek(meetings) }
+        Thread.sleep(400)
+        val calendar = app(meetings, route = Route.Events)
+        poster("phone-3-google-calendar.png", "Your meetings,\namong your todos", "Connect Google Calendar if you like.\nChanges go both ways.") { Phone(calendar) }
+
+        val sending = newGraph(File(dir, "files"))
+        runBlocking { seedFiles(sending, File(dir, "sent").apply { mkdirs() }, scenes) }
+        Thread.sleep(400)
+        val files = app(sending, route = Route.Files)
+        poster("phone-4-send-files.png", "Send files to\nyour computer", "Photos, videos and documents, straight\nover your own Wi-Fi. No cable, no cloud.") { Phone(files) }
+
+        val week = computer(meetings, Route.Events)
+        poster("phone-5-on-your-computer.png", "On your\ncomputer too", "Pair them once. What you write on one\nshows up on the other.") {
+            Box(Modifier.fillMaxSize()) {
+                Window(week, Modifier.offset(x = 20.dp), 560.dp)
+                Box(Modifier.align(Alignment.TopEnd).offset(x = (-22).dp, y = 268.dp)) { Phone(calendar, width = 196.dp) }
+            }
+        }
+
         val savedId = runBlocking { graph.repos.bookmarkCategories.observeLive().first().first { it.name == "Saved" }.id }
         val saved = app(graph, route = Route.Bookmarks(savedId))
-        poster("phone-3-save-from-any-app.png", "Save from any app", "Share a link from YouTube, Instagram or X.\nThe preview comes with it.") { Phone(saved) }
-
-        runBlocking { seedHistory(graph, clock) }
-        Thread.sleep(400)
-        val insights = app(graph, route = Route.Insights)
-        poster("phone-4-insights.png", "See how your\ndays go", "When you capture things,\nand what you finish.") { Phone(insights) }
+        poster("phone-6-save-from-any-app.png", "Save from any app", "Share a link from YouTube, Instagram or X.\nThe preview comes with it.") { Phone(saved) }
 
         runBlocking { graph.userSettings.update { it.copy(backgroundScene = "morning", themeMode = "light") } }
         val light = app(graph)
         runBlocking { graph.userSettings.update { it.copy(backgroundScene = "aurora", themeMode = "dark") } }
         val dark = app(graph)
         runBlocking { graph.userSettings.update { it.copy(backgroundScene = "none", themeMode = "light") } }
-        poster("phone-5-backgrounds.png", "Paint your day", "Six scenes, each in light and dark,\nwith a texture if you like.") {
+        poster("phone-7-backgrounds.png", "Paint your day", "Six scenes, each in light and dark,\nwith a texture if you like.") {
             Row(Modifier.fillMaxWidth().padding(top = 58.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
                 Phone(light, width = 176.dp, cut = false)
                 Phone(dark, width = 176.dp, cut = false)
             }
         }
 
-        poster("phone-6-also-in-omanote.png", "Also in omanote", "The small things that add up.") { Features() }
+        poster("phone-8-also-in-omanote.png", "Also in omanote", "The small things that add up.") { Features() }
 
-        runBlocking { shutdown(graph) }
+        val desk = computer(graph, Route.Canvas)
+        picture("feature-graphic.png", 1024, 500, Density(1f)) { FeatureGraphic(desk, dark) }
+
+        runBlocking { shutdown(graph); shutdown(meetings); shutdown(sending) }
         RemoteImages.cache = null
-        assertTrue(out.listFiles()!!.count { it.isFile } == 6)
+        assertTrue(out.listFiles()!!.count { it.isFile } == 9)
     }
 
     // --- Content ---------------------------------------------------------------------------------
 
-    private suspend fun seed(graph: AppGraph, clock: MovableClock, cache: RemoteImageCache) {
-        graph.userSettings.update { it.copy(onboardingCompleted = true, displayName = "Sam", backgroundScene = "none", themeMode = "light") }
+    private fun newGraph(dir: File): AppGraph = desktopGraph(dir.apply { mkdirs() }, clock = clock).also { graph ->
+        runBlocking { graph.userSettings.update { it.copy(onboardingCompleted = true, displayName = "Sam", backgroundScene = "none", themeMode = "light") } }
         graph.getStarted.dismiss()
         HintId.entries.forEach { graph.hints.done(it) }
+    }
 
-        val now = System.currentTimeMillis()
-
-        val todayKey = toDateKey(now, clock.zone)
-
-        graph.todoActions.create(NewTodo(title = "Send the quarterly report", createdDateKey = todayKey, folderName = "Work"))
-        graph.todoActions.create(NewTodo(title = "Pay rent", createdDateKey = todayKey, dueTime = "17:00"))
-        graph.todoActions.create(NewTodo(title = "Renew passport", createdDateKey = todayKey, dueDateKey = addDaysToDateKey(todayKey, 2), dueTime = "09:00"))
-        graph.noteActions.create(NewNote(body = "Try the lake trail first, then the old town. Pack light. #trip", createdDateKey = todayKey))
-        graph.noteActions.create(NewNote(body = "Reading next: The Dark Forest by Cixin Liu #reading", createdDateKey = todayKey))
-        graph.eventActions.create(NewEvent(label = "Coffee with Sid", createdDateKey = todayKey))
-        graph.eventActions.create(NewEvent(label = "Dentist, all clear", createdDateKey = todayKey))
+    private suspend fun seed(graph: AppGraph, cache: RemoteImageCache, scenes: Map<String, ByteArray>) {
+        graph.todoActions.create(NewTodo(title = "Send the quarterly report", createdDateKey = today, folderName = "Work"))
+        graph.todoActions.create(NewTodo(title = "Pay rent", createdDateKey = today, dueTime = "17:00"))
+        graph.todoActions.create(NewTodo(title = "Renew passport", createdDateKey = today, dueDateKey = addDaysToDateKey(today, 2), dueTime = "09:00"))
+        graph.noteActions.create(NewNote(body = "Try the lake trail first, then the old town. Pack light. #trip", createdDateKey = today))
+        graph.noteActions.create(NewNote(body = "Reading next: The Dark Forest by Cixin Liu #reading", createdDateKey = today))
+        graph.eventActions.create(NewEvent(label = "Coffee with Sid", createdDateKey = today))
+        graph.eventActions.create(NewEvent(label = "Dentist, all clear", createdDateKey = today))
 
         // Saved links with their pictures (painted here, and kept in the picture cache under their addresses).
         val links = listOf(
-            Triple("https://www.iambishistha.com/thoughts/design", "Design is intentional alteration of reality", "iambishistha.com") to picture(File("../../public/landing/design-thumb.webp")),
-            Triple("https://www.youtube.com/watch?v=omanote1", "Electus - Just Believe", "YouTube") to painted("night"),
-            Triple("https://www.instagram.com/p/omanote2", "Morning light over the lake", "Instagram") to painted("morning"),
-            Triple("https://slowwalks.co/why-we-walk", "Why we walk", "slowwalks.co") to painted("meadow"),
+            Triple("https://www.iambishistha.com/thoughts/design", "Design is intentional alteration of reality", "iambishistha.com") to File("../../public/landing/design-thumb.webp").readBytes(),
+            Triple("https://www.youtube.com/watch?v=omanote1", "Electus - Just Believe", "YouTube") to scenes.getValue("night"),
+            Triple("https://www.instagram.com/p/omanote2", "Morning light over the lake", "Instagram") to scenes.getValue("morning"),
+            Triple("https://slowwalks.co/why-we-walk", "Why we walk", "slowwalks.co") to scenes.getValue("meadow"),
         )
         for ((link, bytes) in links) {
             val (url, title, site) = link
             val image = "$url#thumb"
             cache.get(image) { bytes }
-            val b = graph.bookmarkActions.create(NewBookmark(url = url, createdDateKey = todayKey, categoryName = "Saved"))
+            val b = graph.bookmarkActions.create(NewBookmark(url = url, createdDateKey = today, categoryName = "Saved"))
             graph.bookmarkActions.applyPreview(b.id, LinkPreview(url = url, title = title, siteName = site, thumbnailUrl = image))
         }
     }
 
-    /** A year of small days for Insights, made at their own times (evenings, mostly), busiest this week. */
-    private suspend fun seedHistory(graph: AppGraph, clock: MovableClock) {
-        val day = 24L * 60 * 60 * 1000
-        val rnd = Random(7)
-        for (back in 360 downTo 1) {
-            val thisWeek = back <= 7
-            if (if (thisWeek) back == 3 else rnd.nextFloat() < 0.45f) continue
-            repeat(if (thisWeek) 3 + rnd.nextInt(4) else 1 + rnd.nextInt(3)) { i ->
-                clock.offset = -back * day + (rnd.nextInt(8) - 5) * 3_600_000L
-                val key = toDateKey(clock.now(), clock.zone)
-                if (i % 2 == 0) {
-                    val t = graph.todoActions.create(NewTodo(title = "Errand $back.$i", createdDateKey = key))
-                    graph.todoActions.toggle(t.id)
-                } else graph.noteActions.create(NewNote(body = "Thought $back.$i", createdDateKey = key))
-            }
+    /** A week of meetings from Google beside todos of one's own; [today] is its Tuesday. */
+    private suspend fun seedWeek(graph: AppGraph) {
+        val g = "Synced from GCal"
+        graph.folderActions.create(g, color = "sky")
+        graph.folderActions.create("Home", color = "emerald")
+        graph.folderActions.create("Bills", color = "rose")
+        suspend fun put(title: String, day: Int, time: String?, minutes: Int = 0, folder: String = "Others", done: Boolean = false) {
+            val key = addDaysToDateKey(today, day)
+            val t = graph.todoActions.create(NewTodo(title, today, dueDateKey = key, dueTime = time, folderName = folder))
+            if (minutes > 0) graph.repos.calendarLinks.upsert(CalendarLink(linkId(t.id, "a"), "todo", t.id, "a", "primary", t.id, true, sent = SentShape(title, key, time), minutes = minutes))
+            if (done) graph.repos.todos.upsert(t.copy(status = "done", completedAt = at(key, "12:00")))
         }
-        clock.offset = 0
+        put("Standup", -1, "10:00", 30, g, done = true)
+        for (d in 0..3) put("Standup", d, "10:00", 30, g)
+        put("Pick up the parcel", -1, "13:00", done = true)
+        put("Pay the rent", -1, "17:00", folder = "Bills", done = true)
+        put("Call the bank", 0, "11:30", folder = "Bills")
+        put("Planning with Ana", 0, "14:00", 90, g)
+        put("Water the plants", 0, "18:00", folder = "Home")
+        put("Design review", 1, "14:00", 60, g)
+        put("Lunch with Sid", 2, "12:30", 60, g)
+        put("Book the train", 2, "16:00")
+        put("Demo day", 3, "15:00", 120, g)
+        put("Farmers market", 4, "09:00", 120, g)
+        put("Call home", -2, "11:00", done = true)
     }
 
-    private fun picture(file: File): ByteArray = file.readBytes()
+    private suspend fun seedFiles(graph: AppGraph, dir: File, scenes: Map<String, ByteArray>) {
+        val db = graph.container.db
+        // Two, so a file is said to be on a device by its name: with one, this build would say "your phone", as computers do.
+        db.sync().upsertPeer(PeerEntity("computer", "Sam's laptop", "", ByteArray(0), pairedAt = 1L))
+        // The avatar's dot is green, as it is while the laptop is in reach.
+        @Suppress("UNCHECKED_CAST")
+        (graph.sync.javaClass.getDeclaredField("_connected").apply { isAccessible = true }.get(graph.sync) as MutableStateFlow<Set<String>>).value = setOf("computer")
+        db.sync().upsertPeer(PeerEntity("office", "Office computer", "", ByteArray(0), pairedAt = 2L))
+        val self = graph.repos.sync.deviceId()
+        val yesterday = addDaysToDateKey(today, -1)
+        var t = at(yesterday, "18:20")
+        suspend fun put(send: String, name: String, mime: String, size: Long, mine: Boolean, day: String, scene: String? = null) {
+            val id = "$send-$name"; t += 1_000
+            val file = File(dir, name).apply { writeBytes(scene?.let { scenes.getValue(it) } ?: byteArrayOf(1)) }
+            db.files().upsertPlace(FilePlaceEntity(id, file.path, size, 1))
+            graph.repos.files.upsert(SentFile(id, send, name, mime, size, if (mine) self else "computer", if (mine) "computer" else self, SentFile.DELIVERED, t, day))
+        }
+        put("old", "Interview.m4a", "audio/mp4", 31_000_000, true, yesterday)
+        put("doc2", "Itinerary.pdf", "application/pdf", 820_000, false, yesterday)
+        t = at(today, "09:12")
+        put("doc", "Lease agreement.pdf", "application/pdf", 2_100_000, false, today)
+        put("trip", "Lake 1.png", "image/png", 4_200_000, true, today, "morning")
+        put("trip", "Lake 2.png", "image/png", 3_900_000, true, today, "meadow")
+        put("trip", "Lake 3.png", "image/png", 4_600_000, true, today, "aurora")
+        put("trip", "Lake 4.png", "image/png", 4_100_000, true, today, "night")
+    }
 
     /** One of the app's own scenes, painted to a 16:10 picture. */
     private fun painted(scene: String): ByteArray {
@@ -227,25 +287,65 @@ class PlayStoreShotsTest {
         return image.toComposeImageBitmap()
     }
 
-    // --- The poster ------------------------------------------------------------------------------
-
-    private fun poster(name: String, title: String, body: String, content: @Composable () -> Unit) {
-        val scene = ImageComposeScene(1080, 1920, posterDensity) {
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF2E4D0A), Color(0xFF568B12))))) {
-                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Spacer(Modifier.height(46.dp))
-                    Text(title, color = Color.White, textAlign = TextAlign.Center, style = TextStyle(fontFamily = Lato, fontWeight = FontWeight.Bold, fontSize = 35.sp, lineHeight = 39.sp, letterSpacing = (-0.4).sp))
-                    Spacer(Modifier.height(12.dp))
-                    Text(body, color = Color.White.copy(alpha = 0.82f), textAlign = TextAlign.Center, style = TextStyle(fontFamily = Lato, fontSize = 15.5.sp, lineHeight = 21.sp))
-                    Spacer(Modifier.height(34.dp))
-                    content()
-                }
+    /** The computer's app, with its sidebar, two pixels to the point. */
+    private fun computer(graph: AppGraph, route: Route): ImageBitmap {
+        val scene = ImageComposeScene(1200 * 2, 760 * 2, Density(2f)) {
+            CompositionLocalProvider(LocalContentMaxWidth provides 720.dp, LocalSideNav provides true) {
+                com.iambishistha.omanote.platform.OverlayArea { OmanoteApp(graph, DesktopHost(graph), startRoute = route) }
             }
         }
+        var image = scene.render(0)
+        repeat(14) { i -> Thread.sleep(150); image = scene.render((i + 1) * 100_000_000L) }
+        scene.close()
+        return image.toComposeImageBitmap()
+    }
+
+    // --- The poster ------------------------------------------------------------------------------
+
+    private fun poster(name: String, title: String, body: String, content: @Composable () -> Unit) = picture(name, 1080, 1920, posterDensity) {
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF2E4D0A), Color(0xFF568B12))))) {
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Spacer(Modifier.height(46.dp))
+                Text(title, color = Color.White, textAlign = TextAlign.Center, style = TextStyle(fontFamily = Lato, fontWeight = FontWeight.Bold, fontSize = 35.sp, lineHeight = 39.sp, letterSpacing = (-0.4).sp))
+                Spacer(Modifier.height(12.dp))
+                Text(body, color = Color.White.copy(alpha = 0.82f), textAlign = TextAlign.Center, style = TextStyle(fontFamily = Lato, fontSize = 15.5.sp, lineHeight = 21.sp))
+                Spacer(Modifier.height(34.dp))
+                content()
+            }
+        }
+    }
+
+    private fun picture(name: String, width: Int, height: Int, density: Density, content: @Composable () -> Unit) {
+        val scene = ImageComposeScene(width, height, density) { content() }
         var image = scene.render(0)
         repeat(3) { i -> Thread.sleep(100); image = scene.render((i + 1) * 100_000_000L) }
         File(out, name).writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
         scene.close()
+    }
+
+    /** Play's banner: the name and its promise, with the day on a computer and a phone. */
+    @Composable
+    private fun FeatureGraphic(desk: ImageBitmap, phone: ImageBitmap) {
+        Box(Modifier.fillMaxSize().background(Color(0xFFEDF4E1)).clipToBounds()) {
+            Column(Modifier.padding(start = 64.dp, top = 120.dp)) {
+                Image(File("../../docs/play-store/assets/icon-512.png").inputStream().use { org.jetbrains.skia.Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap() }, null, Modifier.size(104.dp).clip(RoundedCornerShape(24.dp)))
+                Spacer(Modifier.height(22.dp))
+                Text("omanote", color = Color(0xFF1B1B1F), style = TextStyle(fontFamily = Lato, fontWeight = FontWeight.Bold, fontSize = 64.sp, letterSpacing = (-1).sp))
+                Spacer(Modifier.height(8.dp))
+                Text("Get it down before it's gone", color = Color(0xFF4E5548), style = TextStyle(fontFamily = Lato, fontSize = 25.sp))
+            }
+            Window(desk, Modifier.offset(x = 452.dp, y = 62.dp), 700.dp)
+            Box(Modifier.align(Alignment.TopEnd).offset(x = (-44).dp, y = 96.dp)) { Phone(phone, width = 214.dp) }
+        }
+    }
+
+    /** The computer's app in a plain window. It may run past the picture's edge. */
+    @Composable
+    private fun Window(screen: ImageBitmap, modifier: Modifier, width: Dp) {
+        val shape = RoundedCornerShape(12.dp)
+        Box(modifier.wrapContentSize(Alignment.TopStart, unbounded = true).requiredSize(width, width * (760f / 1200f)).shadow(26.dp, shape, ambientColor = Color.Black.copy(alpha = 0.5f), spotColor = Color.Black.copy(alpha = 0.55f)).clip(shape).background(Color.White)) {
+            Image(screen, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds, filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
+        }
     }
 
     /**
@@ -351,11 +451,11 @@ class PlayStoreShotsTest {
             "Plain words" to "“Every last Saturday” sets the date and the repeat.",
             "Reminders" to "On time, and you can tick them done from the notification.",
             "Pages" to "Long notes with headings and checklists.",
-            "Tags" to "Type #trip and find everything with it.",
+            "Tags" to "Type #trip, then tap it to see everything with it.",
             "Search" to "Find anything you've saved, on any day.",
-            "Folders" to "File things when you want to. Or don't.",
+            "Insights" to "When you capture things, and what you finish.",
             "Export" to "Everything in one file, whenever you like.",
-            "No account" to "Nothing to sign up for. It stays on your phone.",
+            "No account" to "Nothing to sign up for. Open it and write.",
         )
         Column(Modifier.padding(horizontal = 22.dp).padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items.chunked(2).forEach { pair ->
