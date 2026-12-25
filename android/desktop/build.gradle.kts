@@ -87,14 +87,15 @@ compose.desktop {
             jvmArgs += listOf("--add-opens", "java.desktop/sun.awt.X11=ALL-UNNAMED")
         }
         nativeDistributions {
-            // Each runner builds its own system's formats (jpackage can't cross-build): .deb and
-            // AppImage on Linux, .msi on Windows, .dmg on macOS. On any Linux, packageLinuxTarGz below.
-            // Each system's own formats only: Compose refuses to configure macOS with AppImage listed.
+            // Each runner builds its own system's formats (jpackage can't cross-build): .deb on
+            // Linux, .msi on Windows, .dmg on macOS. On any Linux, packageLinuxTarGz below.
             val os = org.gradle.internal.os.OperatingSystem.current()
             when {
                 os.isMacOsX -> targetFormats(TargetFormat.Dmg)
                 os.isWindows -> targetFormats(TargetFormat.Msi)
-                else -> targetFormats(TargetFormat.Deb, TargetFormat.AppImage)
+                // Not AppImage: Compose's writes the app folder again without its start-up cache, before the
+                // .deb is made from it. release.yml wraps that folder into the real AppImage.
+                else -> targetFormats(TargetFormat.Deb)
             }
             packageName = "omanote"
             packageVersion = "1.2.0"
@@ -157,16 +158,6 @@ tasks.matching { it.name == "createReleaseDistributable" || it.name == "createRe
 // (Hyprland, sway) unless it is told the window manager doesn't reparent: the rest stays black.
 tasks.withType<JavaExec>().configureEach {
     environment("_JAVA_AWT_WM_NONREPARENTING", "1")
-}
-
-// On Linux, packageDistributionForCurrentOS makes the app folder (packageAppImage) and the .deb,
-// which jpackage builds from that same folder. Gradle 9 refuses the pair unless their order is
-// declared, so the .deb (and .rpm) come after the folder.
-tasks.matching { it.name == "packageDeb" || it.name == "packageRpm" }.configureEach {
-    mustRunAfter("packageAppImage")
-}
-tasks.matching { it.name == "packageReleaseDeb" || it.name == "packageReleaseRpm" }.configureEach {
-    mustRunAfter("packageReleaseAppImage")
 }
 
 // For any Linux (Arch included): the app with its own Java runtime, an install script and a menu

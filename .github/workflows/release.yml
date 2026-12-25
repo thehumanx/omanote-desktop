@@ -73,7 +73,7 @@ jobs:
         run: |
           APP=desktop/build/compose/binaries/main-release/app
           [ -d "$APP/omanote" ] && APP="$APP/omanote"
-          node ../.github/release/check-helper.mjs "$APP"
+          node ../.github/release/check-helper.mjs "$APP" --cached
 
       - name: Collect (Linux)
         if: matrix.kind == 'linux'
@@ -94,7 +94,7 @@ jobs:
           dpkg-deb --root-owner-group -b "$X" "$DEB"
           dpkg-deb -f "$DEB" Recommends | grep -q 'gstreamer1.0-libav' || { echo "Recommends didn't land"; exit 1; }
           dpkg-deb -f "$DEB" Package Version Recommends
-          # Compose's "AppImage" is an app folder; wrap it into a real AppImage, which sets $APPIMAGE
+          # Wrap the app folder into an AppImage, which sets $APPIMAGE
           # for the in-app updater.
           APPDIR=../build/omanote.AppDir
           mkdir -p "$APPDIR"
@@ -122,12 +122,27 @@ jobs:
         run: |
           mkdir -p ../dist
           cp desktop/build/compose/binaries/main-release/msi/*.msi ../dist/omanote-windows-x64.msi
+          # Unpacked as an install would: the helper answers. The log says so if the start-up cache isn't used.
+          mkdir -p ../build/as-installed
+          MSYS_NO_PATHCONV=1 msiexec /a "$(cygpath -w ../dist/omanote-windows-x64.msi)" /qn "TARGETDIR=$(cygpath -w "$(cd ../build/as-installed && pwd)")"
+          mv desktop/build/compose/binaries/main-release/app ../build/app-aside
+          node ../.github/release/check-helper.mjs "$(dirname "$(find ../build/as-installed -name omanote.exe | head -1)")"
+          mv ../build/app-aside desktop/build/compose/binaries/main-release/app
 
       - name: Collect (macOS)
         if: startsWith(matrix.kind, 'macos')
         run: |
           mkdir -p ../dist
           cp desktop/build/compose/binaries/main-release/dmg/*.dmg "../dist/omanote-${{ matrix.kind }}.dmg"
+          # From the disk image, copied as the updater does: the helper answers. The log says so if the
+          # start-up cache isn't used.
+          mkdir -p ../build/as-installed ../build/dmg
+          hdiutil attach -nobrowse -quiet -mountpoint ../build/dmg "../dist/omanote-${{ matrix.kind }}.dmg"
+          ditto ../build/dmg/omanote.app ../build/as-installed/omanote.app
+          hdiutil detach -quiet ../build/dmg
+          mv desktop/build/compose/binaries/main-release/app ../build/app-aside
+          node ../.github/release/check-helper.mjs ../build/as-installed
+          mv ../build/app-aside desktop/build/compose/binaries/main-release/app
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
