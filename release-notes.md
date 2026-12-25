@@ -1,10 +1,13 @@
-> omanote opens faster, keeps up while you type, and shows you what it's doing.
+> Your meetings, your files and your week, all in omanote.
 
-- **Faster to open.** omanote on your computer now starts in about half the time (desktop).
-- **Smooth on a full day.** A long canvas scrolls without catching, and typing no longer stutters while omanote looks for a date in what you write.
-- **Links on your computer, more like a browser.** Hold Back or Forward to see the pages behind or ahead, a line shows a page still loading, Copy link turns to a tick, and every button names itself when you rest the pointer on it. A link you haven't pinned shows under Open pages while it's open (desktop).
-- **Folders as cards.** In gallery view, folders are frosted cards, two to a row on a wide window, and opening or closing one no longer jumps. An open folder keeps its actions at the top right (desktop).
-- **Easier to read and to reach.** Faint and muted text stay readable over every background scene, and a ring shows where you are when you move around with the keyboard.
-- **Calmer as things load.** A link's preview keeps its place while it arrives, pictures fade in, and site icons no longer push their row aside.
-- **Small things.** A todo folder shows how many are still open; screens fade in whole; on Linux, omanote uses your own cursor and closes cleanly when it's stopped (desktop).
+- **Google Calendar, both ways.** Connect it in Settings and your upcoming meetings become todos on their day, which tick themselves when they're over. Your own todos and events show up in Google Calendar. It's off until you turn it on, and nothing passes through omanote.
+- **Send files between your phone and computer.** Pick photos, videos or documents and they go straight across your own Wi-Fi at full size. A card on the day and a Files page show what was sent and how far along it is.
+- **Your week at a glance.** Events shows seven days side by side with the hours down, meetings as tall as they last, and a click on an empty time to write a todo there (desktop).
+- **Selecting text works as you'd expect.** Ctrl+A takes the whole note, a drag selects across lines, and the bold, italic and link buttons float over what you selected (desktop).
+- **Settings, laid out like a folder.** Groups on the left, the details on the right (desktop).
+- **Folders and tags beside your day.** They open in a panel at the right, and the sidebar stays as you left it (desktop).
+- **Tap a #tag** in a note, todo or event to open everything with that tag, and use the arrow keys to pick one while you type.
+- **Quicker to write.** Press / to open the composer, and paste a link into an empty note to save it as a bookmark (desktop).
+- **Easier on the eye.** Selected items and cards are frosted over a background, example text is quieter, and page titles follow your phone's text size.
+- **Fixes.** Two folders with the same name no longer crash the day, Open in browser no longer freezes omanote, and resizing a link no longer reloads its page (desktop).
 
