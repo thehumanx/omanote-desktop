@@ -1,6 +1,6 @@
 # Your data stays on your devices
 
-omanote has no account. You don't sign up, and nothing you write is sent to omanote.
+omanote has no account. You don't sign up, and nothing you write is sent to omanote unless you share a page by link.
 
 ## What stays here
 
@@ -12,7 +12,7 @@ If your phone's backup is on (in your phone's settings, under Google or Backup),
 
 ## When the app goes online
 
-- **Link previews.** When you save a link, or when a saved link without a preview is shown, omanote fetches that page to show its title and picture. The picture and the site's icon load from wherever the site keeps them. For YouTube and Spotify links it asks their own preview services.
+- **Link previews.** When you save a link, or when a saved link without a preview is shown, omanote fetches that page to show its title and picture. The picture and the site's icon load from wherever the site keeps them. For YouTube, Spotify and X links it asks their own preview services.
 <!-- phone -->
 - **Pages you open.** Links open in a sheet inside the app (or your browser, if you turned that off in Settings). Android checks each address against Google Safe Browsing, its list of harmful sites, as Chrome does.
 <!-- /phone -->
@@ -25,6 +25,8 @@ If your phone's backup is on (in your phone's settings, under Google or Backup),
 - **Files you send.** To the device you paired and chose, the same way: on the same Wi-Fi, straight across and encrypted. They're saved in that device's own folders and omanote keeps no copy.
 
 - **Google Calendar, if you connect it.** Your todos' names, dates and repeats, and your events with their notes, go to your own Google account, and your Google events come here, straight between this device and Google. It's off until you connect it. See **Google Calendar**.
+
+- **Pages you share by link.** An encrypted copy of that page goes to omanote's server. omanote can read its title and icon and nothing else on it. It's deleted when you stop sharing or delete the page. See **Sharing a page** in **Notes and pages**.
 
 Nothing else is sent anywhere.
 

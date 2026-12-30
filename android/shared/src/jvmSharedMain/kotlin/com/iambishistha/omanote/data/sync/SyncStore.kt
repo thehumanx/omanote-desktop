@@ -82,6 +82,7 @@ class SyncStore(
         Kind("events", EventEntry.serializer(), repos.events, { it.updatedAt ?: 0 }),
         Kind("files", SentFile.serializer(), repos.files, { it.updatedAt }),
         Kind("calendar_links", com.iambishistha.omanote.domain.CalendarLink.serializer(), repos.calendarLinks, { it.updatedAt }),
+        Kind("shares", com.iambishistha.omanote.domain.share.PageShare.serializer(), repos.shares, { it.updatedAt }),
         Kind("history", HistoryItem.serializer(), null, { it.timestamp }),
     ).associateBy { it.name }
 

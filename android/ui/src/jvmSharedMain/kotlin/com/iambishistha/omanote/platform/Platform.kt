@@ -102,6 +102,10 @@ expect fun Modifier.fileDropTarget(onHover: (Int?) -> Unit, onDrop: (List<String
 /** Whether other apps can share into omanote here (Android's share sheet; not on desktop). */
 expect val receivesShares: Boolean
 
+/** Hands text to another app through the phone's own share menu; null on a computer, which has none. */
+@Composable
+expect fun rememberSendText(): ((String) -> Unit)?
+
 /**
  * A computer with a mouse and a keyboard (the desktop app) rather than a touch phone: menus open
  * where you clicked, right-click opens a row's actions, and the words say "click".

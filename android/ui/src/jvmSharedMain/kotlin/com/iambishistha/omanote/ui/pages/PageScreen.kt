@@ -155,6 +155,10 @@ fun PageScreen(
                     com.iambishistha.omanote.ui.components.IconValue(icon, Phosphor.FileText, 20.dp, style?.ink ?: c.inkMuted)
                 }
                 Box(Modifier.weight(1f))
+                com.iambishistha.omanote.ui.share.LocalShares.current?.let { shares ->
+                    val shared = com.iambishistha.omanote.ui.share.isShared(current.id)
+                    HeaderAction(Phosphor.LinkSimple, if (shared) "Shared" else "Share", tint = if (shared) c.ink else c.inkMuted, on = shared, filled = false) { shares.open(current.id) }
+                }
                 val pinned = current.pinned == true
                 HeaderAction(Phosphor.PushPin, if (pinned) "Unpin" else "Pin", tint = if (pinned) c.ink else c.inkMuted, on = pinned) { model.togglePin() }
                 // Quiet until reached: neutral like its neighbours, red only under the pointer or focus.
@@ -183,7 +187,7 @@ fun PageScreen(
                     },
                 )
                 val stats by model.stats.collectAsState()
-                Text(pageMetadataLine(current, stats, LocalClock.current.zone), color = c.inkFaint, fontSize = 11.sp)
+                Text((if (com.iambishistha.omanote.ui.share.isShared(current.id)) "Shared · " else "") + pageMetadataLine(current, stats, LocalClock.current.zone), color = c.inkFaint, fontSize = 11.sp)
                 androidx.compose.foundation.layout.Box(Modifier.padding(top = 16.dp, bottom = 24.dp).fillMaxWidth().height(1.dp).background(c.line))
                 BlockEditor(
                     editor, edit, scrollable = false, contentPadding = 0.dp, host = blockHost, onFocus = { focus = it },
@@ -230,7 +234,7 @@ fun PageScreen(
 }
 
 @Composable
-internal fun HeaderAction(icon: ImageVector, label: String, tint: Color, on: Boolean = false, activeTint: Color? = null, onClick: () -> Unit) {
+internal fun HeaderAction(icon: ImageVector, label: String, tint: Color, on: Boolean = false, filled: Boolean = on, activeTint: Color? = null, onClick: () -> Unit) {
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val focused by interaction.collectIsFocusedAsState()
@@ -243,7 +247,7 @@ internal fun HeaderAction(icon: ImageVector, label: String, tint: Color, on: Boo
             .clickable(interactionSource = interaction, indication = androidx.compose.foundation.LocalIndication.current, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(if (on) com.iambishistha.omanote.ui.icons.Phosphor.fill(icon) else icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(16.dp))
+        Icon(if (filled) com.iambishistha.omanote.ui.icons.Phosphor.fill(icon) else icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(16.dp))
     }
 }
 

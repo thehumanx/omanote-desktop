@@ -13,6 +13,8 @@ sealed interface ImportResult {
 interface ImageCodec {
     fun size(bytes: ByteArray): Pair<Int, Int>?
     fun encodeJpeg(bytes: ByteArray, width: Int, height: Int, quality: Float): ByteArray?
+    /** Keeps what's see-through; for small pictures. Null where it can't. */
+    fun encodePng(bytes: ByteArray, width: Int, height: Int): ByteArray? = null
 }
 
 

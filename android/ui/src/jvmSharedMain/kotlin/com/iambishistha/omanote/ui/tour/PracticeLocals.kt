@@ -20,6 +20,7 @@ fun ProvidePracticeLocals(graph: AppGraph, practice: PracticeSession, content: @
         LocalTourLeave provides graph::endTour,
         LocalTourItemTargets provides targets,
         LocalLinkPreviews provides null,
+        com.iambishistha.omanote.ui.share.LocalShares provides null,
         content = content,
     )
 }

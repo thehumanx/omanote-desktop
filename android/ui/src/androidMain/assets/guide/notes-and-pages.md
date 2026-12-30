@@ -43,6 +43,24 @@ For something longer than a note, start a page. A page has a title and room to w
 <!-- /desktop -->
 - Pictures over 800 KB are made smaller to save space.
 
+## Sharing a page
+
+The link button at the top of a page makes a link that opens it in any browser. Whoever you send it to can read the page but can't change it. They don't need omanote.
+
+- **Create link** makes the link and copies it.
+<!-- phone -->
+- **Send** passes the link to another app, like a chat.
+<!-- /phone -->
+- Your later edits reach the link by themselves, about half a minute after you stop writing or when you close the page. With no connection, they go the next time omanote is open and online.
+- **Links on the page** sets how saved links look to readers: Link, Compact or Card.
+- **Link ends** closes the link by itself after 1, 7 or 30 days.
+- **Stop sharing** closes the link for everyone, and so does deleting the page. With no connection, people can open it until omanote is next open and online. Sharing the page again makes a new link.
+- A page that's shared says **Shared** under its title and on its card.
+
+Anyone with the link can read the page and pass it on, so send it only to people you want to have it. The title and icon are public. The rest is encrypted before it leaves your device, and omanote can't read it. Send the whole link: the part after the # opens the page, and without it nobody can.
+
+A shared page holds up to 20 MB, and each picture on it up to 10 MB.
+
 ## Formatting
 
 <!-- phone -->

@@ -3,6 +3,7 @@ package com.iambishistha.omanote.system.net
 import com.iambishistha.omanote.data.bookmark.BookmarkActions
 import com.iambishistha.omanote.domain.Bookmark
 import com.iambishistha.omanote.domain.LinkPreview
+import com.iambishistha.omanote.domain.xStandInTitle
 import com.iambishistha.omanote.ui.components.LinkPreviewSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -16,6 +17,7 @@ import java.util.Collections
  * The app's LinkPreviewSource: cached previews, a fetch that fills the cache, and a bookmark's
  * preview written to its row in the background (AppProvider's bookmark/create follow-up). A fetch
  * that only gets the fallback leaves the bookmark as it was, to be tried again next time it shows.
+ * An X link is called by its @handle meanwhile, and tried again only after a while: X limits how often.
  */
 class LinkPreviewService(private val previews: LinkPreviews, private val bookmarks: BookmarkActions, private val scope: CoroutineScope) : LinkPreviewSource {
     private val inFlight = Collections.synchronizedSet(mutableSetOf<String>())
@@ -61,8 +63,16 @@ class LinkPreviewService(private val previews: LinkPreviews, private val bookmar
         if (!inFlight.add(bookmark.id)) return
         scope.launch {
             try {
-                val preview = previews.get(bookmark.url) ?: return@launch
-                if (preview != previews.fallback(bookmark.url)) bookmarks.applyPreview(bookmark.id, preview)
+                val url = bookmark.url
+                val fallback = previews.fallback(url)
+                val standIn = xStandInTitle(url)
+                val preview = if (standIn != null && knownMissing(url)) fallback else previews.get(url) ?: return@launch
+                if (preview != fallback) {
+                    bookmarks.applyPreview(bookmark.id, preview)
+                } else if (standIn != null) {
+                    missing.putIfAbsent(url, System.currentTimeMillis())
+                    if (bookmark.title != standIn) bookmarks.applyPreview(bookmark.id, fallback)
+                }
             } finally {
                 inFlight.remove(bookmark.id)
             }

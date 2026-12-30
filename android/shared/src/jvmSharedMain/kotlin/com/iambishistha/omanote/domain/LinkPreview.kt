@@ -60,6 +60,8 @@ private val KNOWN_FAVICONS = linkedMapOf(
     "youtu.be" to "https://www.youtube.com/s/desktop/b72beb2d/img/favicon_144x144.png",
     "youtube-nocookie.com" to "https://www.youtube.com/s/desktop/b72beb2d/img/favicon_144x144.png",
     "spotify.com" to "https://open.spotifycdn.com/cdn/images/favicon.0f31d2ea.ico",
+    "x.com" to "https://abs.twimg.com/favicons/twitter.3.ico",
+    "twitter.com" to "https://abs.twimg.com/favicons/twitter.3.ico",
 )
 
 private data class Patch(
@@ -83,12 +85,13 @@ private data class Patch(
 
 private fun String?.nonEmpty() = this?.takeIf { it.isNotEmpty() }
 
-/** Port of createLinkPreviewer: site resolvers (YouTube, Spotify), then meta tags, JSON-LD and oEmbed. */
+/** Port of createLinkPreviewer: site resolvers (YouTube, Spotify, and X, which the web never had), then meta tags, JSON-LD and oEmbed. */
 class LinkPreviewer(private val safeFetch: SafeFetch) {
     private val json = Json { ignoreUnknownKeys = true }
 
     fun fallbackPreview(url: String): LinkPreview {
         val normalized = WhatwgUrl.parse(url)?.serialize() ?: url
+        xStandInTitle(url)?.let { return LinkPreview(normalized, it, prettyHostname(url), faviconUrl = knownFavicon(url)) }
         return LinkPreview(normalized, prettyHostname(url), prettyHostname(url), faviconUrl = resolveUrlOrNull(normalized, "/favicon.ico"))
     }
 
@@ -119,6 +122,14 @@ class LinkPreviewer(private val safeFetch: SafeFetch) {
     private suspend fun spotify(url: String): LinkPreview? {
         val (title, author, thumb) = oEmbed("https://open.spotify.com/oembed?url=${enc(url)}") ?: return null
         return LinkPreview(url, title.nonEmpty() ?: author.nonEmpty() ?: prettyHostname(url), prettyHostname(url), author.nonEmpty(), thumb.nonEmpty(), knownFavicon(url))
+    }
+
+    /** Null when X doesn't answer, answers with nothing, or has changed the shape of its answer. */
+    private suspend fun x(url: String, link: XLink): LinkPreview? {
+        val response = safeFetch.fetch(link.sourceUrl, PREVIEW_FETCH_PROFILES.first())
+        if (!response.ok) return null
+        val details = (if (link.postId == null) readXProfile(json, response.body, link.handle!!) else readXPost(json, response.body, link.handle)) ?: return null
+        return LinkPreview(url, details.title, prettyHostname(url), details.description, details.pictureUrl, knownFavicon(url))
     }
 
     private suspend fun oEmbedPreview(url: String, oEmbedUrl: String): Patch? {
@@ -243,10 +254,12 @@ class LinkPreviewer(private val safeFetch: SafeFetch) {
         var result: LinkPreview? = null
         if (isYouTube(normalized)) result = runCatching { youTube(normalized) }.getOrNull()
         if (result == null && isSpotify(normalized)) result = runCatching { spotify(normalized) }.getOrNull()
+        // X's own page is empty, so it's never the next thing to try.
+        xLinkOf(normalized)?.let { link -> result = runCatching { x(normalized, link) }.getOrNull() ?: fallbackPreview(normalized) }
         if (result == null) {
             val doc = fetchHtml(normalized)
             result = if (doc != null) fromHtml(doc.finalUrl.ifEmpty { normalized }, doc.body) else fallbackPreview(normalized)
         }
-        return result.copy(thumbnailUrl = httpUrlOrNull(result.thumbnailUrl), faviconUrl = httpUrlOrNull(result.faviconUrl))
+        return result!!.copy(thumbnailUrl = httpUrlOrNull(result.thumbnailUrl), faviconUrl = httpUrlOrNull(result.faviconUrl))
     }
 }

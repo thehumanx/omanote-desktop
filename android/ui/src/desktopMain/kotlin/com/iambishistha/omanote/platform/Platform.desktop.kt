@@ -168,6 +168,9 @@ private val BACKUPS = FileKind("omanote backups", setOf("zip", "json"))
 
 actual val receivesShares: Boolean = false
 
+@Composable
+actual fun rememberSendText(): ((String) -> Unit)? = null
+
 actual val isDesktop: Boolean = true
 
 /**

@@ -39,6 +39,8 @@ import com.iambishistha.omanote.platform.RemoteImage
 import com.iambishistha.omanote.domain.Bookmark
 import com.iambishistha.omanote.domain.LinkPreview
 import com.iambishistha.omanote.domain.extractAllPreviewableUrls
+import com.iambishistha.omanote.domain.isEmptyXPreview
+import com.iambishistha.omanote.domain.xStandInTitle
 import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Omanote
 import kotlinx.coroutines.flow.Flow
@@ -58,8 +60,9 @@ interface LinkPreviewSource {
 
 val LocalLinkPreviews = staticCompositionLocalOf<LinkPreviewSource?> { null }
 
-/** A bookmark with none of its preview fields yet. */
-fun Bookmark.needsPreview(): Boolean = siteName.isNullOrBlank() && description.isNullOrBlank() && thumbnailUrl.isNullOrBlank() && faviconUrl.isNullOrBlank()
+/** A bookmark with none of its preview fields yet, or an X link still called "X" or by its @handle alone. */
+fun Bookmark.needsPreview(): Boolean = description.isNullOrBlank() && thumbnailUrl.isNullOrBlank() &&
+    ((siteName.isNullOrBlank() && faviconUrl.isNullOrBlank()) || isEmptyXPreview(url, title, description, thumbnailUrl) || title == xStandInTitle(url))
 
 /**
  * AttachmentLinkPreview: the first previewable link in the text, as a card (thumbnail, favicon and

@@ -188,6 +188,7 @@ class Importer(
                 counts["pages"] = repos.pages.mergeIn(data.pages.orEmpty(), Page::id, { it.copy(createdDateKey = dayOf(it.createdDateKey, it.createdAt)) }) { it.updatedAt }
                 counts["bookmarks"] = repos.bookmarks.mergeIn(data.bookmarks.orEmpty(), Bookmark::id, { it.copy(createdDateKey = dayOf(it.createdDateKey, it.createdAt)) }) { it.updatedAt ?: it.createdAt }
                 counts["events"] = repos.events.mergeIn(data.events.orEmpty(), EventEntry::id, { it.copy(createdDateKey = dayOf(it.createdDateKey, it.createdAt)) }) { it.updatedAt ?: it.createdAt }
+                repos.shares.mergeIn(data.shares.orEmpty(), com.iambishistha.omanote.domain.share.PageShare::id) { it.updatedAt }
                 data.history.orEmpty().forEach { db.history().upsert(HistoryEntity(it)) }
                 counts["history"] = data.history.orEmpty().size
                 for ((key, s) in staged) images.commit(key, s)?.let { replaced += it }

@@ -43,7 +43,7 @@ import com.iambishistha.omanote.ui.components.RowMenuEntry
 fun PageCard(page: Page, onOpen: () -> Unit, onToggleHidden: (() -> Unit)?, onTogglePin: (() -> Unit)?, onDelete: (() -> Unit)?, tag: String) {
     val c = Omanote.colors
     val style = folderColorStyle(c, page.color)
-    GestureRow(onDelete = onDelete, menu = pageMenu(page, onToggleHidden, onTogglePin, onDelete), modifier = Modifier.fillMaxWidth().testTag(tag), onClick = onOpen) {
+    GestureRow(onDelete = onDelete, menu = pageMenu(page, onToggleHidden, onTogglePin, onDelete, shareAction(page)), modifier = Modifier.fillMaxWidth().testTag(tag), onClick = onOpen) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -58,14 +58,19 @@ fun PageCard(page: Page, onOpen: () -> Unit, onToggleHidden: (() -> Unit)?, onTo
                 com.iambishistha.omanote.ui.components.IconValue(page.icon, Phosphor.FileText, 16.dp, style?.ink ?: c.inkFaint)
             }
             Text(page.title?.trim()?.takeIf { it.isNotEmpty() } ?: "Untitled page", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(pageCardMeta(page, LocalClock.current.now(), LocalClock.current.zone), color = c.inkFaint, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text((if (com.iambishistha.omanote.ui.share.isShared(page.id)) "Shared · " else "") + pageCardMeta(page, LocalClock.current.now(), LocalClock.current.zone), color = c.inkFaint, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
-/** A page's long-press menu: pin, hide from Continue, delete — whichever the surface offers. */
-fun pageMenu(page: Page, onToggleHidden: (() -> Unit)?, onTogglePin: (() -> Unit)?, onDelete: (() -> Unit)?): List<RowMenuEntry> = buildList {
+/** Opens the page's share panel; null where pages can't be shared. */
+@Composable
+private fun shareAction(page: Page): (() -> Unit)? = com.iambishistha.omanote.ui.share.LocalShares.current?.let { shares -> { shares.open(page.id) } }
+
+/** A page's long-press menu: pin, share, hide from Continue, delete — whichever the surface offers. */
+fun pageMenu(page: Page, onToggleHidden: (() -> Unit)?, onTogglePin: (() -> Unit)?, onDelete: (() -> Unit)?, onShare: (() -> Unit)? = null): List<RowMenuEntry> = buildList {
     onTogglePin?.let { add(RowMenuEntry(if (page.pinned == true) "Unpin" else "Pin", Phosphor.PushPin, onClick = it)) }
+    onShare?.let { add(RowMenuEntry("Share link", Phosphor.LinkSimple, onClick = it)) }
     onToggleHidden?.let { add(RowMenuEntry(if (page.hidden == true) "Show in Continue" else "Hide from Continue", Phosphor.EyeSlash, onClick = it)) }
     onDelete?.let { add(RowMenuEntry("Delete", Phosphor.Trash, destructive = true, onClick = it)) }
 }
@@ -91,7 +96,7 @@ private fun PageLine(page: Page, glyph: androidx.compose.ui.graphics.vector.Imag
     val c = Omanote.colors
     GestureRow(
         onDelete = null,
-        menu = pageMenu(page, { onToggleHidden(page) }, { onTogglePin(page) }, null),
+        menu = pageMenu(page, { onToggleHidden(page) }, { onTogglePin(page) }, null, shareAction(page)),
         modifier = Modifier.fillMaxWidth().testTag(tag),
         onClick = { onOpen(page) },
     ) {

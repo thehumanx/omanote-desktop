@@ -107,6 +107,8 @@ class TrashPurger(private val db: OmanoteDb, private val images: ImageStore, pri
             val links = clock.now() - TRASH_DAYS * 86_400_000L
             leaveTombstones("calendar_links", db.calendar().purgeable(links))
             db.calendar().purge(links)
+            leaveTombstones("shares", db.shares().purgeable(links))
+            db.shares().purge(links)
             leaveTombstones("todo_folders", db.sync().purgeableTodoFolders(before))
             leaveTombstones("note_folders", db.sync().purgeableNoteFolders(before))
             leaveTombstones("bookmark_categories", db.sync().purgeableBookmarkCategories(before))

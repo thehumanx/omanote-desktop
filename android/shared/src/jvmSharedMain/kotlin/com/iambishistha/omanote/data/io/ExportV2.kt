@@ -42,6 +42,8 @@ data class ExportV2Data(
     val history: List<HistoryItem>? = null,
     /** Files sent between devices: what and when. The files themselves aren't in the export, and an import skips the list. */
     val files: List<ExportFile>? = null,
+    /** The links that open a page in a browser, with what it takes to change and stop them: without these, nobody could after moving to a new device. */
+    val shares: List<com.iambishistha.omanote.domain.share.PageShare>? = null,
     val rssSubscriptions: JsonArray? = null,
     val images: List<ExportImage>? = null,
     val imageErrors: List<ExportImageError>? = null,

@@ -161,6 +161,15 @@ actual fun rememberOpenFile(onOpened: (open: () -> java.io.InputStream?) -> Unit
 
 actual val receivesShares: Boolean = true
 
+@Composable
+actual fun rememberSendText(): ((String) -> Unit)? {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return { text ->
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text)
+        context.startActivity(android.content.Intent.createChooser(send, null))
+    }
+}
+
 actual val isDesktop: Boolean = false
 
 /** The phone uses its drawers; this is never shown there. */

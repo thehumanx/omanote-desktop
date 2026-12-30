@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.Flow
  */
 
 /** The kinds that sync, by table name. */
-val SYNCED_KINDS = listOf("todos", "todo_folders", "notes", "note_folders", "pages", "bookmark_categories", "bookmarks", "events", "files", "calendar_links", "history")
+val SYNCED_KINDS = listOf("todos", "todo_folders", "notes", "note_folders", "pages", "bookmark_categories", "bookmarks", "events", "files", "calendar_links", "shares", "history")
 
 /**
  * A record's sync state: [changeSeq] is this device's counter when the record last changed here
@@ -79,6 +79,7 @@ data class SyncMetaEntity(@PrimaryKey val key: String, val value: String)
     @Query("SELECT id FROM events WHERE id NOT IN (SELECT id FROM sync_rows WHERE kind = 'events')") suspend fun unstampedEvents(): List<String>
     @Query("SELECT id FROM files WHERE id NOT IN (SELECT id FROM sync_rows WHERE kind = 'files')") suspend fun unstampedFiles(): List<String>
     @Query("SELECT id FROM calendar_links WHERE id NOT IN (SELECT id FROM sync_rows WHERE kind = 'calendar_links')") suspend fun unstampedCalendarLinks(): List<String>
+    @Query("SELECT id FROM shares WHERE id NOT IN (SELECT id FROM sync_rows WHERE kind = 'shares')") suspend fun unstampedShares(): List<String>
     @Query("SELECT id FROM history WHERE id NOT IN (SELECT id FROM sync_rows WHERE kind = 'history')") suspend fun unstampedHistory(): List<String>
 
     @Query("SELECT id FROM todo_folders WHERE deletedAt IS NOT NULL AND deletedAt < :before") suspend fun purgeableTodoFolders(before: Long): List<String>

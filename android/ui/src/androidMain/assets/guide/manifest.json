@@ -1,5 +1,5 @@
 {
- "lastUpdated": "Dec 24, 2026",
+ "lastUpdated": "Dec 30, 2026",
  "categories": [
   {
    "id": "start",
@@ -14,7 +14,7 @@
     {
      "slug": "your-data",
      "title": "Your data stays on your devices",
-     "description": "No account; sync between your own devices, export, import and the crash log.",
+     "description": "No account; what goes online, sync between your own devices, export, import and the crash log.",
      "hasBody": true
     },
     {
@@ -88,7 +88,7 @@
     {
      "slug": "notes-and-pages",
      "title": "Notes and pages",
-     "description": "Short notes, long pages, and folders.",
+     "description": "Short notes, long pages, folders, and sharing a page by link.",
      "hasBody": true
     },
     {

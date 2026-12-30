@@ -86,6 +86,31 @@ class AppGraph(val platform: AppPlatform, val container: AppContainer) {
     fun startCalendar() { if (calendarJob?.isActive != true) calendarJob = calendar?.start(container.scope) }
     fun stopCalendar() { calendarJob?.cancel(); calendarJob = null }
 
+    private val openPages: MutableSet<PageModel> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** Links that open a page in a browser (spec 2026-12-30-share-a-page-design). Nothing leaves until someone makes one. */
+    private val sharing = com.iambishistha.omanote.data.share.PageSharing(
+        container.db, container.repos, com.iambishistha.omanote.system.share.OkHttpShareServer(okhttp3.OkHttpClient()),
+        com.iambishistha.omanote.system.share.DeviceSharePictures(container.images, com.iambishistha.omanote.system.net.guardedImageClient()), container.clock,
+    )
+    val shareModel = com.iambishistha.omanote.ui.share.ShareModel(sharing, container.scope, container.clock, linkStyle = { userSettings.settings.value.linkStyle }, save = { id -> openPages.forEach { if (it.pageId == id) it.flush() } })
+    private var sharingJob: kotlinx.coroutines.Job? = null
+
+    /** Shared pages keep up while omanote is open. */
+    fun startSharing() { if (sharingJob?.isActive != true) sharingJob = container.scope.launch { sharing.run() } }
+
+    /** Leaving: what hasn't gone out yet goes now, in the moments the phone still gives omanote. */
+    fun stopSharing() {
+        sharingJob?.cancel(); sharingJob = null
+        container.scope.launch { finishSharing() }
+    }
+
+    /** The last edits to shared pages, sent without waiting for them to be still. */
+    suspend fun finishSharing() {
+        openPages.forEach { it.flush() }
+        kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { sharing.leave() } }
+    }
+
     /** Emitted when the clock or time zone changes; moves today's date and every due time. */
     val zoneChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val todayTicker = TodayTicker(container.clock, zoneChanges, container.scope)
@@ -161,8 +186,6 @@ class AppGraph(val platform: AppPlatform, val container: AppContainer) {
         container.scope.launch { if (container.db.sync().peers().isNotEmpty()) toasts.show("This $kind is too long to sync. Split it in two and both halves will.") }
     }
 
-    private val openPages: MutableSet<PageModel> = java.util.concurrent.ConcurrentHashMap.newKeySet()
-
     /**
      * Before quitting: what's typed in an open note or page and not saved yet. The composer keeps its
      * own draft. Returns why something couldn't be saved, or null.
@@ -184,6 +207,7 @@ class AppGraph(val platform: AppPlatform, val container: AppContainer) {
         page.flushDetached().invokeOnCompletion {
             scope.cancel()
             openPages -= page
+            sharing.pageClosed(page.pageId)
         }
     }
 

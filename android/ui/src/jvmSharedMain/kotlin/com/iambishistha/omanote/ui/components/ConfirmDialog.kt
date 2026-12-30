@@ -67,8 +67,8 @@ fun ConfirmDialog(title: String, message: String, actions: List<DialogAction>, o
             }
             if (message.isNotEmpty()) Text(message, Modifier.padding(top = 4.dp), color = c.inkMuted, fontSize = 14.sp)
             content?.let { androidx.compose.foundation.layout.Box(Modifier.padding(top = 16.dp)) { it() } }
-            androidx.compose.foundation.layout.Spacer(Modifier.height(16.dp))
-            FlowRow(
+            if (actions.isNotEmpty()) androidx.compose.foundation.layout.Spacer(Modifier.height(16.dp))
+            if (actions.isNotEmpty()) FlowRow(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, androidx.compose.ui.Alignment.End),
                 verticalArrangement = Arrangement.spacedBy(8.dp),

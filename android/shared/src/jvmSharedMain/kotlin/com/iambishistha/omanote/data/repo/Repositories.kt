@@ -181,6 +181,19 @@ class Repositories(private val db: OmanoteDb, clock: Clock) {
         indexDoc = null,
     )
 
+    /** The links that open a page in a browser. */
+    val shares = RecordRepository(
+        db, clock, "shares", sync,
+        live = { db.shares().observeLive().map { l -> l.map { it.row } } },
+        trash = { db.shares().observeTrash().map { l -> l.map { it.row } } },
+        load = { db.shares().get(it)?.row },
+        save = { db.shares().upsert(com.iambishistha.omanote.data.share.PageShareEntity(it)) },
+        idOf = { it.id }, deletedAtOf = { it.deletedAt },
+        stamp = { r, now, _ -> r.copy(updatedAt = now, createdAt = created(r.createdAt, now)) },
+        withDeletedAt = { r, d -> r.copy(deletedAt = d) },
+        indexDoc = null,
+    )
+
     val todoFolders = RecordRepository(
         db, clock, "todo_folders", sync,
         live = { db.todoFolders().observeLive().map { l -> l.map { it.row } } },

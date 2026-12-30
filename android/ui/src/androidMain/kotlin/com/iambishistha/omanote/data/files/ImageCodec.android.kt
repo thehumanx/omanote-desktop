@@ -12,7 +12,11 @@ object AndroidImageCodec : ImageCodec {
         return if (o.outWidth > 0 && o.outHeight > 0) o.outWidth to o.outHeight else null
     }
 
-    override fun encodeJpeg(bytes: ByteArray, width: Int, height: Int, quality: Float): ByteArray? {
+    override fun encodeJpeg(bytes: ByteArray, width: Int, height: Int, quality: Float): ByteArray? = encode(bytes, width, height, Bitmap.CompressFormat.JPEG, (quality * 100).roundToInt())
+
+    override fun encodePng(bytes: ByteArray, width: Int, height: Int): ByteArray? = encode(bytes, width, height, Bitmap.CompressFormat.PNG, 100)
+
+    private fun encode(bytes: ByteArray, width: Int, height: Int, format: Bitmap.CompressFormat, quality: Int): ByteArray? {
         // Decode at no more than twice the target size: a 50 MP photo decoded whole is ~200 MB.
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
@@ -22,7 +26,7 @@ object AndroidImageCodec : ImageCodec {
         val scaled = if (source.width == width && source.height == height) source else Bitmap.createScaledBitmap(source, width, height, true)
         try {
             return ByteArrayOutputStream().use { out ->
-                scaled.compress(Bitmap.CompressFormat.JPEG, (quality * 100).roundToInt(), out)
+                scaled.compress(format, quality, out)
                 out.toByteArray()
             }
         } finally {

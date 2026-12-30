@@ -93,6 +93,8 @@ suspend fun shutdown(graph: AppGraph) {
     // Quitting doesn't close the composer, which is what keeps its text otherwise.
     graph.composerModel.persistDraft()
     graph.saveOpenEditors()
+    // The window is gone by now; a slow connection holds the process for 3 seconds at most.
+    kotlinx.coroutines.withTimeoutOrNull(3_000) { graph.finishSharing() }
     (graph.sync as com.iambishistha.omanote.desktop.sync.DesktopSync).closeAndWait()
     (graph.reminders as com.iambishistha.omanote.desktop.reminders.DesktopReminders).close()
     graph.stopWork()
@@ -177,7 +179,7 @@ fun main(args: Array<String>) {
     if (trainingRun) com.iambishistha.omanote.desktop.perf.seedDay(graph, 30)
     // Sync runs while the window is open (spec "Sync runs").
     (graph.sync as com.iambishistha.omanote.desktop.sync.DesktopSync).onMoved = { graph.toasts.show("This omanote was copied from another computer. Pair your devices again in Settings.") }
-    if (!trainingRun) { graph.sync.start(); graph.startCalendar() }
+    if (!trainingRun) { graph.sync.start(); graph.startCalendar(); graph.startSharing() }
     // What the browser's extension saved, now and while omanote is open.
     val inbox = if (trainingRun) null else inboxWatcher(graph, dir).also { it.start() }
     if (!trainingRun) com.iambishistha.omanote.desktop.inbox.signUpInstalledOmanote(dir)

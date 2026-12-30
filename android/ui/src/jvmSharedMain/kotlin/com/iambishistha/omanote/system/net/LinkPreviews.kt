@@ -6,6 +6,7 @@ import com.iambishistha.omanote.domain.Clock
 import com.iambishistha.omanote.domain.LinkPreview
 import com.iambishistha.omanote.domain.LinkPreviewer
 import com.iambishistha.omanote.domain.isAllowedPreviewTarget
+import com.iambishistha.omanote.domain.isEmptyXPreview
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
@@ -24,12 +25,12 @@ class LinkPreviews(
     private val timeoutMs: Long = LINK_PREVIEW_TIMEOUT_MS,
     private val allow: (String) -> Boolean = ::isAllowedPreviewTarget,
 ) {
-    fun cached(url: String): Flow<LinkPreview?> = db.linkPreviews().observe(url).map { it?.toPreview() }
+    fun cached(url: String): Flow<LinkPreview?> = db.linkPreviews().observe(url).map { it?.usable() }
 
     fun fallback(url: String): LinkPreview = previewer.fallbackPreview(url)
 
     suspend fun get(url: String): LinkPreview? {
-        db.linkPreviews().get(url)?.let { return it.toPreview() }
+        db.linkPreviews().get(url)?.usable()?.let { return it }
         val fallback = previewer.fallbackPreview(url)
         // A refused address gets no site icon either: the icon would be fetched from the same host.
         if (!allow(url)) return fallback.copy(faviconUrl = null)
@@ -39,6 +40,9 @@ class LinkPreviews(
         }
         return fetched
     }
+
+    /** Null for one saved from X's empty page, so it's fetched again and replaced. */
+    private fun LinkPreviewEntity.usable() = toPreview().takeUnless { isEmptyXPreview(url, title, description, thumbnailUrl) }
 
     private fun LinkPreviewEntity.toPreview() = LinkPreview(url, title, siteName, description, thumbnailUrl, faviconUrl)
 }

@@ -59,6 +59,7 @@ class Exporter(
             events = db.events().all().map { it.row }.filter { it.deletedAt == null },
             history = db.history().all().map { it.row },
             files = db.files().all().map { it.row }.filter { it.deletedAt == null }.map { ExportFile(it.name, it.size, it.createdAt) },
+            shares = db.shares().all().map { it.row }.filter { it.deletedAt == null }.ifEmpty { null },
             images = exportImages,
             imageErrors = errors,
             appSettings = settings()?.let { ExportSettings.of(it) },
