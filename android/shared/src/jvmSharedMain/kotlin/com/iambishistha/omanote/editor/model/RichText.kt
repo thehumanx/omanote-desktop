@@ -1,6 +1,8 @@
 package com.iambishistha.omanote.editor.model
 
 import com.iambishistha.omanote.editor.pm.PmMark
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /** One mark over the half-open UTF-16 range [start, end). */
 data class Span(val start: Int, val end: Int, val mark: PmMark)
@@ -77,6 +79,10 @@ data class RichText(val text: String = "", val spans: List<Span> = emptyList()) 
         while (s < maxS && text[text.length - 1 - s] == newText[newText.length - 1 - s]) s++
         return p to newText.length - s
     }
+
+    /** The address of the link the letter at [offset] belongs to, or null. */
+    fun linkAt(offset: Int): String? = spans.firstOrNull { it.mark.type == "link" && offset >= it.start && offset < it.end }
+        ?.mark?.attrs?.get("href")?.let { (it as? JsonPrimitive)?.contentOrNull }
 
     /** The marks text typed at [offset] would take: those it joins (code and link don't stretch past their end). */
     fun marksForTypingAt(offset: Int): Set<PmMark> = spans.filter { span ->

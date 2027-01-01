@@ -5,13 +5,9 @@ import com.iambishistha.omanote.ui.components.suggestionKeys
 import com.iambishistha.omanote.ui.components.tagBackgrounds
 import com.iambishistha.omanote.editor.model.selectAllRange
 
-import com.iambishistha.omanote.ui.hints.hintAnchor
 import com.iambishistha.omanote.ui.todo.onFirstLine
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.foundation.layout.ime
-import com.iambishistha.omanote.ui.theme.frosted
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,9 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -38,13 +32,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.animation.animateContentSize
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -59,21 +49,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.iambishistha.omanote.domain.TodoFolder
-import com.iambishistha.omanote.ui.components.FolderIconView
-import com.iambishistha.omanote.ui.components.Sheet
+import com.iambishistha.omanote.ui.components.edgeDissolve
 import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Omanote
 import com.iambishistha.omanote.ui.theme.placeholder
-import androidx.compose.foundation.clickable
 import com.iambishistha.omanote.editor.ui.BlockEditor
-import com.iambishistha.omanote.domain.hasMeaningfulNoteInput
 import com.iambishistha.omanote.domain.NoteFolder
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.semantics.selected
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import com.iambishistha.omanote.ui.todo.MenuItem
 import com.iambishistha.omanote.ui.todo.TodoCheckmark
 import com.iambishistha.omanote.ui.todo.rememberNotificationPermissionRequest
 import kotlinx.coroutines.launch
@@ -106,6 +88,8 @@ fun ComposerSheet(
     LaunchedEffect(model.mode) { picking = false }
     LaunchedEffect(model) { model.keepDraft() }
     var error by remember { mutableStateOf<String?>(null) }
+    // The kind whose field takes the cursor the moment it's placed.
+    var arriving by remember { mutableStateOf<DraftMode?>(null) }
     val previews = com.iambishistha.omanote.ui.components.LocalLinkPreviews.current
 
     // The composer's tip: the folder tab (the walkthrough teaches the kinds).
@@ -119,7 +103,14 @@ fun ComposerSheet(
 
     // On the practice canvas a save ends step 2, reported before the composer closes (so the close isn't read as "left unsaved").
     val tour = com.iambishistha.omanote.ui.tour.LocalTour.current
-    fun saved() { tour?.report(com.iambishistha.omanote.ui.tour.TourEvent.ItemSaved); onClose() }
+    // It stays open for the next one, unless it was opened for a single thing: the walkthrough's step,
+    // or a time picked in the week.
+    val onceOnly = remember { tour != null || model.slot != null }
+    fun saved() {
+        tour?.report(com.iambishistha.omanote.ui.tour.TourEvent.ItemSaved)
+        // The emptied field takes the cursor in the same frame, so the keyboard stays up.
+        if (onceOnly) onClose() else { error = null; arriving = model.mode }
+    }
 
     // Any failure (a refused name, a full disk) shows under the field; the draft keeps what wasn't saved.
     fun attempt(block: suspend () -> Unit) {
@@ -160,7 +151,6 @@ fun ComposerSheet(
     val bookmarkFocus = remember { FocusRequester() }
     val noteFocus = remember { mutableStateOf<(() -> Boolean)?>(null) }
     val imeUp = LocalKeyboardUp.current ?: (androidx.compose.foundation.layout.WindowInsets.Companion.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0)
-    var arriving by remember { mutableStateOf<DraftMode?>(null) }
     LaunchedEffect(arriving) {
         if (arriving != DraftMode.NOTE) return@LaunchedEffect
         repeat(6) {
@@ -169,7 +159,9 @@ fun ComposerSheet(
         }
         arriving = null
     }
-    LaunchedEffect(Unit) {
+    val closing = LocalComposerLeaving.current != null
+    LaunchedEffect(closing) {
+        if (closing) return@LaunchedEffect
         repeat(6) {
             androidx.compose.runtime.withFrameNanos { }
             val ok = when (model.mode) {
@@ -202,19 +194,17 @@ fun ComposerSheet(
             slashKeys,
         ) { i -> slashKinds[i].let { kind -> arriving = kind; model.pickKind(kind) } }
     }
-    ComposerPanel(
+    ComposerDock(
+        tab = if (model.mode == DraftMode.EVENT) ComposerTab(FolderChoice("", "Events"), fixed = true) else ComposerTab(current, fixed = false),
+        onTab = { picking = !picking },
         onDismiss = onClose,
         onSave = ::save,
         canSave = model.canSave,
-        header = { Box(Modifier) { ModeSwitcher(model.mode) { next -> arriving = if (imeUp) next else null; model.switchMode(next) } } },
-        hintsBlocked = picking,
-        tab = {
-            if (model.mode == DraftMode.EVENT) ComposerFolderTab(FolderChoice("", "Events"), picking = false, fixed = true) {}
-            else Box(Modifier.hintAnchor(com.iambishistha.omanote.ui.hints.HintId.FOLDER_TAB)) { ComposerFolderTab(current, picking, fixed = false) { picking = !picking } }
-        },
-        border = if (model.mode == DraftMode.EVENT) null else folderCardBorder(current),
+        kinds = { ModeSwitcher(model.mode) { next -> arriving = if (imeUp) next else null; model.switchMode(next) } },
+        folders = if (!picking || model.mode == DraftMode.EVENT) null else { { FolderStack(folderChoices, current, model.recentFolders[model.mode].orEmpty()) { value -> model.pickFolder(value); picking = false; if (imeUp) arriving = model.mode } } },
         onTapBody = {
-            if (!picking) when (model.mode) {
+            picking = false
+            when (model.mode) {
                 // A note: the cursor at the end of its text, as a click below a note does in Notion.
                 DraftMode.NOTE -> model.noteState.selectAllRange()?.focus?.let { end ->
                     scope.launch {
@@ -230,20 +220,16 @@ fun ComposerSheet(
             }
         },
     ) {
-        if (picking && model.mode != DraftMode.EVENT) {
-            FolderStack(folderChoices, current, model.recentFolders[model.mode].orEmpty()) { value -> model.pickFolder(value); picking = false }
-            return@ComposerPanel
-        }
         if (model.mode == DraftMode.BOOKMARK) {
-            Column(Modifier.suggestionKeys(slashKeys).padding(start = 20.dp, end = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.suggestionKeys(slashKeys).padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 ComposerField(model.bookmarkUrl, { model.bookmarkUrl = it.replace("\n", "") }, "Paste a link", "Link", onDone = ::save, modifier = Modifier.focusRequester(bookmarkFocus).focusOnArrival(arriving == DraftMode.BOOKMARK, bookmarkFocus) { arriving = null })
-                slashMenu()
+                if (slashQuery != null) slashMenu()
                 error?.let { Text(it, color = c.dangerInk, fontSize = 12.sp) }
             }
-            return@ComposerPanel
+            return@ComposerDock
         }
         if (model.mode == DraftMode.EVENT) {
-            Column(Modifier.weight(1f, fill = false).suggestionKeys(slashKeys).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.weight(1f, fill = false).suggestionKeys(slashKeys).fadingScroll().padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 model.eventLines.forEachIndexed { index, line ->
                     val requester = focus.getOrPut(line.id) { FocusRequester() }
                     SuggestingComposerField(
@@ -272,14 +258,14 @@ fun ComposerSheet(
                         },
                     )
                 }
-                slashMenu()
+                if (slashQuery != null) slashMenu()
             }
-            return@ComposerPanel
+            return@ComposerDock
         }
         if (model.mode == DraftMode.NOTE) {
-            Column(Modifier.weight(1f, fill = false).suggestionKeys(slashKeys).verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                BlockEditor(model.noteState, { model.noteState = it }, scrollable = false, contentPadding = 4.dp, placeholder = "Write a note", focusHandle = { noteFocus.value = it }, onLinkIntoEmpty = { url -> arriving = DraftMode.BOOKMARK; model.pasteLinkAsBookmark(url) })
-                slashMenu()
+            Column(Modifier.weight(1f, fill = false).suggestionKeys(slashKeys).fadingScroll().padding(start = 14.dp, end = 4.dp, top = 11.dp, bottom = 11.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                BlockEditor(model.noteState, { model.noteState = it }, scrollable = false, contentPadding = 4.dp, placeholder = "Write a note", focusHandle = { noteFocus.value = it }, onLinkIntoEmpty = { url -> model.pasteLinkAsBookmark(url).also { if (it) arriving = DraftMode.BOOKMARK } })
+                if (slashQuery != null) slashMenu()
                 // Checked once typing pauses, not on every key: reading a date out of the text took
                 // a seventh of the UI thread's time while typing.
                 var looksLikeTodo by remember { mutableStateOf(false) }
@@ -290,14 +276,14 @@ fun ComposerSheet(
                 if (looksLikeTodo) {
                     Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("This has a date or time.", color = c.inkMuted, fontSize = 13.sp)
-                        com.iambishistha.omanote.ui.components.OButton("Make it a todo", { model.switchMode(DraftMode.TODO) }, variant = com.iambishistha.omanote.ui.components.ButtonVariant.Soft)
+                        com.iambishistha.omanote.ui.components.OButton("Make it a todo", { model.makeTodo() }, variant = com.iambishistha.omanote.ui.components.ButtonVariant.Soft)
                     }
                 }
                 error?.let { Text(it, color = c.dangerInk, fontSize = 12.sp) }
             }
-            return@ComposerPanel
+            return@ComposerDock
         }
-        Column(Modifier.weight(1f, fill = false).suggestionKeys(slashKeys).verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.weight(1f, fill = false).suggestionKeys(slashKeys).fadingScroll().padding(start = 12.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             model.lines.forEachIndexed { index, line ->
                 val requester = focus.getOrPut(line.id) { FocusRequester() }
                 val lineKeys = com.iambishistha.omanote.ui.components.rememberSuggestionKeys()
@@ -364,7 +350,7 @@ fun ComposerSheet(
                     }
                 }
             }
-            Box(Modifier.padding(start = 30.dp)) { slashMenu() }
+            if (slashQuery != null) Box(Modifier.padding(start = 30.dp)) { slashMenu() }
             error?.let { Text(it, Modifier.padding(start = 38.dp), color = c.dangerInk, fontSize = 12.sp) }
             val activeLine = model.lines.getOrNull(active) ?: model.lines.first()
             // Opened from the week: the day and time it goes to, following what's typed ("at 5", "tomorrow").
@@ -372,11 +358,9 @@ fun ComposerSheet(
                 val plan = model.parsed(activeLine).takeIf { it.title.isNotBlank() }
                 val day = plan?.dueDateKey ?: slot.day
                 val time = if (plan != null) plan.dueTime else slot.time
-                Row(Modifier.padding(start = 38.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Phosphor.CalendarDots, contentDescription = null, tint = c.inkMuted, modifier = Modifier.size(12.dp))
-                    Text(com.iambishistha.omanote.ui.events.formatDateLabel(day, todayKey = "") + (time?.let { ", " + com.iambishistha.omanote.ui.events.formatTodoDueTime(it) } ?: ""), color = c.inkMuted, fontSize = 12.sp)
-                }
+                WhenRow(com.iambishistha.omanote.ui.events.formatDateLabel(day, todayKey = "") + (time?.let { ", " + com.iambishistha.omanote.ui.events.formatTodoDueTime(it) } ?: ""))
             }
+            if (model.slot == null) model.readWhen(activeLine, dateKey)?.let { WhenRow(it) }
             val recurrence = activeLine.text.trim().takeIf { it.isNotEmpty() }?.let { model.parsed(activeLine).recurrence }
             if (recurrence != null) {
                 Row(Modifier.padding(start = 38.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -385,6 +369,27 @@ fun ComposerSheet(
                 }
             }
         }
+    }
+}
+
+/** Scrolls once the box is as tall as it gets, its text fading at whichever edge has more beyond it (the space under the last line doesn't count). */
+@Composable
+private fun Modifier.fadingScroll(): Modifier {
+    val scroll = rememberScrollState()
+    val reach = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.toPx() }
+    val more = scroll.maxValue in 1 until Int.MAX_VALUE
+    return this
+        .then(if (more) Modifier.edgeDissolve(24.dp, 24.dp, topReach = { scroll.value / reach }, bottomReach = { (scroll.maxValue - scroll.value - reach / 2) / reach }) else Modifier)
+        .verticalScroll(scroll)
+}
+
+/** The day and time a todo goes to, under its text. */
+@Composable
+private fun WhenRow(text: String) {
+    val c = Omanote.colors
+    Row(Modifier.padding(start = 38.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Phosphor.CalendarDots, contentDescription = null, tint = c.inkMuted, modifier = Modifier.size(12.dp))
+        Text(text, color = c.inkMuted, fontSize = 12.sp)
     }
 }
 

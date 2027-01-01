@@ -35,7 +35,6 @@ import com.iambishistha.omanote.domain.formatTimeLabel
 import com.iambishistha.omanote.domain.parseVirtualOccurrenceId
 import com.iambishistha.omanote.domain.richTextSegments
 import com.iambishistha.omanote.ui.components.LocalClock
-import com.iambishistha.omanote.ui.components.richTextAnnotated
 import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Omanote
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -96,7 +95,10 @@ fun MeetingDetailRows(todo: Todo, zone: String?, modifier: Modifier = Modifier) 
         details.place?.let { DetailRow(Phosphor.MapPin, AnnotatedString(it)) }
         // Its links open; a "#4" in someone's description isn't one of your tags.
         details.text?.let { text ->
-            Text(richTextAnnotated(richTextSegments(text).map { if (it is RichSegment.Hashtag) RichSegment.Text("#${it.name}") else it }), color = c.inkMuted, fontSize = 14.sp, lineHeight = 20.sp)
+            com.iambishistha.omanote.ui.components.LinkedText(
+                richTextSegments(text).map { if (it is RichSegment.Hashtag) RichSegment.Text("#${it.name}") else it },
+                style = androidx.compose.material3.LocalTextStyle.current.copy(color = c.inkMuted, fontSize = 14.sp, lineHeight = 20.sp),
+            )
         }
     }
 }

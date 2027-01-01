@@ -153,6 +153,9 @@ class SideTabsContent(
     val onOpenPage: (String) -> Unit,
     val onClosePage: (String) -> Unit,
     val onNewPage: () -> Unit,
+    /** Pages pinned with the page's Pin, first under Pinned. Unpinning one unpins the page everywhere. */
+    val pinnedPages: List<SideTab> = emptyList(),
+    val onUnpinPage: (String) -> Unit = {},
     val links: List<SideTab>,
     /** The pinned link open beside omanote, if one is. */
     val shownLink: String? = null,
@@ -172,6 +175,9 @@ val FOLD_DISC_REACH = 72.dp
 
 /** The cards on the frame: their inset from the window's edges, the gap between two, and their corner. */
 val FRAME_INSET = 8.dp
+
+/** How far down the screen's card starts in the room an open folder's layer fills (it's trimmed to the card). */
+val LocalCardTop = androidx.compose.runtime.compositionLocalOf { 0.dp }
 val CARD_RADIUS = 10.dp
 
 /** The sidebar folding or unfolding by hand: the page split's pace. */
@@ -347,8 +353,9 @@ fun SideNav(
         Spacer(Modifier.height(14.dp))
         for (item in more) SideRow(item.label, item.icon, !searching && item.isCurrent(current), full, null) { onSelect(item.route) }
         tabs?.let { t ->
-            if (t.links.isNotEmpty()) {
+            if (t.pinnedPages.isNotEmpty() || t.links.isNotEmpty()) {
                 TabsHeading("Pinned", full)
+                for (page in t.pinnedPages) SideRow(page.label, Phosphor.FileText, false, full, null, closeLabel = "Unpin ${page.label}", onClose = { t.onUnpinPage(page.id) }, open = page.id == t.shownPage) { t.onOpenPage(page.id) }
                 for (link in t.links) SideRow(link.label, Phosphor.Globe, false, full, null, image = link.faviconUrl, closeLabel = "Unpin ${link.label}", onClose = { t.onUnpin(link.id) }, open = link.id == t.shownLink) { t.onOpenLink(link.id) }
             }
             TabsHeading("Open", full)

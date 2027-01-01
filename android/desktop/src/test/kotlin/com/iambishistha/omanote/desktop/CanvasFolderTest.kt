@@ -8,6 +8,11 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.unit.dp
 import com.iambishistha.omanote.OmanoteApp
 import com.iambishistha.omanote.data.todo.NewTodo
@@ -77,11 +82,36 @@ class CanvasFolderTest {
         rule.waitUntil(3_000) { !inPanel() }
     }
 
+    /** Beside the sidebar, in a window too narrow for both: as far from its card's top as from its side. */
+    @Test fun aLiftedFolderKeepsItsGapFromTheCardsTop() {
+        rule.setContent {
+            CompositionLocalProvider(
+                com.iambishistha.omanote.ui.shell.LocalSideNav provides true,
+                com.iambishistha.omanote.ui.shell.LocalContentMaxWidth provides 720.dp,
+            ) {
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.testTag("window").requiredSize(780.dp, 700.dp)) { OmanoteApp(graph, DesktopHost(graph)) }
+            }
+        }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Send the report").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription("Open Work").performClick()
+        rule.waitForIdle()
+        assertTrue("lifted, not in the panel", !inPanel())
+        val image = rule.onNodeWithTag("window").captureToImage().toAwtImage()
+        javax.imageio.ImageIO.write(image, "png", java.io.File("build/screenshots/lifted-folder.png").apply { parentFile.mkdirs() })
+        val folder = rule.onNodeWithTag("lifted-folder", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val window = rule.onNodeWithTag("window").fetchSemanticsNode().boundsInRoot
+        assertEquals(with(rule.density) { (com.iambishistha.omanote.ui.shell.FRAME_INSET + 16.dp).toPx() }, folder.top - window.top, 1f)
+    }
+
     @Test fun withoutRoomAFolderLiftsOverTheCanvas() {
         show(sideNav = false)
         assertTrue("not in a panel", !inPanel())
         assertTrue("still the canvas", canvasShows())
         assertTrue("lifted, with its todos", rule.onAllNodesWithText("Send the report").fetchSemanticsNodes().size >= 2)
+        // Its ✕ puts it back down.
+        rule.onNodeWithContentDescription("Close folder").performClick()
+        rule.waitUntil(3_000) { rule.onAllNodesWithContentDescription("Close folder").fetchSemanticsNodes().isEmpty() }
+        assertEquals("only the canvas's", 1, rule.onAllNodesWithText("Send the report").fetchSemanticsNodes().size)
     }
 }
 

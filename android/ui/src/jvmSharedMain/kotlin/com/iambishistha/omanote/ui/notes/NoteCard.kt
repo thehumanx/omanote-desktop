@@ -17,8 +17,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.iambishistha.omanote.domain.Note
 import com.iambishistha.omanote.domain.noteFirstLine
-import com.iambishistha.omanote.domain.normalizeLegacyNoteBodyForTiptap
-import com.iambishistha.omanote.ui.components.RichTextPreview
+import com.iambishistha.omanote.ui.components.NotePreview
 import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Radius
 import com.iambishistha.omanote.ui.components.GestureRow
@@ -44,7 +43,7 @@ fun NoteCard(note: Note, onEdit: (Note) -> Unit, onDelete: ((Note) -> Unit)?, mo
         selectableText = true,
     ) {
         androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-            RichTextPreview(normalizeLegacyNoteBodyForTiptap(note.body), style = com.iambishistha.omanote.editor.ui.noteBodyStyle(), blankGap = com.iambishistha.omanote.editor.ui.NoteText.blockGap)
+            NotePreview(note.body)
             AttachmentLinkPreview(listOf(note.body))
         }
     }

@@ -22,10 +22,11 @@ When you pair with your phone, your computer may ask whether omanote can use the
 
 ## The sidebar
 
-The sidebar lists every section (Todos and Events with how many are open or coming up, Files with how far files on their way have come), then **Pinned** links and what you have **Open**. What you're looking at sits beside it on a rounded card, and so does a page or a link you open next to it.
+The sidebar lists every section (Todos and Events with how many are open or coming up, Files with how far files on their way have come), then **Pinned** pages and links, and what you have **Open**. What you're looking at sits beside it on a rounded card, and so does a page or a link you open next to it.
 
 - **Fold it:** move the pointer to the sidebar's edge near the top, and a small round button appears. Choose it to fold the sidebar to its icons, and again to unfold it. omanote remembers which you chose.
 - **Open:** every page you open gets a tab, and so does a link while it's open. Choose a tab to show that page beside what you're doing; its **✕** closes the tab. **New page** starts one. Your tabs are still there the next time you open omanote.
+- **Pinned pages:** choose **Pin** at the top of a page to keep it under **Pinned**. Its **✕** there unpins it. A page you pin is pinned on your other devices too.
 - **Pinned links:** on a bookmark's **⋯** menu, or the pin in an open link's bar, choose **Pin to sidebar**. It shows with its site's icon; choose it to open the link, or its **✕** to unpin it.
 - **List or Tiles:** Settings → **Sidebar** shows the sections as a list, or as a grid of tiles at the top that leaves more room for tabs.
 
@@ -62,3 +63,14 @@ To check now, or to stop it checking, open **Settings → About**.
 - **Ctrl+,:** Settings
 - **Ctrl+1 to Ctrl+7:** Today, Todos, Notes, Bookmarks, Events, Pages, Files
 - **Ctrl+V:** with files copied, sends them (on the canvas and Files)
+
+While you write in a note or a page:
+
+- **Ctrl+B**, **Ctrl+I:** bold, italic
+- **Ctrl+U:** underline (pages)
+- **Ctrl+Shift+S:** strikethrough
+- **Ctrl+E:** code
+- **Ctrl+K:** with text selected, makes it a link (or takes its link off)
+- **Paste a link** over selected text to make that text the link
+
+With nothing selected, bold and the rest style what you type next. On a Mac, use **Cmd** for these instead of Ctrl.

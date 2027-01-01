@@ -98,6 +98,11 @@ private fun isWebAddress(url: String) = url.trim().let { it.startsWith("https://
 
 private fun link(url: String, label: String) = if (isWebAddress(url)) """<a href="${escape(url.trim())}">${escape(label)}</a>""" else escape(label)
 
+private fun styledHtml(seg: RichSegment.Styled): String {
+    val words = seg.href?.let { link(it, seg.text) } ?: escape(seg.text)
+    return listOf("code" to "code", "strike" to "s", "italic" to "em", "bold" to "strong").fold(words) { html, (mark, tag) -> if (mark in seg.marks) "<$tag>$html</$tag>" else html }
+}
+
 /** One line of the app's inline formatting (**bold**, *italic*, `code`, links) as HTML. */
 private fun inlineHtml(text: String): String = text.split('\n').joinToString("<br>") { line ->
     richTextSegments(line).joinToString("") { seg ->
@@ -105,6 +110,7 @@ private fun inlineHtml(text: String): String = text.split('\n').joinToString("<b
             is RichSegment.Text -> escape(seg.text)
             is RichSegment.Bold -> "<strong>${escape(seg.text)}</strong>"
             is RichSegment.Italic -> "<em>${escape(seg.text)}</em>"
+            is RichSegment.Styled -> styledHtml(seg)
             is RichSegment.Code -> "<code>${escape(seg.text)}</code>"
             is RichSegment.Link -> link(seg.href, seg.label)
             is RichSegment.Hashtag -> escape("#${seg.name}")

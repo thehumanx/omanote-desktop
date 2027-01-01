@@ -3,7 +3,6 @@ package com.iambishistha.omanote.editor.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -78,6 +77,7 @@ fun KeyboardBar(
     onRedo: () -> Unit,
     onPickImage: (blockId: String) -> Unit,
     onHideKeyboard: () -> Unit,
+    onOpenLink: (address: String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val c = Omanote.colors
@@ -130,6 +130,7 @@ fun KeyboardBar(
                 Rule()
                 for ((type, label, icon) in MARKS) BarButton(icon, label, pressed = type in active, enabled = text != null) { panel = null; mark(type) }
                 BarButton(Phosphor.LinkSimple, "Link", pressed = "link" in active, enabled = text != null) { panel = null; askLink = true }
+                text?.linkAt(sel.min)?.let { address -> BarButton(Phosphor.ArrowSquareOut, "Open link") { panel = null; onOpenLink(address) } }
                 Rule()
                 BarButton(Phosphor.CheckSquare, "To-do", pressed = block is Block.TodoBlock, enabled = kindOf(block) != null) { panel = null; onChange(state.toggleTodo(id)) }
                 if (block is Block.ListItem) {
@@ -147,34 +148,17 @@ fun KeyboardBar(
     }
 
     if (askLink && text != null) {
-        var url by remember { mutableStateOf("https://") }
-        var label by remember { mutableStateOf("") }
-        val withText = sel.collapsed
-        com.iambishistha.omanote.ui.components.ConfirmDialog(
-            title = "Add a link",
-            message = "",
-            actions = listOf(
-                com.iambishistha.omanote.ui.components.DialogAction("Cancel", com.iambishistha.omanote.ui.components.ButtonVariant.Soft) { askLink = false },
-                com.iambishistha.omanote.ui.components.DialogAction("Add", com.iambishistha.omanote.ui.components.ButtonVariant.Default, tag = "link-confirm") {
-                    askLink = false
-                    val href = url.trim()
-                    val link = PmMark("link", JsonObject(mapOf("href" to JsonPrimitive(href))))
-                    if (!withText) {
-                        onChange(state.toggleMark(id, sel.min, sel.max, link))
-                    } else {
-                        // Nothing selected: the text to show goes in at the cursor, as a link.
-                        val shown = label.trim().ifEmpty { href }
-                        val at = sel.start.coerceIn(0, text.text.length)
-                        val inserted = state.editText(id, text.text.substring(0, at) + shown + text.text.substring(at))
-                        onChange(inserted.toggleMark(id, at, at + shown.length, link).withCaret(Caret(id, at + shown.length)))
-                    }
-                },
-            ),
-            onDismiss = { askLink = false },
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                com.iambishistha.omanote.ui.components.OField(url, { url = it }, Modifier.testTag("link-url"), placeholder = "Paste a link", description = "Link")
-                if (withText) com.iambishistha.omanote.ui.components.OField(label, { label = it }, Modifier.testTag("link-text"), placeholder = "Text to show", description = "Text to show")
+        LinkDialog(askText = sel.collapsed) { url, shown ->
+            askLink = false
+            if (url == null) return@LinkDialog
+            val link = PmMark("link", JsonObject(mapOf("href" to JsonPrimitive(url))))
+            if (!sel.collapsed) {
+                onChange(state.toggleMark(id, sel.min, sel.max, link))
+            } else {
+                // Nothing selected: the text to show goes in at the cursor, as a link.
+                val at = sel.start.coerceIn(0, text.text.length)
+                val inserted = state.editText(id, text.text.substring(0, at) + shown + text.text.substring(at))
+                onChange(inserted.toggleMark(id, at, at + shown.length, link).withCaret(Caret(id, at + shown.length)))
             }
         }
     }

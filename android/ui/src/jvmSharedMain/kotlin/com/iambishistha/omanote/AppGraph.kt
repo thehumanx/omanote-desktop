@@ -91,7 +91,7 @@ class AppGraph(val platform: AppPlatform, val container: AppContainer) {
     /** Links that open a page in a browser (spec 2026-12-30-share-a-page-design). Nothing leaves until someone makes one. */
     private val sharing = com.iambishistha.omanote.data.share.PageSharing(
         container.db, container.repos, com.iambishistha.omanote.system.share.OkHttpShareServer(okhttp3.OkHttpClient()),
-        com.iambishistha.omanote.system.share.DeviceSharePictures(container.images, com.iambishistha.omanote.system.net.guardedImageClient()), container.clock,
+        com.iambishistha.omanote.system.share.DeviceSharePictures(container.images, com.iambishistha.omanote.system.net.guardedImageClient(), previews = { linkPreviews.found(it) }), container.clock,
     )
     val shareModel = com.iambishistha.omanote.ui.share.ShareModel(sharing, container.scope, container.clock, linkStyle = { userSettings.settings.value.linkStyle }, save = { id -> openPages.forEach { if (it.pageId == id) it.flush() } })
     private var sharingJob: kotlinx.coroutines.Job? = null

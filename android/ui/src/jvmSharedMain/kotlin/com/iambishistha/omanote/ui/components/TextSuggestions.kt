@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -246,7 +247,7 @@ fun TextSuggestions(value: TextFieldValue, keys: SuggestionKeys? = null, onChang
 }
 
 /** One row of a [KeyedMenu]. */
-class MenuRow(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+class MenuRow(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector? = null, val tag: String = "")
 
 /**
  * A short list under a field, driven from the keyboard as the `#` list is: arrows move, Enter or
@@ -254,7 +255,7 @@ class MenuRow(val label: String, val icon: androidx.compose.ui.graphics.vector.I
  * after the field it belongs to; [keys] go on an ancestor of that field.
  */
 @Composable
-fun KeyedMenu(token: String?, rows: List<MenuRow>, keys: SuggestionKeys, onPick: (Int) -> Unit) {
+fun KeyedMenu(token: String?, rows: List<MenuRow>, keys: SuggestionKeys, tag: String = "keyed-menu", onPick: (Int) -> Unit) {
     var closed by remember { mutableStateOf<String?>(null) }
     if (token == null || token != closed) closed = null
     androidx.compose.runtime.DisposableEffect(keys) { onDispose { keys.handler = null } }
@@ -274,11 +275,11 @@ fun KeyedMenu(token: String?, rows: List<MenuRow>, keys: SuggestionKeys, onPick:
     val density = LocalDensity.current
     val provider = remember(density) { with(density) { BelowOrAbove(6.dp.roundToPx(), 8.dp.roundToPx(), SHADOW_ROOM.roundToPx()) } }
     OPopup(provider) {
-        Dropdown {
+        Dropdown(scroll = true, tag = tag) {
             rows.forEachIndexed { i, row ->
-                Item(row.label, { onPick(i) }, i == highlighted) {
+                Item(row.label, { onPick(i) }, i == highlighted, row.tag) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        androidx.compose.material3.Icon(row.icon, null, Modifier.size(16.dp), tint = Omanote.colors.inkMuted)
+                        row.icon?.let { androidx.compose.material3.Icon(it, null, Modifier.size(16.dp), tint = Omanote.colors.inkMuted) }
                         Text(row.label, color = Omanote.colors.ink, fontSize = 14.sp)
                     }
                 }
@@ -293,11 +294,12 @@ private fun OPopup(provider: PopupPositionProvider, content: @Composable () -> U
     androidx.compose.ui.window.Popup(popupPositionProvider = provider) { com.iambishistha.omanote.ui.theme.OverlayColors(content = content) }
 
 @Composable
-private fun Dropdown(scroll: Boolean = false, content: @Composable () -> Unit) {
+private fun Dropdown(scroll: Boolean = false, tag: String = "", content: @Composable () -> Unit) {
     val c = Omanote.colors
     val shape = RoundedCornerShape(com.iambishistha.omanote.ui.theme.SurfaceRadius)
     Column(
         Modifier
+            .testTag(tag)
             .padding(SHADOW_ROOM)
             .width(208.dp)
             // shadow-soft (0 4px 16px, 8% black).
@@ -312,11 +314,11 @@ private fun Dropdown(scroll: Boolean = false, content: @Composable () -> Unit) {
 
 /** One row; [highlighted] is the one Enter picks, washed as a hovered row is, and scrolled into view. */
 @Composable
-private fun Item(label: String, onClick: () -> Unit, highlighted: Boolean = false, content: @Composable () -> Unit) {
+private fun Item(label: String, onClick: () -> Unit, highlighted: Boolean = false, tag: String = "", content: @Composable () -> Unit) {
     val into = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     androidx.compose.runtime.LaunchedEffect(highlighted) { if (highlighted) into.bringIntoView() }
     Row(
-        Modifier.fillMaxWidth().bringIntoViewRequester(into).clip(RoundedCornerShape(12.dp))
+        Modifier.testTag(tag).fillMaxWidth().bringIntoViewRequester(into).clip(RoundedCornerShape(12.dp))
             .then(if (highlighted) Modifier.background(Omanote.colors.ink.copy(alpha = 0.08f)) else Modifier)
             .clickable(onClick = onClick).semantics(mergeDescendants = true) { contentDescription = label; selected = highlighted }.padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

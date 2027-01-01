@@ -2,10 +2,6 @@ package com.iambishistha.omanote.ui.pages
 
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.isShiftPressed
-import androidx.compose.ui.input.key.isMetaPressed
-import androidx.compose.ui.input.key.isCtrlPressed
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import com.iambishistha.omanote.platform.typing
 import androidx.compose.foundation.layout.height
 import com.iambishistha.omanote.ui.components.scrollEdgeFade
@@ -19,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -44,6 +41,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -66,6 +67,7 @@ import com.iambishistha.omanote.ui.components.folderColorStyle
 import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.shell.ToastQueue
 import com.iambishistha.omanote.ui.theme.Omanote
+import com.iambishistha.omanote.ui.theme.titlePlaceholder
 import com.iambishistha.omanote.ui.theme.Radius
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -99,7 +101,7 @@ fun PageScreen(
     toasts: ToastQueue,
     onClose: () -> Unit,
     host: PageBlockHost? = null,
-    /** Beside the app (desktop, spec 2026-12-11-page-beside-design): a card on the window's frame (spec 2026-12-11-zen-shell-design), the canvas's colour as the screen's card, no fill or margin around it. */
+    /** Beside the app (desktop, spec 2026-12-11-page-beside-design): a card on the window's frame (spec 2026-12-11-zen-shell-design), which paints its fill; no fill or margin of its own. */
     beside: Boolean = false,
 ) {
     com.iambishistha.omanote.platform.RecomposeProbe("PageScreen")
@@ -133,7 +135,7 @@ fun PageScreen(
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val barFocus = focus?.takeIf { f -> loaded && page != null && editor.blocks.any { it.id == f.blockId } }
 
-    val card = if (beside) c.canvas else c.surfaceRaised
+    val card = if (beside) Color.Transparent else c.surfaceRaised
     Box(if (beside) Modifier.fillMaxSize() else Modifier.fillMaxSize().background(c.canvas).safeDrawingPadding()) {
         Column(Modifier.fillMaxSize().then(if (beside) Modifier.padding(bottom = if (barFocus != null) 49.dp else 0.dp) else Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = if (barFocus != null) 16.dp + 49.dp else 16.dp)).clip(RoundedCornerShape(com.iambishistha.omanote.ui.theme.SurfaceRadius)).background(card)) {
             if (!loaded) return@Column
@@ -145,10 +147,11 @@ fun PageScreen(
                 }
                 return@Column
             }
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = HEADER_ACTION_END, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 val style = folderColorStyle(c, color)
+                // With no colour its box can't be seen: the icon itself lines up with the title, and the box hangs out.
                 Box(
-                    Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(style?.surface ?: Color.Transparent)
+                    Modifier.offset(x = if (style == null) (-10).dp else 0.dp).size(40.dp).clip(RoundedCornerShape(12.dp)).background(style?.surface ?: Color.Transparent)
                         .semantics { contentDescription = "Change page icon" }.clickable { picker = true },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -169,7 +172,13 @@ fun PageScreen(
                 HeaderAction(Phosphor.X, "Close page", tint = c.inkMuted) { close() }
             }
             val pageScroll = rememberScrollState()
-            Column(Modifier.weight(1f).imePadding().scrollEdgeFade(pageScroll, top = 32.dp).verticalScroll(pageScroll).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 128.dp)) {
+            // A click anywhere on the page writes: on the nearest line, or at the end from the empty space below.
+            val tapEditor = remember { arrayOfNulls<(androidx.compose.ui.geometry.Offset) -> Unit>(1) }
+            val area = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+            val tapToWrite = Modifier.onGloballyPositioned { area[0] = it }.pointerInput(Unit) {
+                detectTapGestures { at -> area[0]?.takeIf { it.isAttached }?.let { tapEditor[0]?.invoke(it.localToWindow(at)) } }
+            }
+            Column(Modifier.weight(1f).then(tapToWrite).testTag("page-area").imePadding().scrollEdgeFade(pageScroll, top = 32.dp).verticalScroll(pageScroll).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 128.dp)) {
                 BasicTextField(
                     value = title,
                     onValueChange = { model.onTitle(it.replace("\n", "")) },
@@ -181,7 +190,7 @@ fun PageScreen(
                     modifier = Modifier.typing().fillMaxWidth().padding(bottom = 8.dp).semantics { contentDescription = "Page title" },
                     decorationBox = { inner ->
                         Box {
-                            if (title.isEmpty()) Text("Untitled page", color = c.inkFaint, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
+                            if (title.isEmpty()) Text("Untitled page", color = c.titlePlaceholder, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
                             inner()
                         }
                     },
@@ -190,18 +199,8 @@ fun PageScreen(
                 Text((if (com.iambishistha.omanote.ui.share.isShared(current.id)) "Shared · " else "") + pageMetadataLine(current, stats, LocalClock.current.zone), color = c.inkFaint, fontSize = 11.sp)
                 androidx.compose.foundation.layout.Box(Modifier.padding(top = 16.dp, bottom = 24.dp).fillMaxWidth().height(1.dp).background(c.line))
                 BlockEditor(
-                    editor, edit, scrollable = false, contentPadding = 0.dp, host = blockHost, onFocus = { focus = it },
-                    // On a computer: Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y) undo and redo the page, as the phone's bar does.
-                    modifier = Modifier.onPreviewKeyEvent { e ->
-                        if (!com.iambishistha.omanote.platform.isDesktop || e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown || !(e.isCtrlPressed || e.isMetaPressed)) return@onPreviewKeyEvent false
-                        val redo = (e.key == androidx.compose.ui.input.key.Key.Z && e.isShiftPressed) || e.key == androidx.compose.ui.input.key.Key.Y
-                        val undo = e.key == androidx.compose.ui.input.key.Key.Z && !e.isShiftPressed
-                        when {
-                            undo -> { history.undo(model.editor.value)?.let { historyTick++; model.onEdit(it) }; true }
-                            redo -> { history.redo(model.editor.value)?.let { historyTick++; model.onEdit(it) }; true }
-                            else -> false
-                        }
-                    },
+                    editor, { historyTick++; model.onEdit(it) }, scrollable = false, contentPadding = 0.dp, host = blockHost, onFocus = { focus = it }, tapHandle = { tapEditor[0] = it },
+                    history = history,
                 )
             }
         }
@@ -219,6 +218,7 @@ fun PageScreen(
                 onUndo = { history.undo(model.editor.value)?.let { historyTick++; model.onEdit(it) } },
                 onRedo = { history.redo(model.editor.value)?.let { historyTick++; model.onEdit(it) } },
                 onPickImage = { blockHost.pickImage(it) },
+                onOpenLink = { blockHost.openUrl(com.iambishistha.omanote.domain.normalizeLinkUrl(it) ?: return@KeyboardBar) },
                 onHideKeyboard = { keyboard?.hide(); focusManager.clearFocus(); focus = null },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
@@ -232,6 +232,9 @@ fun PageScreen(
         }, onDismiss = { picker = false })
     }
 }
+
+/** A panel header's room after its last [HeaderAction]: the ✕ as drawn (10 dp in a 36 dp button) ends on the text's 20 dp margin. */
+internal val HEADER_ACTION_END = 7.dp
 
 @Composable
 internal fun HeaderAction(icon: ImageVector, label: String, tint: Color, on: Boolean = false, filled: Boolean = on, activeTint: Color? = null, onClick: () -> Unit) {

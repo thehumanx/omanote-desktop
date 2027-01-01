@@ -43,7 +43,7 @@ fun FolderPanel(
 ) {
     val c = Omanote.colors
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = com.iambishistha.omanote.ui.pages.HEADER_ACTION_END, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             val style = folderColorStyle(c, color)
             Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(style?.surface ?: c.surfaceMuted), contentAlignment = Alignment.Center) {
                 glyph?.invoke() ?: com.iambishistha.omanote.ui.components.FolderGlyph(icon, color, size = 20.dp, open = true)

@@ -40,6 +40,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.ui.layout.layout
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -85,8 +87,8 @@ fun CanvasScreen(
     onOpenComposer: (com.iambishistha.omanote.ui.composer.DraftMode?) -> Unit = {},
     /** The avatar, top-right of the heading (it opens the avatar sheet). */
     avatar: @Composable () -> Unit = {},
-    /** Hides the slip while the composer it opened is up. */
-    composerOpen: Boolean = false,
+    /** What's written and not saved yet, for the slip. */
+    draft: () -> String? = { null },
     /** What to call you in the slip's greeting (blank for none). */
     name: String = "",
     /** The Get started list's ticks; null on the practice canvas, which never shows it. */
@@ -166,6 +168,21 @@ fun CanvasScreen(
             reveal.target = null
         }
         val reachPx = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
+        // The composer grows over the foot of the day: the day makes that much room, and if its end was
+        // showing it stays in sight, moving up as the box grows. What you save lands there, in view.
+        val spot = com.iambishistha.omanote.ui.composer.LocalComposerSpot.current
+        androidx.compose.runtime.LaunchedEffect(spot, spot?.up) {
+            if (spot?.up != true) return@LaunchedEffect
+            val atEnd = list.layoutInfo.let { i -> i.visibleItemsInfo.lastOrNull()?.index == i.totalItemsCount - 1 }
+            var before = 0
+            if (atEnd) androidx.compose.runtime.snapshotFlow { spot.rise }.collect { now -> val by = now - before; before = now; if (by > 0) list.scrollBy(by.toFloat()) }
+        }
+        var rowsBefore by remember { mutableStateOf(rows.size) }
+        androidx.compose.runtime.LaunchedEffect(rows.size) {
+            val grew = rows.size > rowsBefore
+            rowsBefore = rows.size
+            if (grew && spot?.up == true) list.animateScrollToItem((list.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
+        }
         // The header scrolls away with the day and comes back the moment you scroll up.
         val header = remember { com.iambishistha.omanote.ui.components.QuickReturnState() }
         // Files on their way, over the slip; the sidebar says it where there is one.
@@ -250,11 +267,13 @@ fun CanvasScreen(
                     ) { item, onEditingChange -> CanvasArtifact(item, day, today, model, toasts, onOpenPage, onEditBookmark = { editingBookmark = it }, onEditingChange, fileActions) }
                 }
             }
+            // Read in layout, so the composer growing doesn't recompose the day.
+            item(key = "composer-room", contentType = "gap") { Box(Modifier.layout { m, cs -> val p = m.measure(cs.copy(minHeight = 0)); layout(p.width, spot?.rise ?: 0) { } }) }
         }
         }
-        if (!composerOpen) Column(Modifier.align(Alignment.BottomCenter)) {
+        Column(Modifier.align(Alignment.BottomCenter)) {
             androidx.compose.animation.AnimatedVisibility(
-                stripShown,
+                stripShown && spot?.up != true,
                 enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 },
                 exit = androidx.compose.animation.fadeOut(),
             ) {
@@ -275,6 +294,7 @@ fun CanvasScreen(
                     else state.greeting.let { com.iambishistha.omanote.domain.slipGreeting(model.hourNow(), name) }
                 },
                 onOpen = onOpenComposer,
+                draft = if (spot?.up == true) null else draft(),
                 modifier = Modifier.navigationBarsPadding().padding(horizontal = 12.dp).padding(top = 12.dp, bottom = com.iambishistha.omanote.ui.shell.slipBottomGap()).tourAnchor(com.iambishistha.omanote.ui.tour.TourTarget.CAPTURE),
             )
         }

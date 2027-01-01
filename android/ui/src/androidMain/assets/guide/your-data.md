@@ -12,7 +12,7 @@ If your phone's backup is on (in your phone's settings, under Google or Backup),
 
 ## When the app goes online
 
-- **Link previews.** When you save a link, or when a saved link without a preview is shown, omanote fetches that page to show its title and picture. The picture and the site's icon load from wherever the site keeps them. For YouTube, Spotify and X links it asks their own preview services.
+- **Link previews.** When you save a link, when a saved link without a preview is shown, or when a page you share has web addresses on lines of their own or in a list, omanote fetches that page to show its title and picture. The picture and the site's icon load from wherever the site keeps them. For YouTube, Spotify and X links it asks their own preview services.
 <!-- phone -->
 - **Pages you open.** Links open in a sheet inside the app (or your browser, if you turned that off in Settings). Android checks each address against Google Safe Browsing, its list of harmful sites, as Chrome does.
 <!-- /phone -->

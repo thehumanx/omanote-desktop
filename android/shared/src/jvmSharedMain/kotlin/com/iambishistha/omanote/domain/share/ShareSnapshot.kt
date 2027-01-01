@@ -1,8 +1,10 @@
 package com.iambishistha.omanote.domain.share
 
 import com.iambishistha.omanote.domain.Bookmark
+import com.iambishistha.omanote.domain.LinkPreview
 import com.iambishistha.omanote.domain.Page
 import com.iambishistha.omanote.domain.Todo
+import com.iambishistha.omanote.domain.normalizeLinkUrl
 import com.iambishistha.omanote.editor.model.Block
 import com.iambishistha.omanote.editor.model.RichText
 import com.iambishistha.omanote.editor.pm.PmBlocks
@@ -27,34 +29,99 @@ interface PictureSource {
     suspend fun remote(address: String): PictureRef?
 }
 
+/** An address a line starts with, and where what's written after it begins (null: nothing is). */
+private class TypedLink(val url: String, val noteAt: Int?)
+
+private val TYPED = Regex("""\s*((?:https?://|www\.)[^\s<>"]+)""", RegexOption.IGNORE_CASE)
+
+private fun typedLink(text: RichText): TypedLink? {
+    val found = TYPED.matchAt(text.text, 0)?.groups?.get(1) ?: return null
+    // A name given to a link is the writer's own choice, and code is only code.
+    if (text.spans.any { it.start < found.range.last + 1 && it.end > found.range.first && it.mark.type == "code" }) return null
+    var address = found.value
+    while (address.last() in ".,;:!?'*\u2019\u201d\u2026" || address.last() in ")]}" && address.count { it == '(' } < address.count { it == ')' }.coerceAtLeast(1)) address = address.dropLast(1).ifEmpty { return null }
+    val url = normalizeLinkUrl(address) ?: return null
+    if ('.' !in url.substringAfter("://").substringBefore('/')) return null
+    val end = found.range.first + address.length
+    val note = (end until text.text.length).firstOrNull { !text.text[it].isWhitespace() && text.text[it] !in ",;:-\u2013\u2014" }
+    return TypedLink(url, note)
+}
+
+/** A list's lines that start with an address, and paragraphs that are only one: these show as the page's links do. */
+private fun typedLink(block: Block): TypedLink? = when (block) {
+    is Block.ListItem -> if (block.continuation) null else typedLink(block.text)
+    is Block.Paragraph -> typedLink(block.text)?.takeIf { it.noteAt == null }
+    else -> null
+}
+
+/** The addresses whose titles and pictures a copy in [linkStyle] shows, in the page's order. */
+fun typedAddresses(page: Page, linkStyle: String): List<String> =
+    if (linkStyle == "link") emptyList() else blocks(page).mapNotNull { typedLink(it)?.url }.distinct()
+
+private fun blocks(page: Page): List<Block> = runCatching { PmJson.parse(page.docJson) }.getOrNull()?.let(PmBlocks::toBlocks).orEmpty()
+
 /**
  * The page as readers get it: only what the viewer shows, in the form `viewer.js` draws. Everything else about
- * the page (ids, tags, folders, due dates, who and where) stays on the device.
+ * the page (ids, tags, folders, due dates, who and where) stays on the device. [previews] are of its [typedAddresses];
+ * a line without one stays as it was typed.
  */
-suspend fun shareSnapshot(page: Page, todos: List<Todo>, bookmarks: List<Bookmark>, linkStyle: String, updatedAt: Long, pictures: PictureSource): JsonObject {
+suspend fun shareSnapshot(
+    page: Page, todos: List<Todo>, bookmarks: List<Bookmark>, linkStyle: String, updatedAt: Long, pictures: PictureSource, previews: Map<String, LinkPreview> = emptyMap(),
+): JsonObject {
     val todosByKey = todos.filter { it.clientKey != null }.associateBy { it.clientKey }
     val bookmarksByKey = bookmarks.filter { it.clientKey != null }.associateBy { it.clientKey }
     val out = mutableListOf<JsonObject>()
-    fun block(kind: String, fill: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit = {}) { out += buildJsonObject { put("k", kind); fill() } }
+    // Empty lines are room the writer left: they go out between two blocks, never at the start or the end.
+    var blanks = 0
+    fun block(kind: String, fill: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit = {}) {
+        if (out.isNotEmpty()) repeat(blanks) { out += buildJsonObject { put("k", "p"); put("text", words(RichText(" "))) } }
+        blanks = 0
+        out += buildJsonObject { put("k", kind); fill() }
+    }
+
+    suspend fun link(url: String, title: String?, site: String?, description: String?, icon: String?, picture: String?): JsonObject {
+        val iconRef = icon?.takeIf { it.isNotBlank() }?.let { pictures.remote(it) }
+        val pictureRef = if (linkStyle == "link") null else picture?.takeIf { it.isNotBlank() }?.let { pictures.remote(it) }
+        return buildJsonObject {
+            put("url", url)
+            put("title", title?.trim().orEmpty().ifEmpty { url })
+            site?.trim()?.takeIf { it.isNotEmpty() }?.let { put("site", it) }
+            if (linkStyle == "card") description?.trim()?.takeIf { it.isNotEmpty() }?.let { put("description", it) }
+            iconRef?.let { put("icon", json(it)) }
+            pictureRef?.let { put("picture", json(it)) }
+        }
+    }
+    /** The words are kept beside it, for a viewer that doesn't know these. */
+    suspend fun typed(b: Block, text: RichText): Map<String, JsonElement> {
+        val typed = (if (linkStyle == "link") null else typedLink(b)) ?: return emptyMap()
+        val p = previews[typed.url] ?: return emptyMap()
+        val link = link(typed.url, p.title, p.siteName, p.description, p.faviconUrl, p.thumbnailUrl)
+        return if (typed.noteAt == null) mapOf("link" to link) else mapOf("link" to link, "note" to words(text, typed.noteAt))
+    }
 
     var heading: String? = null
     var quote: Int? = null
-    val doc = runCatching { PmJson.parse(page.docJson) }.getOrNull()
-    for (b in doc?.let(PmBlocks::toBlocks).orEmpty()) {
+    for (b in blocks(page)) {
         when (b) {
             is Block.Heading -> { heading = b.text.text.trim().ifEmpty { null }; block("h") { put("level", b.level.coerceIn(1, 4)); put("text", words(b.text)) } }
-            is Block.Paragraph -> if (b.text.text.isNotBlank()) block("p") { put("text", words(b.text)) }
+            is Block.Paragraph -> if (b.text.text.isBlank()) blanks++ else {
+                val typed = typed(b, b.text)
+                block("p") { put("text", words(b.text)); typed.forEach { (k, v) -> put(k, v) } }
+            }
             is Block.ListItem -> {
                 val before = out.lastOrNull()
+                val typed = typed(b, b.text)
                 if (b.continuation && before != null && (before["k"] as JsonPrimitive).content == "li") {
                     val more = JsonArray((before["text"] as JsonArray) + buildJsonObject { put("t", "\n") } + words(b.text))
-                    out[out.lastIndex] = JsonObject(before + ("text" to more))
+                    val note = if ("link" !in before) emptyMap() else mapOf("note" to ((before["note"] as? JsonArray)?.let { JsonArray(it + buildJsonObject { put("t", "\n") } + words(b.text)) } ?: words(b.text)))
+                    out[out.lastIndex] = JsonObject(before + ("text" to more) + note)
                 } else block("li") {
                     if (b.startsList && b.depth == 0) put("first", true)
                     put("ordered", b.ordered)
                     put("depth", b.depth)
                     if (b.startsList && b.ordered) (b.listAttrs?.get("start") as? JsonPrimitive)?.intOrNull?.let { put("n", it) }
                     put("text", words(b.text))
+                    typed.forEach { (k, v) -> put(k, v) }
                 }
             }
             is Block.Quote -> block("quote") { if (b.group == quote) put("more", true); put("text", words(b.text)) }
@@ -69,16 +136,8 @@ suspend fun shareSnapshot(page: Page, todos: List<Todo>, bookmarks: List<Bookmar
                 val saved = bookmarksByKey[b.bookmarkKey]
                 val url = (saved?.url ?: "").ifBlank { b.url }.trim()
                 if (url.isNotEmpty()) {
-                    val icon = saved?.faviconUrl?.takeIf { it.isNotBlank() }?.let { pictures.remote(it) }
-                    val picture = if (linkStyle == "link") null else saved?.thumbnailUrl?.takeIf { it.isNotBlank() }?.let { pictures.remote(it) }
-                    block("link") {
-                        put("url", url)
-                        put("title", saved?.title?.trim().orEmpty().ifEmpty { url })
-                        saved?.siteName?.trim()?.takeIf { it.isNotEmpty() }?.let { put("site", it) }
-                        if (linkStyle == "card") saved?.description?.trim()?.takeIf { it.isNotEmpty() }?.let { put("description", it) }
-                        icon?.let { put("icon", json(it)) }
-                        picture?.let { put("picture", json(it)) }
-                    }
+                    val link = link(url, saved?.title, saved?.siteName, saved?.description, saved?.faviconUrl, saved?.thumbnailUrl)
+                    block("link") { link.forEach { (k, v) -> put(k, v) } }
                 }
             }
             is Block.ImageBlock -> b.objectKey?.let { pictures.own(it, heading) }?.let { ref ->
@@ -106,9 +165,9 @@ private fun plain(node: PmNode): String = node.text ?: node.content.orEmpty().jo
 
 private val MARKS = mapOf("bold" to "b", "italic" to "i", "strike" to "s", "code" to "c")
 
-/** Runs of text that share the same formatting. */
-private fun words(text: RichText): JsonArray {
-    val cuts = (text.spans.flatMap { listOf(it.start, it.end) } + 0 + text.text.length).filter { it in 0..text.text.length }.toSortedSet().toList()
+/** Runs of text that share the same formatting, from [start] on. */
+private fun words(text: RichText, start: Int = 0): JsonArray {
+    val cuts = (text.spans.flatMap { listOf(it.start, it.end) } + start + text.text.length).filter { it in start..text.text.length }.toSortedSet().toList()
     return JsonArray(cuts.zipWithNext { from, to ->
         val here = text.spans.filter { it.start <= from && it.end >= to }.map { it.mark }
         buildJsonObject {

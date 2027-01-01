@@ -101,6 +101,23 @@ class ZenShellTest {
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Pinned").fetchSemanticsNodes().isEmpty() }
     }
 
+    @Test fun aPinnedPageSitsInTheSidebarOnce() {
+        // Open and pinned: one row, under Pinned.
+        show(SideTabs(listOf(pageId), emptyList()) { _, _ -> })
+        rule.waitUntil(5_000) { has("Untitled page") }
+        assertTrue(rule.onAllNodesWithText("Pinned").fetchSemanticsNodes().isEmpty())
+        runBlocking { graph.pageActions.setFlags(pageId, pinned = true) }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Pinned").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
+        assertEquals(1, rule.onAllNodesWithContentDescription("Untitled page").fetchSemanticsNodes().size)
+        rule.onAllNodesWithContentDescription("Untitled page").onFirst().performClick()
+        rule.waitUntil(5_000) { has("Unpin Untitled page") }
+        rule.onAllNodesWithContentDescription("Unpin Untitled page").onFirst().performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Pinned").fetchSemanticsNodes().isEmpty() }
+        assertTrue("unpinned, it's still open", has("Untitled page"))
+        assertEquals(false, runBlocking { graph.repos.pages.observeLive().first().first { it.id == pageId }.pinned })
+    }
+
     @Test fun tilesShowTheSectionsWithoutTheirNames() {
         runBlocking { graph.userSettings.update { it.copy(sidebarStyle = "tiles") } }
         show(SideTabs(emptyList(), emptyList()) { _, _ -> })

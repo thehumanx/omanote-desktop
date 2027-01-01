@@ -95,14 +95,8 @@ class LinkPreviewer(private val safeFetch: SafeFetch) {
         return LinkPreview(normalized, prettyHostname(url), prettyHostname(url), faviconUrl = resolveUrlOrNull(normalized, "/favicon.ico"))
     }
 
-    private fun hostOf(url: String) = WhatwgUrl.parse(url)?.host ?: ""
     private fun isYouTube(url: String) = hostOf(url).let { it == "youtu.be" || it.endsWith("youtube.com") || it.endsWith("youtube-nocookie.com") }
     private fun isSpotify(url: String) = hostOf(url).let { it == "open.spotify.com" || it == "spotify.link" }
-
-    private fun knownFavicon(url: String): String? {
-        val host = hostOf(url).removePrefix("www.")
-        return KNOWN_FAVICONS.entries.firstOrNull { (domain, _) -> host == domain || host.endsWith(".$domain") }?.value
-    }
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
@@ -263,3 +257,11 @@ class LinkPreviewer(private val safeFetch: SafeFetch) {
         return result!!.copy(thumbnailUrl = httpUrlOrNull(result.thumbnailUrl), faviconUrl = httpUrlOrNull(result.faviconUrl))
     }
 }
+
+/** The icon of a site whose own is hard to find. */
+internal fun knownFavicon(url: String): String? {
+    val host = hostOf(url).removePrefix("www.")
+    return KNOWN_FAVICONS.entries.firstOrNull { (domain, _) -> host == domain || host.endsWith(".$domain") }?.value
+}
+
+private fun hostOf(url: String) = WhatwgUrl.parse(url)?.host ?: ""

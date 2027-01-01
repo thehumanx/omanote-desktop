@@ -105,6 +105,14 @@ class PageModel(
     /** Keys this page just created whose rows haven't come through the row flows yet. */
     private val awaitingTodoRows: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val awaitingLinkRows: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    /**
+     * The rows this page's own edits removed, by key. Undo, or a line made a to-do again, brings the
+     * block back with its key, and the save then brings back the same row: its date, folder and tick with it.
+     */
+    private val removedTodos = mutableMapOf<String, String>()
+    private val removedBookmarks = mutableMapOf<String, String>()
+    /** A to-do line turned into something else, by block: its key, in case it's turned back. */
+    private val turnedTodos = mutableMapOf<String, String>()
     /** The row as it was when last read or written: what the open text is based on. */
     private var lastSaved: PageEdit? = null
     /** The row last read into the editor, readable or not. */
@@ -210,7 +218,8 @@ class PageModel(
 
     fun onEdit(state: EditorState) {
         editor.update { current ->
-            state.copy(blocks = keepAssignedKeys(current.blocks, state.blocks, todosByClientKey.value.keys + awaitingTodoRows, bookmarksByClientKey.value.keys + awaitingLinkRows))
+            val kept = keepAssignedKeys(current.blocks, state.blocks, todosByClientKey.value.keys + awaitingTodoRows, bookmarksByClientKey.value.keys + awaitingLinkRows)
+            state.copy(blocks = ownKeys(current.blocks, kept))
         }
         schedule()
     }
@@ -320,6 +329,10 @@ class PageModel(
     /** Document -> rows, on every save (usePageArtifactSync's reconcile). */
     private suspend fun reconcile() {
         val blocks = editor.value.blocks
+        for (b in blocks) {
+            (b as? Block.TodoBlock)?.todoKey?.let { key -> removedTodos.remove(key)?.let { todoActions.restore(it); awaitingTodoRows += key } }
+            (b as? Block.BookmarkBlock)?.bookmarkKey?.let { key -> removedBookmarks.remove(key)?.let { bookmarkActions.restore(it); awaitingLinkRows += key } }
+        }
         val todoBlocks = blocks.filterIsInstance<Block.TodoBlock>()
         // Rows this page just made may not have reached the flow yet; then read them straight from the database.
         val todoMap = if (awaitingTodoRows.isEmpty()) todosByClientKey.value
@@ -341,7 +354,8 @@ class PageModel(
         for (key in diff.remove) {
             val todo = todoMap[key] ?: continue
             materializedTodos = materializedTodos - key
-            todoActions.delete(todo.id)
+            // A repeating one asks which days go, which a page can't: it isn't deleted, so there's nothing to bring back.
+            if (todoActions.delete(todo.id) is com.iambishistha.omanote.data.todo.DeleteOutcome.Deleted) removedTodos[key] = todo.id
         }
 
         val linkBlocks = editor.value.blocks.filterIsInstance<Block.BookmarkBlock>()
@@ -359,6 +373,7 @@ class PageModel(
             val bookmark = bookmarkMap[key] ?: continue
             materializedBookmarks = materializedBookmarks - key
             bookmarkActions.delete(bookmark.id)
+            removedBookmarks[key] = bookmark.id
         }
     }
 
@@ -397,6 +412,24 @@ class PageModel(
                     val key = linkKeyById[b.id]
                     if (key != null && key in liveBookmarkKeys && key !in linkKeysInEdit) b.copy(bookmarkKey = key) else b
                 }
+                else -> b
+            }
+        }
+    }
+
+    /** A line that was a to-do gets its key back when it's one again; a key that came in from another page doesn't count here. */
+    private fun ownKeys(current: List<Block>, incoming: List<Block>): List<Block> {
+        val kinds = incoming.associateBy { it.id }
+        for (b in current) if (b is Block.TodoBlock && b.todoKey != null && kinds[b.id].let { it != null && it !is Block.TodoBlock }) turnedTodos[b.id] = b.todoKey!!
+        val here = current.mapNotNullTo(HashSet()) { (it as? Block.TodoBlock)?.todoKey } + current.mapNotNull { (it as? Block.BookmarkBlock)?.bookmarkKey }
+        val used = incoming.mapNotNullTo(HashSet()) { (it as? Block.TodoBlock)?.todoKey }
+        fun mine(key: String) = key in here || key in turnedTodos.values || key in removedTodos || key in removedBookmarks || key in awaitingTodoRows || key in awaitingLinkRows ||
+            todosByClientKey.value[key]?.pageId == pageId || bookmarksByClientKey.value[key]?.pageId == pageId
+        return incoming.map { b ->
+            when {
+                b is Block.TodoBlock && b.todoKey == null -> turnedTodos[b.id]?.takeIf { it !in used }?.let { b.copy(todoKey = it) } ?: b
+                b is Block.TodoBlock && !mine(b.todoKey!!) -> b.copy(todoKey = null, nodeAttrs = null)
+                b is Block.BookmarkBlock && b.bookmarkKey != null && !mine(b.bookmarkKey!!) -> b.copy(bookmarkKey = null, nodeAttrs = null)
                 else -> b
             }
         }

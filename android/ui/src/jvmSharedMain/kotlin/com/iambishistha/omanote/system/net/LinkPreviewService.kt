@@ -59,6 +59,9 @@ class LinkPreviewService(private val previews: LinkPreviews, private val bookmar
         return job.await()
     }
 
+    /** What the site itself says about a link, or null when it couldn't be asked: a stand-in isn't worth a card. */
+    suspend fun found(url: String): LinkPreview? = fetch(url)?.takeIf { it.copy(faviconUrl = null) != previews.fallback(url).copy(faviconUrl = null) }
+
     override fun fillBookmark(bookmark: Bookmark) {
         if (!inFlight.add(bookmark.id)) return
         scope.launch {

@@ -32,6 +32,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -50,6 +51,13 @@ fun Modifier.folderAnchor(key: Any, anchors: FolderAnchors?): Modifier =
 
 /** A lifted folder's state, for the card the caller draws: open (or settling back), how far it has risen, and the room its body has. */
 class LiftedFolder(val open: Boolean, val lift: Float, val room: Dp, val close: () -> Unit)
+
+/**
+ * The gap over an open folder. On a phone, a little under the status bar. On a computer, the same
+ * 16 dp as at its sides, from the edge of the card the screen sits on.
+ */
+@Composable
+internal fun liftTop(): Dp = com.iambishistha.omanote.ui.shell.LocalCardTop.current + if (com.iambishistha.omanote.platform.isDesktop) 16.dp else 8.dp
 
 /**
  * A folder opened over a screen that isn't its own (the canvas): the screen dims (bars too), and
@@ -107,10 +115,11 @@ fun LiftedFolderLayer(
             val navBottom = WindowInsets.navigationBars.getBottom(density)
             // The whole screen, as an open folder on its own page: under the status bar down to the
             // navigation bar (or the keyboard), the add pill floating over its foot.
-            val top = statusTop + with(density) { 8.dp.toPx() }
+            val gap = liftTop()
+            val top = statusTop + with(density) { gap.toPx() }
             val imeBottom = WindowInsets.ime.getBottom(density)
             val below = maxOf(with(density) { navBottom.toDp() } + PILL_TOP + 16.dp, with(density) { imeBottom.toDp() } + 8.dp)
-            val room = (maxHeight - with(density) { statusTop.toDp() } - 8.dp - 40.dp - below).coerceAtLeast(120.dp)
+            val room = (maxHeight - with(density) { statusTop.toDp() } - gap - 40.dp - below).coerceAtLeast(120.dp)
             Box(
                 Modifier
                     // A wide window (desktop): the card keeps the app's column, centred.
@@ -119,6 +128,7 @@ fun LiftedFolderLayer(
                     .offset { IntOffset(0, (from + (top - from) * t).toInt()) }
                     .padding(horizontal = 16.dp)
                     .graphicsLayer { alpha = (t * 3f).coerceIn(0f, 1f) }
+                    .testTag("lifted-folder")
                     .pointerInput(Unit) { detectTapGestures { } },
             ) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalLiftedListEnd provides 16.dp) {

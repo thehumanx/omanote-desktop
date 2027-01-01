@@ -18,9 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.iambishistha.omanote.domain.Note
-import com.iambishistha.omanote.domain.normalizeLegacyNoteBodyForTiptap
 import com.iambishistha.omanote.editor.ui.BlockEditor
-import com.iambishistha.omanote.ui.components.RichTextPreview
+import com.iambishistha.omanote.ui.components.NotePreview
 import androidx.compose.foundation.verticalScroll
 import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.notes.NoteEdits
@@ -50,7 +49,7 @@ fun CanvasNoteBlock(note: Note, edits: NoteEdits, onDelete: (Note) -> Unit, onEd
         selectableText = true,
     ) {
         androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-            RichTextPreview(normalizeLegacyNoteBodyForTiptap(note.body), style = com.iambishistha.omanote.editor.ui.noteBodyStyle(), blankGap = com.iambishistha.omanote.editor.ui.NoteText.blockGap)
+            NotePreview(note.body)
             AttachmentLinkPreview(listOf(note.body))
         }
     }

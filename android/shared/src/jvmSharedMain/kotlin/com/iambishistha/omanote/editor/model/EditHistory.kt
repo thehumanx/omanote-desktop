@@ -30,6 +30,9 @@ class EditHistory(private val cap: Int = 100, private val groupMs: Long = 1_000)
         lastTyping = typing
     }
 
+    /** Forgets every step: another document is open. */
+    fun clear() { undos.clear(); redos.clear(); lastTyping = null }
+
     /** The page one step back, or null with nothing to undo. */
     fun undo(current: EditorState): EditorState? {
         val step = undos.removeLastOrNull() ?: return null

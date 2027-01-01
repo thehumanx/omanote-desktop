@@ -61,9 +61,12 @@ import com.iambishistha.omanote.ui.theme.fade
  */
 data class FolderChoice(val value: String, val label: String, val icon: String? = null, val color: String? = null, val pinned: Boolean = false, val count: Int? = null)
 
-/** The composer's folder tab, sitting on its card like a folder's: tap it to pick another folder (unless [fixed]). */
+/**
+ * The composer's folder tab, sitting on its card like a folder's: tap it to pick another folder
+ * (unless [fixed]). [tuck]: how much more of it there is behind the card.
+ */
 @Composable
-fun ComposerFolderTab(choice: FolderChoice, picking: Boolean, fixed: Boolean, onClick: () -> Unit) {
+fun ComposerFolderTab(choice: FolderChoice, picking: Boolean, fixed: Boolean, tuck: androidx.compose.ui.unit.Dp = 0.dp, onClick: () -> Unit) {
     val base = LocalBaseColors.current
     val style = folderColorStyle(base, choice.color)
     Row(
@@ -76,7 +79,8 @@ fun ComposerFolderTab(choice: FolderChoice, picking: Boolean, fixed: Boolean, on
                 else Modifier.clickable(onClickLabel = if (picking) "Keep this folder" else "Change folder", onClick = onClick),
             )
             .semantics { contentDescription = if (fixed) choice.label else "Folder: ${choice.label}" }
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .padding(horizontal = 12.dp, vertical = 7.dp)
+            .padding(bottom = tuck),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {

@@ -47,7 +47,7 @@ import com.iambishistha.omanote.ui.theme.Motion
 import com.iambishistha.omanote.ui.theme.Omanote
 import com.iambishistha.omanote.ui.scene.reducedMotion
 
-/** A paired device as Settings shows it. [connected]: syncing with it right now (it's on this Wi-Fi). */
+/** A paired device as Settings shows it. [connected]: connected to it right now (same Wi-Fi, omanote open on both). */
 data class PairedDevice(val id: String, val name: String, val lastSyncedAt: Long?, val connected: Boolean)
 
 data class SyncSettingsState(val devices: List<PairedDevice>, val status: SyncStatus, val now: Long)
@@ -67,10 +67,10 @@ fun formatLastSynced(at: Long, now: Long): String {
     return "Last synced $ago"
 }
 
-/** A paired device's state in a line, as Settings and the profile menu show it. */
+/** A paired device's state in a line, as Settings and the profile menu show it. Why it isn't connected can't be told from here: another network, or omanote closed there. */
 fun deviceStatus(d: PairedDevice, now: Long): String {
     val last = d.lastSyncedAt?.let { formatLastSynced(it, now) }
-    return listOfNotNull(if (d.connected) "Connected" else "Not on this Wi-Fi", last).joinToString(" · ")
+    return listOfNotNull(if (d.connected) "Connected" else "Not connected", last).joinToString(" · ")
 }
 
 /** When sync couldn't start (the phone's key store or network service failed). */
@@ -80,8 +80,8 @@ val UNAVAILABLE_MESSAGE = com.iambishistha.omanote.platform.forDevice("Sync coul
 const val CLOCK_SKEW_MESSAGE = "This device's clock is off by more than 10 minutes. Fix the time on one device to sync."
 
 /**
- * Settings → Sync (spec §10): each paired device with how recently it synced (or that it isn't on
- * this Wi-Fi) and Unpair, a problem when there is one, and Pair a device. Rows sit in a Settings card.
+ * Settings → Sync (spec §10): each paired device with how recently it synced (or that it isn't
+ * connected) and Unpair, a problem when there is one, and Pair a device. Rows sit in a Settings card.
  */
 @Composable
 fun SyncSection(state: SyncSettingsState, onPair: () -> Unit, onUnpair: (String) -> Unit, onChoose: (String, Recopy) -> Unit) {

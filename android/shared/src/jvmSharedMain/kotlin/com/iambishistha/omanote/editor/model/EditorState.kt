@@ -27,6 +27,15 @@ data class EditorState(
     /** Moving the cursor somewhere else drops any typing marks. */
     fun withCaret(caret: Caret?): EditorState = copy(caret = caret, typing = if (caret == this.caret) typing else null)
 
+    /** The cursor at the very end, on a new line when the document ends in something you can't write after (a picture, a link, code). */
+    fun writeAtEnd(): EditorState {
+        val last = blocks.lastOrNull()
+        val text = last?.richText
+        if (last != null && text != null) return withCaret(Caret(last.id, text.text.length))
+        val line = Block.Paragraph()
+        return copy(blocks = blocks + line, caret = Caret(line.id, 0), typing = null)
+    }
+
     fun editText(blockId: String, newText: String): EditorState {
         val marks = typing?.takeIf { caret?.blockId == blockId }
         val before = blocks.firstOrNull { it.id == blockId }?.richText
@@ -44,6 +53,7 @@ data class EditorState(
 
     /** The keyboard bar's mark button with only a cursor: flips [mark] for the letters typed next at [offset]. */
     fun toggleTypingMark(blockId: String, offset: Int, mark: PmMark): EditorState {
+        if (schema == Schema.NOTE && mark.type !in NOTE_MARKS) return this
         val text = blocks.firstOrNull { it.id == blockId }?.richText ?: return this
         val here = Caret(blockId, offset)
         val base = (if (caret == here) typing else null) ?: text.marksForTypingAt(offset)
@@ -76,7 +86,8 @@ data class EditorState(
             "codeBlock" -> Block.CodeBlock(id = id, code = text.text)
             else -> return this
         }
-        return replace(index, listOf(turned)).copy(typing = null)
+        val kept = if (block is Block.ListItem && turned !is Block.ListItem) leaveList(index, turned) else replace(index, listOf(turned))
+        return kept.copy(blocks = kept.blocks.settled(), typing = null)
     }
 
     /** The keyboard bar's to-do button: a line becomes a to-do, a to-do becomes text. */
@@ -96,14 +107,20 @@ data class EditorState(
         if (text.text.isEmpty()) {
             when (block) {
                 is Block.ListItem -> return if (block.depth > 0) {
-                    replace(index, listOf(block.copy(depth = block.depth - 1, continuation = false))).copy(caret = Caret(block.id, 0))
+                    moveItem(index, -1).copy(caret = Caret(block.id, 0))
                 } else {
-                    replace(index, listOf(Block.Paragraph(id = block.id))).copy(caret = Caret(block.id, 0))
+                    leaveList(index, Block.Paragraph(id = block.id)).copy(caret = Caret(block.id, 0))
                 }
                 is Block.Quote, is Block.TodoBlock ->
                     return replace(index, listOf(Block.Paragraph(id = block.id))).copy(caret = Caret(block.id, 0))
                 else -> {}
             }
+        }
+        // At the start of a heading or a to-do, an empty line goes in above it: the words keep their
+        // kind, and a to-do stays the same one.
+        if (caret.offset <= 0 && text.text.isNotEmpty() && (block is Block.Heading || block is Block.TodoBlock)) {
+            val above = if (block is Block.TodoBlock) Block.TodoBlock() else Block.Paragraph()
+            return replace(index, listOf(above, block)).copy(caret = Caret(block.id, 0))
         }
         val (left, right) = text.split(caret.offset.coerceIn(0, text.text.length))
         // The new line keeps this block's id (and so its focused text field); the text before
@@ -123,12 +140,16 @@ data class EditorState(
     fun mergeBackward(blockId: String): EditorState {
         val index = indexOf(blockId) ?: return this
         val block = blocks[index]
+        // An empty code block becomes an ordinary line, as an empty quote does.
+        if (block is Block.CodeBlock && block.code.isEmpty()) {
+            return replace(index, listOf(Block.Paragraph(id = block.id))).copy(caret = Caret(block.id, 0))
+        }
         val text = block.richText ?: return this
         when (block) {
             is Block.ListItem -> return if (block.depth > 0) {
-                replace(index, listOf(block.copy(depth = block.depth - 1, continuation = false))).copy(caret = Caret(block.id, 0))
+                moveItem(index, -1).copy(caret = Caret(block.id, 0))
             } else {
-                replace(index, listOf(Block.Paragraph(id = block.id, text = text))).copy(caret = Caret(block.id, 0))
+                leaveList(index, Block.Paragraph(id = block.id, text = text)).copy(caret = Caret(block.id, 0))
             }
             is Block.Heading, is Block.Quote, is Block.TodoBlock ->
                 return replace(index, listOf(Block.Paragraph(id = block.id, text = text))).copy(caret = Caret(block.id, 0))
@@ -143,16 +164,40 @@ data class EditorState(
                 val merged = prev.withText(prevText + text).withId(block.id)
                 copy(blocks = blocks.toMutableList().apply { this[index - 1] = merged; removeAt(index) }, caret = Caret(block.id, prevText.text.length))
             }
-            prev is Block.Opaque -> this // Never delete content the editor can't show.
-            text.text.isEmpty() -> {
-                val target = blocks.subList(0, index).lastOrNull { it.richText != null }
+            text.text.isEmpty() && blocks.subList(0, index).any { it.selectableText() != null } -> {
+                val target = blocks.subList(0, index).last { it.selectableText() != null }
                 copy(
-                    blocks = blocks.toMutableList().apply { removeAt(index) },
-                    caret = target?.let { Caret(it.id, it.richText!!.text.length) },
+                    blocks = blocks.toMutableList().apply { removeAt(index) }.settled(),
+                    caret = Caret(target.id, target.selectableText()!!.length),
                 )
             }
+            // Code is writing, not a picture: the cursor goes to its end and nothing is deleted.
+            prev is Block.CodeBlock -> copy(caret = Caret(prev.id, prev.code.length))
+            prev is Block.Opaque -> this // Never delete content the editor can't show.
             else -> copy(blocks = blocks.toMutableList().apply { removeAt(index - 1) }, caret = Caret(block.id, 0))
         }
+    }
+
+    /**
+     * Delete at the end of [blockId]: the next line joins it, as Backspace at that line's start
+     * would. An empty paragraph goes instead, so the next line keeps its own kind (a heading stays one).
+     */
+    fun mergeForward(blockId: String): EditorState {
+        val index = indexOf(blockId) ?: return this
+        val block = blocks[index]
+        val text = block.selectableText() ?: return this
+        val next = blocks.getOrNull(index + 1) ?: return this
+        if (next is Block.Opaque) return this // Never delete content the editor can't show.
+        if (block is Block.Paragraph && text.isEmpty()) {
+            // The line the cursor lands on takes this one's id, so the keyboard stays in the same field.
+            val target = (index + 1..blocks.lastIndex).firstOrNull { blocks[it].selectableText() != null } ?: return this
+            val left = blocks.toMutableList().apply { this[target] = this[target].withId(block.id); removeAt(index) }
+            return copy(blocks = left.settled(), caret = Caret(block.id, 0), typing = null)
+        }
+        val here = Caret(block.id, text.length)
+        // A picture, link card or divider goes whole, as Backspace after it does.
+        if (next.selectableText() == null) return copy(blocks = blocks.toMutableList().apply { removeAt(index + 1) }, caret = here, typing = null)
+        return deleteRange(BlockRange(here, Caret(next.id, 0)), keepId = block.id)
     }
 
     /** Converts a paragraph that starts with a Markdown trigger into the block it names. */
@@ -177,7 +222,7 @@ data class EditorState(
             val group = (blocks.getOrNull(index - 1) as? Block.Quote)?.group ?: newQuoteGroup()
             return convert(index, Block.Quote(id = block.id, group = group, text = rest(2)))
         }
-        if (text.text.startsWith("[] ")) return convert(index, Block.TodoBlock(id = block.id, text = rest(3)))
+        for (box in listOf("[] ", "[ ] ")) if (text.text.startsWith(box)) return convert(index, Block.TodoBlock(id = block.id, text = rest(box.length)))
         if (text.text.startsWith("```")) return convert(index, Block.CodeBlock(id = block.id, code = text.text.substring(3)))
         if (text.text == "---") {
             return replace(index, listOf(Block.Divider(), Block.Paragraph(id = block.id))).copy(caret = Caret(block.id, 0))
@@ -189,15 +234,123 @@ data class EditorState(
         val index = indexOf(blockId) ?: return this
         val item = blocks[index] as? Block.ListItem ?: return this
         val prev = blocks.getOrNull(index - 1) as? Block.ListItem ?: return this
-        val depth = minOf(item.depth + 1, prev.depth + 1)
-        return replace(index, listOf(item.copy(depth = depth, startsList = false, continuation = false)))
+        return if (item.depth > prev.depth) this else moveItem(index, 1)
     }
 
     fun outdent(blockId: String): EditorState {
         val index = indexOf(blockId) ?: return this
         val item = blocks[index] as? Block.ListItem ?: return this
-        return if (item.depth > 0) replace(index, listOf(item.copy(depth = item.depth - 1, continuation = false)))
-        else replace(index, listOf(Block.Paragraph(id = item.id, text = item.text)))
+        return if (item.depth > 0) moveItem(index, -1) else leaveList(index, Block.Paragraph(id = item.id, text = item.text))
+    }
+
+    /** Tab (or Shift+Tab) with several lines selected: every list item among them moves one step, and the ones at the edge stay in the list. */
+    fun indentRange(range: BlockRange, out: Boolean): EditorState {
+        val ids = segments(range).mapTo(HashSet()) { it.blockId }
+        var parentMoved = false
+        var parentDepth = -1
+        val next = blocks.toMutableList()
+        for (i in next.indices) {
+            val item = next[i] as? Block.ListItem
+            if (item == null) { parentMoved = false; parentDepth = -1; continue }
+            val inside = parentMoved && item.depth > parentDepth
+            if (!inside) { parentMoved = false; parentDepth = item.depth }
+            if (item.id !in ids && !inside) continue
+            val above = next.getOrNull(i - 1) as? Block.ListItem
+            val depth = if (out) (item.depth - 1).coerceAtLeast(0) else (item.depth + 1).coerceAtMost((above?.depth ?: -1) + 1).coerceAtLeast(0)
+            if (!inside) parentMoved = depth != item.depth
+            if (depth != item.depth) next[i] = item.copy(depth = depth, startsList = item.startsList && out)
+        }
+        return copy(blocks = next.settled())
+    }
+
+    /** Tab in code: four spaces at the cursor, or each selected line moved in. Shift+Tab takes up to four away. */
+    fun tabInCode(blockId: String, start: Int, end: Int, out: Boolean): EditorState {
+        val block = blocks.firstOrNull { it.id == blockId } as? Block.CodeBlock ?: return this
+        val from = minOf(start, end).coerceIn(0, block.code.length)
+        val to = maxOf(start, end).coerceIn(0, block.code.length)
+        val code = block.code
+        if (!out && '\n' !in code.substring(from, to)) {
+            return editText(blockId, code.substring(0, from) + CODE_TAB + code.substring(to)).copy(caret = Caret(blockId, from + CODE_TAB.length))
+        }
+        val first = code.lastIndexOf('\n', from - 1) + 1
+        val lines = code.substring(first, to).split('\n')
+        val moved = lines.map { if (out) it.drop(it.take(CODE_TAB.length).takeWhile { c -> c == ' ' }.length) else if (it.isEmpty()) it else CODE_TAB + it }
+        val text = moved.joinToString("\n")
+        val caret = if (from == to) (from - (lines[0].length - moved[0].length)).coerceAtLeast(first) else first + text.length
+        return editText(blockId, code.substring(0, first) + text + code.substring(to)).copy(caret = Caret(blockId, caret))
+    }
+
+    /** Out of a code block, to the line after it: one is made when the page ends there. Blank lines at the code's end go when [trim]. */
+    fun leaveCode(blockId: String, trim: Boolean = false): EditorState {
+        val index = indexOf(blockId) ?: return this
+        val block = blocks[index] as? Block.CodeBlock ?: return this
+        val kept = if (trim) block.copy(code = block.code.trimEnd('\n')) else block
+        val after = blocks.getOrNull(index + 1)
+        if (after is Block.Paragraph && (!trim || after.text.text.isEmpty())) return replace(index, listOf(kept)).copy(caret = Caret(after.id, 0), typing = null)
+        val line = Block.Paragraph()
+        return replace(index, listOf(kept, line)).copy(caret = Caret(line.id, 0), typing = null)
+    }
+
+    /**
+     * [pasted] put in over [start, end) of [blockId]. Words alone join the line. Of several lines, the
+     * first joins what's before the cursor and the last takes what's after it; an empty line gives way.
+     * The line the cursor ends on keeps [blockId], so the keyboard stays in the same field.
+     */
+    fun paste(blockId: String, start: Int, end: Int, pasted: List<Block>): EditorState {
+        val index = indexOf(blockId) ?: return this
+        val block = blocks[index]
+        val text = block.richText ?: return this
+        val from = minOf(start, end).coerceIn(0, text.text.length)
+        val to = maxOf(start, end).coerceIn(0, text.text.length)
+        val head = text.split(from).first
+        val tail = text.split(to).second
+        val here = blocks.mapNotNullTo(HashSet()) { (it as? Block.TodoBlock)?.todoKey } + blocks.mapNotNull { (it as? Block.BookmarkBlock)?.bookmarkKey }
+        var items = pasted.map { b ->
+            val fresh = b.withId(newBlockId())
+            // A copy of a to-do or a link that's still on the page is a new one.
+            when {
+                fresh is Block.TodoBlock && fresh.todoKey in here -> fresh.copy(todoKey = null, nodeAttrs = null)
+                fresh is Block.BookmarkBlock && fresh.bookmarkKey in here -> fresh.copy(bookmarkKey = null, nodeAttrs = null)
+                else -> fresh
+            }
+        }
+        if (schema == Schema.NOTE) items = items.mapNotNull(::forNote)
+        if (items.isEmpty()) return this
+        val first = items.first()
+        if (items.size == 1 && first is Block.Paragraph) {
+            return replace(index, listOf(block.withText(head + first.text + tail))).copy(caret = Caret(blockId, head.text.length + first.text.text.length), typing = null)
+        }
+        val out = items.toMutableList()
+        val blank = head.text.isEmpty() && block is Block.Paragraph
+        if (!blank) {
+            if (first.richText != null) out[0] = block.withText(head + first.richText!!) else out.add(0, block.withText(head))
+        }
+        val last = out.last()
+        val lastText = last.richText
+        val caretAt: Int
+        if (lastText != null) {
+            caretAt = lastText.text.length
+            out[out.lastIndex] = last.withText(lastText + tail)
+        } else {
+            caretAt = 0
+            out += Block.Paragraph(text = tail)
+        }
+        out[out.lastIndex] = out.last().withId(blockId)
+        if (out.size > 1 && out[0].id == blockId) out[0] = out[0].withId(newBlockId())
+        val next = blocks.subList(0, index) + out + blocks.subList(index + 1, blocks.size)
+        return copy(blocks = next.settled(), caret = Caret(blockId, caretAt), typing = null)
+    }
+
+    /** What a note can hold of a page's block. */
+    private fun forNote(block: Block): Block? {
+        fun plain(t: RichText) = t.copy(spans = t.spans.filter { it.mark.type in NOTE_MARKS })
+        return when (block) {
+            is Block.Paragraph -> block.copy(text = plain(block.text))
+            is Block.ListItem -> block.copy(text = plain(block.text))
+            is Block.BookmarkBlock -> Block.Paragraph(id = block.id, text = RichText(block.url))
+            is Block.CodeBlock -> Block.Paragraph(id = block.id, text = RichText(block.code))
+            else -> block.richText?.let { Block.Paragraph(id = block.id, text = plain(it)) }
+        }
     }
 
     /** A slash-menu item (ids from the web's `src/lib/tiptap-slash-menu.ts`). */
@@ -256,7 +409,7 @@ data class EditorState(
     fun removeBlock(blockId: String): EditorState {
         val index = indexOf(blockId) ?: return this
         val rest = blocks.subList(0, index) + blocks.subList(index + 1, blocks.size)
-        return if (rest.isEmpty()) Block.Paragraph().let { copy(blocks = listOf(it), caret = Caret(it.id, 0)) } else copy(blocks = rest, caret = null)
+        return if (rest.isEmpty()) Block.Paragraph().let { copy(blocks = listOf(it), caret = Caret(it.id, 0)) } else copy(blocks = rest.settled(), caret = null)
     }
 
     /** A bare URL pasted onto an empty line becomes a link block (PageEditor's handlePaste). */
@@ -283,6 +436,30 @@ data class EditorState(
     private fun replace(index: Int, with: List<Block>): EditorState =
         copy(blocks = blocks.subList(0, index) + with + blocks.subList(index + 1, blocks.size))
 
+    /** The items inside the list item at [index], which move when it does. */
+    private fun inside(index: Int): IntRange {
+        val depth = (blocks[index] as Block.ListItem).depth
+        var end = index
+        while ((blocks.getOrNull(end + 1) as? Block.ListItem)?.let { it.depth > depth } == true) end++
+        return index + 1..end
+    }
+
+    private fun shiftInside(index: Int, by: Int): List<Block> = inside(index).let { kids ->
+        blocks.mapIndexed { i, b -> if (i in kids) (b as Block.ListItem).let { it.copy(depth = (it.depth + by).coerceAtLeast(0)) } else b }
+    }
+
+    /** The list item at [index] one step in or out, with everything inside it. */
+    private fun moveItem(index: Int, by: Int): EditorState {
+        val item = blocks[index] as Block.ListItem
+        val moved = shiftInside(index, by).toMutableList()
+        moved[index] = item.copy(depth = item.depth + by, startsList = item.startsList && by < 0, continuation = false)
+        return copy(blocks = moved.settled())
+    }
+
+    /** The top-level list item at [index] becomes [line]; what was inside it moves up a step. */
+    private fun leaveList(index: Int, line: Block): EditorState =
+        copy(blocks = shiftInside(index, -1 - (blocks[index] as Block.ListItem).depth).toMutableList().apply { this[index] = line }.settled())
+
     private fun convert(index: Int, block: Block): EditorState = replace(index, listOf(block)).copy(caret = Caret(block.id, 0))
 
     /** A new top-level list item, joining the list just above when it's the same kind. */
@@ -302,6 +479,7 @@ data class EditorState(
     private fun newQuoteGroup(): Int = (blocks.filterIsInstance<Block.Quote>().maxOfOrNull { it.group } ?: -1) + 1
 
     companion object {
+        private const val CODE_TAB = "    "
         private val HEADING = Regex("""^(#{1,3}) """)
         private val BULLET = Regex("""^[-*] """)
         private val ORDERED = Regex("""^(\d{1,9})\. """)
@@ -312,6 +490,17 @@ data class EditorState(
             val start = blocks.ifEmpty { listOf(Block.Paragraph()) }
             return EditorState(schema, start, caret = null, baseline = start)
         }
+    }
+}
+
+/** No item deeper than one step inside the item above it, which is all a saved list can say. */
+internal fun List<Block>.settled(): List<Block> {
+    var above = -1
+    return map { b ->
+        if (b !is Block.ListItem) { above = -1; return@map b }
+        val depth = b.depth.coerceAtMost(above + 1)
+        above = depth
+        if (depth == b.depth) b else b.copy(depth = depth)
     }
 }
 

@@ -4,6 +4,7 @@ import com.iambishistha.omanote.data.files.ImageCodec
 import com.iambishistha.omanote.data.files.ImageStore
 import com.iambishistha.omanote.data.files.platformImageCodec
 import com.iambishistha.omanote.data.share.SharePictures
+import com.iambishistha.omanote.domain.LinkPreview
 import com.iambishistha.omanote.domain.share.CleanPicture
 import com.iambishistha.omanote.domain.share.cleanPicture
 import com.iambishistha.omanote.system.calendar.await
@@ -14,7 +15,9 @@ import okhttp3.Request
 import kotlin.math.roundToInt
 
 /** A shared page's pictures: its own from this device, and saved links' from where they are ([client] refuses private addresses). */
-class DeviceSharePictures(private val images: ImageStore, private val client: OkHttpClient, private val codec: ImageCodec = platformImageCodec) : SharePictures {
+class DeviceSharePictures(private val images: ImageStore, private val client: OkHttpClient, private val codec: ImageCodec = platformImageCodec, private val previews: suspend (String) -> LinkPreview? = { null }) : SharePictures {
+    override suspend fun preview(address: String): LinkPreview? = previews(address)
+
     override suspend fun own(objectKey: String): CleanPicture? = withContext(Dispatchers.IO) {
         val bytes = images.fileFor(objectKey)?.let { runCatching { it.readBytes() }.getOrNull() } ?: return@withContext null
         cleanPicture(bytes) ?: redraw(bytes, Int.MAX_VALUE)

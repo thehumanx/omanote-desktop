@@ -2,6 +2,10 @@ package com.iambishistha.omanote.data.share
 
 import com.iambishistha.omanote.domain.share.PageShare
 import com.iambishistha.omanote.domain.share.ShareCrypto
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -64,10 +68,17 @@ class ShareServer(private val http: ShareHttp) {
             val missing = if (reply.status == 409) (json(reply)?.get("missing") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content } else null
             when {
                 reply.status == 200 -> return true
-                missing != null -> for (name in missing) {
-                    val picture = page.pictures[name] ?: throw ShareTrouble.Refused(reply.status)
-                    val sent = send("PUT", "/share/${share.id}/picture/$name", share.secret, picture())
-                    if (sent.status != 204) throw trouble(sent)
+                missing != null -> {
+                    val slots = Semaphore(4)
+                    coroutineScope {
+                        for (name in missing) launch {
+                            slots.withPermit {
+                                val picture = page.pictures[name] ?: throw ShareTrouble.Refused(reply.status)
+                                val sent = send("PUT", "/share/${share.id}/picture/$name", share.secret, picture())
+                                if (sent.status != 204) throw trouble(sent)
+                            }
+                        }
+                    }
                 }
                 reply.status == 409 -> return false
                 else -> throw trouble(reply)

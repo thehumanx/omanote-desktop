@@ -215,6 +215,7 @@ fun AppShell(
                 val number = listOf(androidx.compose.ui.input.key.Key.One, androidx.compose.ui.input.key.Key.Two, androidx.compose.ui.input.key.Key.Three, androidx.compose.ui.input.key.Key.Four, androidx.compose.ui.input.key.Key.Five, androidx.compose.ui.input.key.Key.Six, androidx.compose.ui.input.key.Key.Seven).indexOf(e.key)
                 when {
                     e.key == androidx.compose.ui.input.key.Key.N -> { navigator.composerOpen = true; true }
+                    e.key == androidx.compose.ui.input.key.Key.K && com.iambishistha.omanote.platform.KeyShortcuts.link?.invoke() == true -> true
                     e.key == androidx.compose.ui.input.key.Key.K || e.key == androidx.compose.ui.input.key.Key.F -> latestSearch?.let { it(); true } ?: false
                     e.key == androidx.compose.ui.input.key.Key.Comma -> { navigator.go(Route.Settings); true }
                     number >= 0 -> { navigator.go(sections[number]); true }
@@ -232,6 +233,11 @@ fun AppShell(
         }
     }
     val composerEnd = remember { mutableStateOf(0.dp) }
+    // The composer opens in the bar's place and stays composed until it has closed back into it.
+    val spot = remember { com.iambishistha.omanote.ui.composer.ComposerSpot() }
+    var composerKept by remember { mutableStateOf(navigator.composerOpen) }
+    if (navigator.composerOpen) composerKept = true
+    androidx.compose.runtime.SideEffect { if (composerKept && !spot.up) spot.up = true }
     Box(Modifier.fillMaxSize().background(c.canvas).onSizeChanged { shellWidth = with(density) { it.width.toDp() } }.then(if (framed && canFold) Modifier.pointerInput(Unit) {
         awaitPointerEventScope {
             while (true) {
@@ -242,8 +248,9 @@ fun AppShell(
                 if (near != foldNear) foldNear = near
             }
         }
-    } else Modifier)) { ShellHints(hints, blocked = sheetOpen || navigator.composerOpen || pageOver || pullShowing || shellOverlay.content != null || overlayOpen || keyboardOpen) { androidx.compose.runtime.CompositionLocalProvider(
+    } else Modifier)) { ShellHints(hints, composing = composerKept, blocked = if (composerKept) spot.picking || !navigator.composerOpen else sheetOpen || pageOver || pullShowing || shellOverlay.content != null || overlayOpen || keyboardOpen) { androidx.compose.runtime.CompositionLocalProvider(
         com.iambishistha.omanote.ui.theme.LocalBackdrop provides backdropSrc,
+        com.iambishistha.omanote.ui.composer.LocalComposerSpot provides spot,
         // Sheets and dialogs centre on the screens beside the sidebar. Its settled width: the folding
         // one would recompose every screen on each frame of the fold.
         LocalSideInset provides sideMode.width,
@@ -324,7 +331,15 @@ fun AppShell(
         }
         val besideFramed = framed && besideShown != null
         // Over a scene the frame (the sidebar and the gaps between the cards) is the scene frosted; the
-        // cards are the scene itself under a faint wash of the canvas.
+        // screen's card is the scene itself under a faint wash of the canvas.
+        // What's open beside the screen (a page, a folder, a tag) has an open folder's own fill, over the
+        // frosted scene where there is one, so it reads as lying on the app rather than part of it.
+        val paneFill = com.iambishistha.omanote.ui.folders.paneFill()
+        if (framed && !com.iambishistha.omanote.ui.theme.LocalSceneOn.current && besideShown != null) {
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                frameCards(size, sideWidth.toPx(), pageRoom().toPx(), FRAME_INSET.toPx()).getOrNull(1)?.let { drawRoundRect(paneFill, it.topLeft, it.size, androidx.compose.ui.geometry.CornerRadius(CARD_RADIUS.toPx())) }
+            }
+        }
         if (framed && com.iambishistha.omanote.ui.theme.LocalSceneOn.current) {
             val dark = com.iambishistha.omanote.ui.theme.LocalDarkTheme.current
             val wash = if (dark) androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.18f) else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.28f)
@@ -334,16 +349,18 @@ fun AppShell(
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize().reachRight(reach)) {
                 val r = androidx.compose.ui.geometry.CornerRadius(CARD_RADIUS.toPx())
                 val cards = windowCards(size, sideWidth.toPx(), pageRoom().toPx(), reach().toPx(), FRAME_INSET.toPx())
-                val holes = androidx.compose.ui.graphics.Path().apply { for (card in cards) addRoundRect(androidx.compose.ui.geometry.RoundRect(card, r)) }
-                clipPath(holes, androidx.compose.ui.graphics.ClipOp.Difference) {
-                    if (frosts) {
+                val own = frameCards(size.copy(width = size.width - reach().toPx()), sideWidth.toPx(), pageRoom().toPx(), FRAME_INSET.toPx())
+                val pane = own.getOrNull(1)
+                fun holes(of: List<androidx.compose.ui.geometry.Rect>) = androidx.compose.ui.graphics.Path().apply { for (card in of) addRoundRect(androidx.compose.ui.geometry.RoundRect(card, r)) }
+                if (frosts) {
+                    clipPath(holes(cards.filter { it != pane }), androidx.compose.ui.graphics.ClipOp.Difference) {
                         frost.renderEffect = androidx.compose.ui.graphics.BlurEffect(32.dp.toPx(), 32.dp.toPx(), androidx.compose.ui.graphics.TileMode.Clamp)
                         frost.record { drawLayer(sceneLayer) }
                         drawLayer(frost)
                     }
-                    drawRect(veil)
                 }
-                for (card in frameCards(size.copy(width = size.width - reach().toPx()), sideWidth.toPx(), pageRoom().toPx(), FRAME_INSET.toPx())) drawRoundRect(wash, card.topLeft, card.size, r)
+                clipPath(holes(cards), androidx.compose.ui.graphics.ClipOp.Difference) { drawRect(veil) }
+                for (card in own) drawRoundRect(if (card == pane) paneFill else wash, card.topLeft, card.size, r)
             }
         }
         val density = LocalDensity.current
@@ -509,7 +526,11 @@ fun AppShell(
                         .testTag("page-beside"),
                 ) {
                     Box(Modifier.fillMaxHeight().wrapContentWidth(Alignment.Start, unbounded = true).requiredWidth(pageFull.coerceAtLeast(0.dp))) {
-                        androidx.compose.runtime.key(id) { pageContent(id, true) }
+                        val sceneOn = com.iambishistha.omanote.ui.theme.LocalSceneOn.current
+                        val onPane = remember(c, sceneOn) { com.iambishistha.omanote.ui.theme.paneColors(c, sceneOn) }
+                        androidx.compose.runtime.CompositionLocalProvider(com.iambishistha.omanote.ui.theme.LocalOmanoteColors provides onPane) {
+                            androidx.compose.runtime.key(id) { pageContent(id, true) }
+                        }
                     }
                 }
             }
@@ -524,10 +545,14 @@ fun AppShell(
         // Beside an open page, inside the screen's card: the page stays as it is.
         // On the frame, trimmed to the screen's card: its dim keeps the card's edges and corners.
         val toCard = if (framed) Modifier.clip(remember(besideShown == null) { CardShape(end = if (besideShown == null) FRAME_INSET else 0.dp) }) else Modifier
-        Box(Modifier.fillMaxSize().padding(start = sideWidth).padEndBy { pageRoom() }.then(toCard)) { shellOverlay.content?.invoke() }
+        Box(Modifier.fillMaxSize().padding(start = sideWidth).padEndBy { pageRoom() }.then(toCard)) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalCardTop provides if (framed) FRAME_INSET else 0.dp) { shellOverlay.content?.invoke() }
+        }
         // The section's add pill, floating at the bottom like the canvas's slip (not while the row is out).
         val add = addPill(navigator.screen)
-        if (add != null && !navigator.composerOpen && !keyboardOpen && !pull.showing) {
+        // Where the composer opens: with no bar on this screen it picks the same place itself.
+        androidx.compose.runtime.SideEffect { if (add == null && navigator.screen != Route.Canvas) spot.bar = null }
+        if (add != null && (composerKept || !keyboardOpen) && !pull.showing) {
             com.iambishistha.omanote.ui.canvas.CaptureSlip(
                 prompt = add.first,
                 onOpen = { add.second() },
@@ -604,7 +629,11 @@ fun AppShell(
         }
         // Without the sidebar (or room beside it) a page opens over everything, rising over a still background.
         if (!fitsBeside || navigator.page == null) PageLayer(navigator.page?.takeIf { !fitsBeside }?.let { Route.Page(it) }, backdrop = backdrop) { route -> pageContent(route.id, false) }
-        if (navigator.composerOpen) androidx.compose.runtime.CompositionLocalProvider(LocalSideInset provides sideWidth, LocalEndInset provides composerEnd.value) { composer { navigator.composerOpen = false } }
+        if (composerKept) androidx.compose.runtime.CompositionLocalProvider(
+            LocalSideInset provides sideWidth,
+            LocalEndInset provides composerEnd.value,
+            com.iambishistha.omanote.ui.composer.LocalComposerLeaving provides if (navigator.composerOpen) null else { { composerKept = false; spot.up = false } },
+        ) { composer { navigator.composerOpen = false } }
         // Search opens beside the sidebar, as every section does.
         Box(Modifier.fillMaxSize().padding(start = sideWidth)) { overlay() }
     } }
@@ -612,11 +641,12 @@ fun AppShell(
     }
 }
 
-/** The shell's tips (all but the composer's own), above the screen and below toasts; plain content without a store. */
+/** The tips, above the screen and below toasts: while [composing] only the composer's own, else all the others. Plain content without a store. */
 @Composable
-private fun ShellHints(hints: com.iambishistha.omanote.ui.hints.HintStore?, blocked: Boolean, content: @Composable () -> Unit) {
+private fun ShellHints(hints: com.iambishistha.omanote.ui.hints.HintStore?, composing: Boolean, blocked: Boolean, content: @Composable () -> Unit) {
     if (hints == null) return content()
-    val ids = remember { com.iambishistha.omanote.ui.hints.HintId.entries.toSet() - com.iambishistha.omanote.ui.hints.HintId.FOLDER_TAB }
+    val own = setOf(com.iambishistha.omanote.ui.hints.HintId.FOLDER_TAB)
+    val ids = if (composing) own else com.iambishistha.omanote.ui.hints.HintId.entries.toSet() - own
     val paused by hints.paused.collectAsState()
     com.iambishistha.omanote.ui.hints.HintHost(hints, ids, blocked || paused > 0) {
         androidx.compose.runtime.CompositionLocalProvider(com.iambishistha.omanote.ui.hints.LocalHints provides hints, content = content)

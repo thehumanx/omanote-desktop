@@ -144,6 +144,104 @@ class NoteSelectionTest {
         assertEquals(listOf(true, true, true), latest.blocks.map { b -> b.richText!!.marksAt(0, b.richText!!.text.length).contains("bold") })
     }
 
+    private fun select(from: Int, to: Int) {
+        rule.onNodeWithTag("field-b").performMouseInput { click() }
+        // Past the hidden character each field starts with.
+        rule.onNodeWithTag("field-b").performTextInputSelection(androidx.compose.ui.text.TextRange(from + 1, to + 1))
+        rule.waitForIdle()
+    }
+    private fun marks(from: Int, to: Int) = latest.blocks[1].richText!!.marksAt(from, to)
+
+    @Test fun ctrlBMakesTheSelectionBoldAndPlainAgain() {
+        showNote()
+        select(0, 3)
+        ctrl(Key.B)
+        assertEquals(setOf("bold"), marks(0, 3))
+        ctrl(Key.I)
+        assertEquals(setOf("bold", "italic"), marks(0, 3))
+        ctrl(Key.B)
+        assertEquals(setOf("italic"), marks(0, 3))
+        // A note has no underline.
+        ctrl(Key.U)
+        assertEquals(setOf("italic"), marks(0, 3))
+    }
+
+    @Test fun ctrlBWithOnlyACursorIsForWhatsTypedNext() {
+        showNote()
+        select(8, 8)
+        ctrl(Key.B)
+        rule.onNodeWithTag("field-b").performTextInput("!")
+        rule.waitForIdle()
+        assertEquals("two line!", texts[1])
+        assertEquals(setOf("bold"), marks(8, 9))
+        assertTrue(marks(0, 8).isEmpty())
+    }
+
+    @Test fun ctrlBCoversASelectionAcrossLines() {
+        showNote()
+        select(0, 0)
+        ctrl(Key.A)
+        ctrl(Key.B)
+        assertEquals(listOf(true, true, true), latest.blocks.map { b -> "bold" in b.richText!!.marksAt(0, b.richText!!.text.length) })
+    }
+
+    @Test fun anAddressPastedOverWordsBecomesTheirLink() {
+        showNote()
+        select(0, 3)
+        rule.onNodeWithTag("field-b").performTextInput("https://example.com/a")
+        rule.waitForIdle()
+        assertEquals("two line", texts[1])
+        assertEquals("https://example.com/a", (latest.blocks[1].richText!!.spans.single().mark.attrs!!["href"] as kotlinx.serialization.json.JsonPrimitive).content)
+        // The cursor is after the words, so typing carries on.
+        rule.onNodeWithTag("field-b").performTextInput("!")
+        rule.waitForIdle()
+        assertEquals("two! line", texts[1])
+    }
+
+    @Test fun otherTextPastedOverWordsReplacesThem() {
+        showNote()
+        select(0, 3)
+        rule.onNodeWithTag("field-b").performTextInput("2")
+        rule.waitForIdle()
+        assertEquals("2 line", texts[1])
+    }
+
+    @Test fun anAddressPastedOverAnotherReplacesIt() {
+        showNote()
+        rule.onNodeWithTag("field-b").performMouseInput { click() }
+        rule.onNodeWithTag("field-b").performTextReplacement("${com.iambishistha.omanote.editor.ui.SENTINEL}https://a.example")
+        rule.waitForIdle()
+        select(0, 17)
+        rule.onNodeWithTag("field-b").performTextInput("https://b.example")
+        rule.waitForIdle()
+        assertEquals("https://b.example", texts[1])
+    }
+
+    @Test fun ctrlKAsksForALinkOnlyWithTextSelected() {
+        showNote()
+        select(3, 3)
+        assertEquals(false, com.iambishistha.omanote.platform.KeyShortcuts.link?.invoke() ?: false)
+        select(0, 3)
+        // The window asks this before it opens search.
+        rule.runOnIdle { assertEquals(true, com.iambishistha.omanote.platform.KeyShortcuts.link?.invoke()) }
+        rule.onNodeWithTag("link-confirm", useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun deleteAtALinesEndJoinsTheNextLineAndKeepsTheCursor() {
+        showNote()
+        select(8, 8)
+        rule.onNodeWithTag("field-b").performKeyInput { pressKey(Key.Delete) }
+        rule.waitForIdle()
+        assertEquals(listOf("one line", "two linethree line"), texts)
+        rule.onNodeWithTag("field-b").performTextInput(" ")
+        rule.waitForIdle()
+        assertEquals("two line three line", texts[1])
+        // Inside a line it's still the field's own.
+        rule.onNodeWithTag("field-b").performKeyInput { pressKey(Key.Delete) }
+        rule.waitForIdle()
+        assertEquals("two line hree line", texts[1])
+    }
+
     @Test fun escapeLeavesTheTextAlone() {
         showNote()
         rule.onNodeWithTag("field-b").performMouseInput { click() }

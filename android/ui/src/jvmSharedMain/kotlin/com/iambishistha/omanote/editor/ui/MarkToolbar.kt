@@ -11,6 +11,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -79,7 +80,7 @@ private val SHADOW_ROOM = 12.dp
  * Clicks never take the keyboard from the text.
  */
 @Composable
-fun FloatingMarkToolbar(schema: Schema, active: Set<String>, selection: IntRect, onToggle: (type: String) -> Unit, onAskLink: () -> Unit) {
+fun FloatingMarkToolbar(schema: Schema, active: Set<String>, selection: IntRect, onToggle: (type: String) -> Unit, onAskLink: () -> Unit, onOpenLink: (() -> Unit)? = null) {
     val density = LocalDensity.current
     val provider = remember(selection, density) {
         with(density) { OverSelection(selection, gap = 6.dp.roundToPx(), inset = SHADOW_ROOM.roundToPx()) }
@@ -108,6 +109,7 @@ fun FloatingMarkToolbar(schema: Schema, active: Set<String>, selection: IntRect,
                         if (mark.type == "link" && "link" !in active) onAskLink() else onToggle(mark.type)
                     }
                 }
+                onOpenLink?.let { FloatingButton(MarkButton("open-link", "Open link", Phosphor.ArrowSquareOut), pressed = false, onClick = it) }
             }
         }
     }
@@ -156,7 +158,7 @@ private const val FADE_MS = 120
 
 /** Mark buttons in a row (a phone, where the system's own copy and paste bar floats over the selection). */
 @Composable
-fun MarkToolbar(schema: Schema, active: Set<String>, onToggle: (type: String) -> Unit, onAskLink: () -> Unit, modifier: Modifier = Modifier) {
+fun MarkToolbar(schema: Schema, active: Set<String>, onToggle: (type: String) -> Unit, onAskLink: () -> Unit, onOpenLink: (() -> Unit)? = null, modifier: Modifier = Modifier) {
     val c = Omanote.colors
     Box(modifier.fillMaxWidth().background(c.surfaceRaised).testTag("mark-toolbar")) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
@@ -175,26 +177,48 @@ fun MarkToolbar(schema: Schema, active: Set<String>, onToggle: (type: String) ->
                     Text(label, color = if (mark.type in active) c.ink else c.inkMuted, fontWeight = if (mark.type in active) FontWeight.Bold else FontWeight.Normal)
                 }
             }
+            onOpenLink?.let { open ->
+                Box(
+                    Modifier.testTag("mark-open-link").heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).focusProperties { canFocus = false }
+                        .clickable(role = Role.Button, onClick = open).padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text("Open link", color = c.inkMuted) }
+            }
         }
     }
 }
 
 /**
  * Asks for a link's address; [onDone] gets it, or null when cancelled. Held by the editor, not
- * the toolbar: its field takes the keyboard, which puts the toolbar away.
+ * the toolbar: its field takes the keyboard, which puts the toolbar away. With [askText], also for
+ * the words to show, for when none are selected.
  */
 @Composable
-internal fun LinkDialog(onDone: (String?) -> Unit) {
-    var url by remember { mutableStateOf("https://") }
+internal fun LinkDialog(askText: Boolean = false, onDone: (url: String?, text: String) -> Unit) {
+    var url by remember { mutableStateOf("") }
+    var label by remember { mutableStateOf("") }
+    var wrong by remember { mutableStateOf(false) }
+    val add = {
+        val address = com.iambishistha.omanote.domain.normalizeLinkUrl(url)
+        if (address == null) wrong = true else onDone(address, label.trim().ifEmpty { url.trim() })
+    }
     com.iambishistha.omanote.ui.components.ConfirmDialog(
         title = "Add a link",
         message = "",
         actions = listOf(
-            com.iambishistha.omanote.ui.components.DialogAction("Cancel", com.iambishistha.omanote.ui.components.ButtonVariant.Soft) { onDone(null) },
-            com.iambishistha.omanote.ui.components.DialogAction("Add", com.iambishistha.omanote.ui.components.ButtonVariant.Default, tag = "link-confirm") { onDone(url.trim()) },
+            com.iambishistha.omanote.ui.components.DialogAction("Cancel", com.iambishistha.omanote.ui.components.ButtonVariant.Soft) { onDone(null, "") },
+            com.iambishistha.omanote.ui.components.DialogAction("Add", com.iambishistha.omanote.ui.components.ButtonVariant.Default, tag = "link-confirm") { add() },
         ),
-        onDismiss = { onDone(null) },
+        onDismiss = { onDone(null, "") },
     ) {
-        com.iambishistha.omanote.ui.components.OField(url, { url = it }, Modifier.testTag("link-url"), placeholder = "Paste a link", description = "Link")
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.iambishistha.omanote.ui.components.OField(
+                url, { url = it; wrong = false }, Modifier.testTag("link-url"), placeholder = "Paste a link", description = "Link",
+                error = if (wrong) "Add a web address, like omanote.com" else "",
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { add() }),
+            )
+            if (askText) com.iambishistha.omanote.ui.components.OField(label, { label = it }, Modifier.testTag("link-text"), placeholder = "Text to show", description = "Text to show")
+        }
     }
 }

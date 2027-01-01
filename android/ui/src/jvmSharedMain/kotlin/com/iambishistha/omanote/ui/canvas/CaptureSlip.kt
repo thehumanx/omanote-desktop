@@ -24,13 +24,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.toSize
 import com.iambishistha.omanote.ui.composer.DraftMode
 import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.OverlayColors
@@ -43,10 +48,14 @@ import com.iambishistha.omanote.ui.theme.Omanote
  * Today it says the time-of-day greeting, faint, then the question; on a past day only where the
  * writing goes ([prompt]). Tapping anywhere opens the composer in its last kind ([onOpen]). Each
  * time it appears, one slow sheen crosses it (not with reduced motion). The sections float the
- * same pill with their own words ("Add a todo"), opening their own kind.
+ * same pill with their own words ("Add a todo"), opening their own kind. What you left unsaved
+ * ([draft]) shows in place of both. While the composer is up, in this same place, the pill keeps its
+ * room but isn't drawn.
  */
 @Composable
-fun CaptureSlip(prompt: String, onOpen: (DraftMode?) -> Unit, modifier: Modifier = Modifier, greeting: String? = null, label: String = "Write it down") = OverlayColors {
+fun CaptureSlip(prompt: String, onOpen: (DraftMode?) -> Unit, modifier: Modifier = Modifier, greeting: String? = null, label: String = "Write it down", draft: String? = null) = OverlayColors {
+    val spot = com.iambishistha.omanote.ui.composer.LocalComposerSpot.current
+    val away = spot?.up == true
     val c = Omanote.colors
     com.iambishistha.omanote.platform.RecomposeProbe("CaptureSlip")
     val still = com.iambishistha.omanote.ui.scene.reducedMotion()
@@ -59,6 +68,8 @@ fun CaptureSlip(prompt: String, onOpen: (DraftMode?) -> Unit, modifier: Modifier
     Row(
         modifier
             .fillMaxWidth()
+            .then(if (spot == null) Modifier else Modifier.onGloballyPositioned { val r = androidx.compose.ui.geometry.Rect(it.positionInRoot(), it.size.toSize()); if (spot.bar != r) spot.bar = r })
+            .then(if (away) Modifier.graphicsLayer { alpha = 0f }.clearAndSetSemantics { } else Modifier)
             // Solid on every screen, with a soft shadow under it.
             .shadow(10.dp, CircleShape, ambientColor = c.ink.copy(alpha = 0.10f), spotColor = c.ink.copy(alpha = 0.16f))
             .clip(CircleShape)
@@ -77,13 +88,18 @@ fun CaptureSlip(prompt: String, onOpen: (DraftMode?) -> Unit, modifier: Modifier
                 }
             }
             .border(1.dp, c.line, CircleShape)
-            .clickable { onOpen(null) }
+            .clickable(enabled = !away) { onOpen(null) }
             .semantics(mergeDescendants = true) { contentDescription = label; role = Role.Button }
             .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // The greeting gives way first when the line is tight; the question always shows whole.
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            if (draft != null) {
+                Text("Draft", Modifier.padding(end = 8.dp), color = c.inkFaint, fontSize = 15.sp, maxLines = 1, softWrap = false)
+                Text(draft, color = c.ink, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                return@Row
+            }
             if (greeting != null) {
                 Text("$greeting. ", Modifier.weight(1f, fill = false), color = c.inkFaint, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

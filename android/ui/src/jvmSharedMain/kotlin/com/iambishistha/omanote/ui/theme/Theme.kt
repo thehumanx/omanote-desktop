@@ -85,6 +85,9 @@ fun sceneColors(base: OmanoteColors, dark: Boolean): OmanoteColors {
  */
 val OmanoteColors.placeholder: Color get() = ink.copy(alpha = 0.5f)
 
+/** [placeholder] for an empty title: large bold type carries far more ink, so it goes fainter to look as quiet. */
+val OmanoteColors.titlePlaceholder: Color get() = ink.copy(alpha = 0.32f)
+
 /**
  * What dialogs, menus and sheets use: the plain surfaces, fully opaque, so a busy scene never reads
  * through them.
@@ -92,6 +95,18 @@ val OmanoteColors.placeholder: Color get() = ink.copy(alpha = 0.5f)
 fun overlayColors(base: OmanoteColors, dark: Boolean, scene: Boolean = true): OmanoteColors {
     val under = if (scene) sceneColors(base, dark) else base
     return under.copy(surface = base.surface, surfaceRaised = base.surfaceRaised, surfaceMuted = base.surfaceMuted)
+}
+
+/**
+ * What's open beside the screen, on its raised fill (the colour of an open folder): the quiet grey
+ * and the lines are that same colour in dark, and faint text falls under 4.5:1 on it in light, so
+ * the grey and the lines become washes of ink and the faint text darkens a step.
+ */
+fun paneColors(colors: OmanoteColors, scene: Boolean): OmanoteColors {
+    val washed = colors.copy(surfaceMuted = colors.ink.copy(alpha = 0.08f))
+    // Over a scene the lines and faint text are already set for it.
+    if (scene) return washed
+    return washed.copy(line = colors.ink.copy(alpha = 0.1f), inkFaint = androidx.compose.ui.graphics.lerp(colors.inkFaint, colors.inkMuted, 0.4f))
 }
 
 /** `.app-frost` chrome (bottom nav, close buttons): the plain surface at 54% (42% in dark). */

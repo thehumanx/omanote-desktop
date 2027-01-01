@@ -113,8 +113,12 @@ class PracticeSession(
         collect { n -> if (n > last) onRise(); last = n }
     }
 
+    /**
+     * The database closes once the work on it has ended, at once if there's none: a write caught
+     * half-way by the cancel would open it again, and leave it open until the app quits.
+     */
     override fun close() {
+        scope.coroutineContext[Job]!!.invokeOnCompletion { db.close() }
         scope.cancel()
-        db.close()
     }
 }

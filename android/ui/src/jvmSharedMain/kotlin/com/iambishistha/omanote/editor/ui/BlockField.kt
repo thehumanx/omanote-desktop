@@ -27,6 +27,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -58,13 +60,32 @@ const val SENTINEL = '​'
 /** A field's own selection while the editor draws a cross-block one instead. */
 private val NO_SELECTION = TextSelectionColors(handleColor = Color.Transparent, backgroundColor = Color.Transparent)
 
+private val ARROWS = setOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight)
+
+/** What [newRaw] has in place of [over] in [raw]; null when more than that changed, or nothing came in. */
+internal fun insertedOver(raw: String, over: TextRange, newRaw: String): String? {
+    if (over.max > raw.length) return null
+    val before = raw.substring(0, over.min)
+    val after = raw.substring(over.max)
+    if (newRaw.length <= before.length + after.length || !newRaw.startsWith(before) || !newRaw.endsWith(after)) return null
+    return newRaw.substring(before.length, newRaw.length - after.length)
+}
+
 /** Callbacks a [BlockField] raises, all in sentinel-free offsets. */
 class FieldEvents(
     val onEdit: (raw: String, selection: TextRange) -> Unit,
     val onSelection: (selection: TextRange) -> Unit,
     val onEnter: (rawWithoutNewline: String, at: Int) -> Unit,
     val onMergeBackward: () -> Unit,
-    val onTab: (shift: Boolean) -> Unit,
+    /** Delete at the end of the line. */
+    val onMergeForward: () -> Unit,
+    /** A web address pasted over [selection] (this line's selected text): true when it became that text's link. */
+    val onPasteLink: (selection: TextRange, raw: String) -> Boolean,
+    /** [text] put in over [selection] in one go: true when it was taken as lines or copied formatting. */
+    val onPaste: (selection: TextRange, text: String) -> Boolean,
+    /** An arrow at the line's edge, the cursor [x] pixels across: true when it moved to another line. */
+    val onStepOut: (key: Key, x: Float) -> Boolean,
+    val onTab: (shift: Boolean, selection: TextRange) -> Unit,
     val onFocus: (focused: Boolean) -> Unit,
 )
 
@@ -104,9 +125,14 @@ fun BlockField(
     // Apply a caret move from the editor in the same composition that shows the new text. Doing
     // it later (in an effect) left one frame where a key typed after a merge used the old caret.
     val caretSeen = remember(blockId) { arrayOfNulls<Int>(1) }
+    // What this field last reported: the editor handing the same back isn't a move, and treating it as
+    // one dropped the word a keyboard was composing (Japanese, Chinese, suggestions) at every letter.
+    val reported = remember(blockId) { arrayOfNulls<Pair<String, Int>>(1) }
     if (caretOffset != caretSeen[0]) {
         caretSeen[0] = caretOffset
-        if (caretOffset != null) {
+        val own = caretOffset != null && reported[0] == raw to caretOffset
+        reported[0] = null
+        if (caretOffset != null && !own) {
             selection = TextRange(caretOffset.coerceIn(0, raw.length) + 1)
             composition = null
         }
@@ -125,6 +151,17 @@ fun BlockField(
     val suggestKeys = com.iambishistha.omanote.ui.components.rememberSuggestionKeys()
     val tagLayout = com.iambishistha.omanote.ui.components.rememberTagLayout()
     val selectionColors = LocalTextSelectionColors.current
+
+    /** True when the editor took what came in over [over] as a paste, so the field changes nothing itself. */
+    fun pastedOver(over: TextRange, newRaw: String): Boolean {
+        // An address over selected words is their link, wherever it was copied.
+        val linked = !over.collapsed && events.onPasteLink(over, newRaw)
+        if (linked) selection = TextRange(over.max + 1)
+        val taken = linked || insertedOver(raw, over, newRaw)?.let { events.onPaste(over, it) } == true
+        if (taken) composition = null
+        return taken
+    }
+
     androidx.compose.foundation.layout.Box(modifier) {
     CompositionLocalProvider(LocalTextSelectionColors provides if (inRange) NO_SELECTION else selectionColors) {
     BasicTextField(
@@ -136,6 +173,8 @@ fun BlockField(
                 return@BasicTextField
             }
             val newRaw = new.text.substring(1)
+            val before = TextRange(value.selection.min - 1, value.selection.max - 1)
+            if (!isCode && !inRange && pastedOver(before, newRaw)) return@BasicTextField
             val rawSel = TextRange((new.selection.start - 1).coerceAtLeast(0), (new.selection.end - 1).coerceAtLeast(0))
             selection = TextRange(new.selection.start.coerceAtLeast(1), new.selection.end.coerceAtLeast(1))
             composition = new.composition
@@ -152,6 +191,7 @@ fun BlockField(
                     return@BasicTextField
                 }
             }
+            reported[0] = newRaw to rawSel.start
             events.onEdit(newRaw, rawSel)
         },
         textStyle = textStyle,
@@ -186,6 +226,10 @@ fun BlockField(
                     e.key == Key.Backspace && collapsed && value.selection.start <= 1 -> {
                         events.onMergeBackward(); true
                     }
+                    // Each line is its own field, which has nothing after its end to delete.
+                    e.key == Key.Delete && !e.isShiftPressed && collapsed && value.selection.end >= full.length -> {
+                        events.onMergeForward(); true
+                    }
                     e.key == Key.Enter && e.isShiftPressed && !isCode -> {
                         // Hard break, as Shift+Enter does on the web.
                         val at = value.selection.min - 1
@@ -194,7 +238,20 @@ fun BlockField(
                         events.onEdit(newRaw, TextRange(at + 1)); true
                     }
                     e.key == Key.Tab -> {
-                        events.onTab(e.isShiftPressed); true
+                        events.onTab(e.isShiftPressed, TextRange(value.selection.min - 1, value.selection.max - 1)); true
+                    }
+                    // Each line is its own field: at its edge an arrow goes on into the next one.
+                    e.key in ARROWS && collapsed && !e.isShiftPressed && !e.isAltPressed && !e.isMetaPressed -> {
+                        val layout = tagLayout.result ?: return@onPreviewKeyEvent false
+                        val at = value.selection.start.coerceAtMost(layout.layoutInput.text.length)
+                        val line = layout.getLineForOffset(at)
+                        val edge = when (e.key) {
+                            Key.DirectionUp -> line == 0
+                            Key.DirectionDown -> line == layout.lineCount - 1
+                            Key.DirectionLeft -> value.selection.start <= 1
+                            else -> value.selection.start >= full.length
+                        }
+                        edge && events.onStepOut(e.key, layout.getHorizontalPosition(at, usePrimaryDirection = true))
                     }
                     else -> false
                 }

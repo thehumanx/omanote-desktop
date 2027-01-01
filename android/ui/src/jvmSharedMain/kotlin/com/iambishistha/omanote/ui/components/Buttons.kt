@@ -81,7 +81,8 @@ fun OButton(
     }
     m = m.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
         .heightIn(min = if (large) 52.dp else 40.dp)
-        .padding(horizontal = if (large) 24.dp else 18.dp)
+        // An icon brings empty space of its own, so its side takes less.
+        .padding(start = if (icon != null) (if (large) 18.dp else 14.dp) else if (large) 24.dp else 18.dp, end = if (large) 24.dp else 18.dp)
     val size = if (large) 16.sp else 14.sp
     Row(m, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
         // A leading icon (the web's `<Plus /> Log your event`): the icon at the text's size, 6dp before it.

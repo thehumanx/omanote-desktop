@@ -169,6 +169,8 @@ object KeyShortcuts {
     /** Ctrl+V (Cmd+V on a Mac), before any text field has it: true when it took files off the clipboard. */
     var paste: (() -> Boolean)? = null
     var handler: ((androidx.compose.ui.input.key.KeyEvent) -> Boolean)? = null
+    /** Ctrl+K with text selected in an editor: true when it took the key for a link. */
+    var link: (() -> Boolean)? = null
     /** Keys nothing on screen took (a plain "/" while no field is being typed in). */
     var fallback: ((androidx.compose.ui.input.key.KeyEvent) -> Boolean)? = null
 }

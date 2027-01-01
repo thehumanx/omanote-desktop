@@ -74,6 +74,7 @@ import com.iambishistha.omanote.ui.components.scrollEdgeFade
 import com.iambishistha.omanote.ui.components.folderColorStyle
 import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Omanote
+import com.iambishistha.omanote.ui.theme.placeholder
 import com.iambishistha.omanote.ui.theme.fade
 import com.iambishistha.omanote.ui.theme.Radius
 import com.iambishistha.omanote.ui.todo.MenuItem
@@ -268,9 +269,10 @@ fun <T> FolderGallery(
                 val statusTop = androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(density)
                 val navBottom = androidx.compose.foundation.layout.WindowInsets.navigationBars.getBottom(density)
                 val imeBottom = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(density)
-                val top = statusTop + with(density) { LIFT_TOP.toPx() } - shift
+                val gap = liftTop()
+                val top = statusTop + with(density) { gap.toPx() } - shift
                 val below = maxOf(with(density) { navBottom.toDp() } + PILL_TOP + 16.dp, with(density) { imeBottom.toDp() } + 8.dp)
-                val room = (maxHeight - with(density) { statusTop.toDp() } - LIFT_TOP - TAB_HEIGHT - below).coerceAtLeast(120.dp)
+                val room = (maxHeight - with(density) { statusTop.toDp() } - gap - TAB_HEIGHT - below).coerceAtLeast(120.dp)
                 val listEnd = 16.dp
                 Box(Modifier.fillMaxSize().onGloballyPositioned { here = it })
                 Box(
@@ -359,7 +361,7 @@ private fun FolderToolbar(
                         cursorBrush = SolidColor(c.ink),
                         modifier = Modifier.typing().fillMaxWidth().semantics { contentDescription = searchPlaceholder },
                     )
-                    if (search.isNullOrEmpty()) Text(searchPlaceholder, color = c.inkFaint, fontSize = 13.sp)
+                    if (search.isNullOrEmpty()) Text(searchPlaceholder, color = c.placeholder, fontSize = 13.sp)
                 }
             }
         } else {
@@ -450,6 +452,7 @@ fun FolderGalleryCard(
             }
             Box(Modifier.weight(1f))
             FolderMenuButton(name, menu, solid = slot != null)
+            if (slot != null) Box(Modifier.graphicsLayer { alpha = t }) { CloseFolder(slot.close, solid = true) }
         }
         if (slot == null) {
             // A frosted card under the tab, its top edge a rule in the tab's colour.
@@ -502,7 +505,7 @@ fun FolderGalleryCard(
 
 /**
  * A lifted folder in list view keeps its row exactly as it looks in the list: a solid surface
- * fades in around it, its "⋯" appears at its end, and the folder's list unfolds beneath it.
+ * fades in around it, its "⋯" and ✕ appear at its end, and the folder's list unfolds beneath it.
  */
 @Composable
 private fun LiftedRow(slot: OpenFolderSlot, menu: List<FolderMenuEntry>, row: @Composable () -> Unit) {
@@ -518,9 +521,13 @@ private fun LiftedRow(slot: OpenFolderSlot, menu: List<FolderMenuEntry>, row: @C
             .background(cardBody(base).let { it.copy(alpha = it.alpha * t) }),
     ) {
         Box(Modifier.fillMaxWidth()) {
-            row()
-            if (slot.open && menu.isNotEmpty()) {
-                Box(Modifier.align(Alignment.CenterEnd).padding(end = 4.dp).graphicsLayer { alpha = t }) { FolderMenuButton("", menu) }
+            // The name makes way for the buttons as they fade in.
+            Box(Modifier.padding(end = ((if (menu.isEmpty()) 36.dp else 68.dp) * t).coerceAtLeast(0.dp))) { row() }
+            if (slot.open) {
+                Row(Modifier.align(Alignment.CenterEnd).padding(end = 4.dp).graphicsLayer { alpha = t }) {
+                    FolderMenuButton("", menu)
+                    CloseFolder(slot.close)
+                }
             }
         }
         Box(
@@ -539,6 +546,17 @@ private fun Modifier.revealHeight(t: Float): Modifier = this.then(
         layout(p.width, (p.height * t).toInt()) { p.place(0, 0) }
     },
 )
+
+/** An open folder's ✕, last in its header as in the side panel. [solid]: over the dim (a gallery card), as its "⋯" is. */
+@Composable
+private fun CloseFolder(onClose: () -> Unit, solid: Boolean = false) {
+    val base = com.iambishistha.omanote.ui.theme.LocalBaseColors.current
+    when {
+        // A little apart from Delete, so one isn't hit for the other.
+        com.iambishistha.omanote.platform.isDesktop -> Box(if (solid) Modifier.padding(start = 8.dp, bottom = 4.dp) else Modifier) { FolderAction(FolderMenuEntry(Phosphor.X, "Close folder", onClick = onClose)) }
+        else -> Box((if (solid) Modifier.padding(start = 8.dp, bottom = 4.dp).shadow(2.dp, CircleShape).clip(CircleShape).background(cardBody(base)) else Modifier)) { RowAction(Phosphor.X, "Close folder", onClose) }
+    }
+}
 
 /** A folder's "⋯" and its menu (rename, icon, pin, delete). */
 @Composable
@@ -674,8 +692,6 @@ private val SPLIT_BOTTOM = 76.dp
 /** How long the list takes to make room for an open folder beside it (and give it back). */
 private const val SPLIT_MS = 320
 
-/** Where a lifted folder's card settles: just under the heading. */
-private val LIFT_TOP = 8.dp
 
 /** The folder card's tab, above its body. */
 private val TAB_HEIGHT = 40.dp

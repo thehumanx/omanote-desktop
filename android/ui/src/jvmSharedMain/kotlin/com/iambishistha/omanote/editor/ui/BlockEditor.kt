@@ -67,9 +67,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.iambishistha.omanote.editor.model.Block
+import com.iambishistha.omanote.ui.components.KeyedMenu
+import com.iambishistha.omanote.ui.components.MenuRow
+import com.iambishistha.omanote.ui.components.suggestionKeys
 import com.iambishistha.omanote.editor.model.BlockRange
 import com.iambishistha.omanote.editor.model.deleteRange
 import com.iambishistha.omanote.editor.model.isEmpty
+import com.iambishistha.omanote.editor.model.linkAcross
 import com.iambishistha.omanote.editor.model.marksAcross
 import com.iambishistha.omanote.editor.model.ordered
 import com.iambishistha.omanote.editor.model.rangeText
@@ -85,6 +89,7 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
@@ -93,17 +98,24 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.input.pointer.isMetaPressed
 import com.iambishistha.omanote.editor.model.Caret
+import com.iambishistha.omanote.editor.model.CopiedText
+import com.iambishistha.omanote.editor.model.EditHistory
+import com.iambishistha.omanote.editor.model.listNumbers
+import com.iambishistha.omanote.editor.model.pastedBlocks
+import com.iambishistha.omanote.editor.model.selectableText
+import com.iambishistha.omanote.editor.model.slice
 import com.iambishistha.omanote.editor.model.EditorState
 import com.iambishistha.omanote.editor.model.RichText
 import com.iambishistha.omanote.editor.model.Schema
 import com.iambishistha.omanote.editor.model.richText
 import com.iambishistha.omanote.editor.pm.PmMark
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.intOrNull
+import kotlinx.coroutines.launch
 
-private val SHORTCUTS = listOf("# ", "## ", "### ", "- ", "* ", "> ", "[] ", "```")
+private val SHORTCUTS = listOf("# ", "## ", "### ", "- ", "* ", "> ", "[] ", "[ ] ", "```")
 private val ORDERED_SHORTCUT = Regex("""^\d{1,9}\. """)
 
 /** True when the caret sits right after a Markdown trigger the user just typed. */
@@ -111,29 +123,6 @@ internal fun isShortcutTrigger(raw: String, caret: Int): Boolean =
     SHORTCUTS.any { raw.startsWith(it) && caret == it.length } ||
         ORDERED_SHORTCUT.find(raw)?.let { caret == it.value.length } == true ||
         (raw == "---" && caret == 3)
-
-/** The number shown before each ordered list item. */
-internal fun listNumbers(blocks: List<Block>): Map<String, Int> {
-    val out = mutableMapOf<String, Int>()
-    val counters = mutableMapOf<Int, Int>()
-    val kinds = mutableMapOf<Int, Boolean>()
-    for (block in blocks) {
-        if (block !is Block.ListItem) {
-            counters.clear(); kinds.clear(); continue
-        }
-        if (block.continuation) continue
-        counters.keys.removeAll { it > block.depth }
-        kinds.keys.removeAll { it > block.depth }
-        if (block.startsList || kinds[block.depth] != block.ordered || block.depth !in counters) {
-            val start = (block.listAttrs?.get("start") as? JsonPrimitive)?.intOrNull ?: 1
-            counters[block.depth] = start - 1
-            kinds[block.depth] = block.ordered
-        }
-        counters[block.depth] = counters.getValue(block.depth) + 1
-        if (block.ordered) out[block.id] = counters.getValue(block.depth)
-    }
-    return out
-}
 
 /**
  * The native block editor. Owns no document state: every change goes out through [onStateChange]
@@ -154,12 +143,18 @@ fun BlockEditor(
     host: PageBlockHost? = null,
     /** Hands out a "focus the last block" call (true when it took), for a host that must focus the editor itself. */
     focusHandle: ((() -> Boolean) -> Unit)? = null,
+    /** Hands out "a click at this point of the window, outside the text": the cursor goes to the nearest line, or the end when it's below them all. */
+    tapHandle: (((Offset) -> Unit) -> Unit)? = null,
     /** Which block has the cursor and what's selected (null: none), for a page's keyboard bar. */
     onFocus: ((EditorFocus?) -> Unit)? = null,
     /** A link pasted into the empty document (the composer: it becomes a bookmark). Null: pasted as text. */
-    onLinkIntoEmpty: ((String) -> Unit)? = null,
+    onLinkIntoEmpty: ((String) -> Boolean)? = null,
+    /** This document's undo steps, for a host that shows its own Undo button. */
+    history: EditHistory = remember { EditHistory() },
 ) {
     val current by rememberUpdatedState(state)
+    // Another document in the same editor, such as an edit that synced in: undo mustn't bring the old one back over it.
+    remember(history, System.identityHashCode(state.baseline)) { history.clear() }
     // The image tapped to edit (its size handle and delete); typing anywhere puts it down.
     var selectedImage by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(state.caret?.blockId) { if (state.caret != null) selectedImage = null }
@@ -169,6 +164,13 @@ fun BlockEditor(
     var viewportHeight by remember { mutableIntStateOf(0) }
     var focusedId by remember { mutableStateOf<String?>(null) }
     var selections by remember { mutableStateOf(mapOf<String, TextRange>()) }
+    val deliver by rememberUpdatedState(onStateChange)
+    @Suppress("NAME_SHADOWING")
+    val onStateChange: (EditorState) -> Unit = { next ->
+        val cursor = focusedId?.let { id -> selections[id]?.let { Caret(id, it.end) } }
+        history.record(if (cursor != null) current.copy(caret = cursor) else current, next, System.currentTimeMillis())
+        deliver(next)
+    }
     var slash by remember { mutableStateOf<Pair<String, String>?>(null) }
     // A selection across blocks (Ctrl+A, a mouse drag over several lines); null while the
     // selection, if any, is inside one field. Dropped once it no longer fits the document.
@@ -216,11 +218,76 @@ fun BlockEditor(
         }
         return best?.second
     }
+    val taps = androidx.compose.runtime.rememberCoroutineScope()
+    tapHandle?.let { give ->
+        androidx.compose.runtime.SideEffect {
+            give { inWindow ->
+                val column = area[0]?.takeIf { it.isAttached }
+                if (column != null) {
+                    val at = column.windowToLocal(inWindow)
+                    val caret = if (at.y > column.size.height) null else hit(at)
+                    range = null
+                    taps.launch {
+                        // Through null first: a field moves its cursor only when the caret changes.
+                        onStateChange(current.withCaret(null))
+                        androidx.compose.runtime.withFrameNanos { }
+                        onStateChange(if (caret != null) current.withCaret(caret) else current.writeAtEnd())
+                    }
+                }
+            }
+        }
+    }
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val numbers = listNumbers(state.blocks)
     val ink = MaterialTheme.colorScheme.onSurface
     // The app's font and the same size and lines as a note being read (NoteText).
     val body = noteBodyStyle().copy(color = ink)
+
+    /** What was put in, when it's more than words on one line: several lines, or a copy made here with its formatting. */
+    fun pasted(text: String): List<Block>? = CopiedText.of(text)?.takeIf { text.length > 1 }
+        ?: if (text.length > 1 && '\n' in text.trim('\n', '\r')) pastedBlocks(text, current.schema).takeIf { it.isNotEmpty() } else null
+
+    /** The cursor from the edge of [id] into the line beside it: up and down keep its place across. */
+    fun stepOut(id: String, key: Key, x: Float): Boolean {
+        val blocks = current.blocks
+        val i = blocks.indexOfFirst { it.id == id }.takeIf { it >= 0 } ?: return false
+        val back = key == Key.DirectionUp || key == Key.DirectionLeft
+        val target = if (back) blocks.subList(0, i).lastOrNull { it.selectableText() != null } else blocks.subList(i + 1, blocks.size).firstOrNull { it.selectableText() != null }
+        if (target == null) {
+            if (back) return false
+            // Code, or a picture, at the page's end: a line to write on after it.
+            if (key != Key.DirectionDown || (blocks[i] !is Block.CodeBlock && i == blocks.lastIndex)) return false
+            val line = Block.Paragraph()
+            onStateChange(current.copy(blocks = blocks + line, caret = Caret(line.id, 0), typing = null))
+            return true
+        }
+        val length = target.selectableText()!!.length
+        val offset = when (key) {
+            Key.DirectionLeft -> length
+            Key.DirectionRight -> 0
+            else -> {
+                val from = geometry[id]?.coords?.takeIf { it.isAttached }
+                val to = geometry[target.id]
+                val coords = to?.coords?.takeIf { it.isAttached }
+                val layout = to?.layout
+                if (from == null || coords == null || layout == null) 0
+                else {
+                    val line = if (back) layout.lineCount - 1 else 0
+                    val across = coords.localPositionOf(from, Offset(x, 0f)).x
+                    (layout.getOffsetForPosition(Offset(across, (layout.getLineTop(line) + layout.getLineBottom(line)) / 2)) - 1).coerceIn(0, length)
+                }
+            }
+        }
+        slash = null
+        onStateChange(current.withCaret(Caret(target.id, offset)))
+        return true
+    }
+
+    /** The address of the link at [at], or null. */
+    fun linkAt(at: Caret): String? = current.blocks.firstOrNull { it.id == at.blockId }?.richText?.linkAt(at.offset)
+
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    fun open(address: String) { normalizeLinkUrl(address)?.let { runCatching { uri.openUri(it) } } }
 
     fun eventsFor(block: Block, raw: () -> String) = FieldEvents(
         onEdit = { newRaw, sel ->
@@ -229,6 +296,19 @@ fun BlockEditor(
                 // Typed or pasted over a selection that crosses blocks: only what came in counts,
                 // whatever the field itself had selected.
                 val (from, to) = RichText(raw()).changedRange(newRaw)
+                val lines = pasted(newRaw.substring(from, to))
+                if (lines != null) {
+                    range = null
+                    slash = null
+                    val cut = current.deleteRange(across, keepId = block.id)
+                    onStateChange(cut.caret?.let { cut.paste(it.blockId, it.offset, it.offset, lines) } ?: cut)
+                    return@FieldEvents
+                }
+                val link = pastedLink(newRaw.substring(from, to))
+                if (link != null) {
+                    onStateChange(current.linkAcross(across, link))
+                    return@FieldEvents
+                }
                 range = null
                 slash = null
                 onStateChange(current.replaceRange(across, newRaw.substring(from, to), keepId = block.id))
@@ -236,15 +316,19 @@ fun BlockEditor(
             }
             val intoEmpty = onLinkIntoEmpty?.takeIf { current.blocks.size == 1 && block is Block.Paragraph && block.text.text.isEmpty() && sel.collapsed }
             val emptyLink = intoEmpty?.let { pastedLink(newRaw) }
-            if (intoEmpty != null && emptyLink != null) {
+            if (intoEmpty != null && emptyLink != null && intoEmpty(emptyLink)) {
                 slash = null
-                intoEmpty(emptyLink)
                 return@FieldEvents
             }
             val pastedUrl = if (current.schema == Schema.PAGE && block is Block.Paragraph && block.text.text.isEmpty() && sel.collapsed) pastedLink(newRaw) else null
             if (pastedUrl != null) {
                 slash = null
                 onStateChange(current.pasteLink(block.id, pastedUrl))
+                return@FieldEvents
+            }
+            // Enter on a second blank line at the code's end leaves it, as the keyboard has no other way out.
+            if (block is Block.CodeBlock && newRaw == raw() + "\n" && raw().endsWith("\n\n")) {
+                onStateChange(current.leaveCode(block.id, trim = true))
                 return@FieldEvents
             }
             var next = current.editText(block.id, newRaw).withCaret(Caret(block.id, sel.start))
@@ -279,7 +363,34 @@ fun BlockEditor(
             range = null
             onStateChange(if (across != null) current.deleteRange(across, keepId = block.id) else current.mergeBackward(block.id))
         },
-        onTab = { shift -> onStateChange(if (shift) current.outdent(block.id) else current.indent(block.id)) },
+        onMergeForward = { slash = null; onStateChange(current.mergeForward(block.id)) },
+        onPasteLink = paste@{ sel, newRaw ->
+            val link = linkPastedOver(raw(), sel, newRaw) ?: return@paste false
+            val at = TextRange(sel.max)
+            selections = selections + (block.id to at)
+            onStateChange(current.linkAcross(BlockRange(Caret(block.id, sel.min), Caret(block.id, sel.max)), link).withCaret(Caret(block.id, sel.max)))
+            true
+        },
+        onPaste = { sel, text ->
+            val lines = pasted(text)
+            if (lines != null) {
+                slash = null
+                onStateChange(current.paste(block.id, sel.min, sel.max, lines))
+            }
+            lines != null
+        },
+        onStepOut = { key, x -> stepOut(block.id, key, x) },
+        onTab = { shift, sel ->
+            val across = range?.takeIf { !current.isEmpty(it) }
+            onStateChange(
+                when {
+                    across != null -> current.indentRange(across, out = shift)
+                    block is Block.CodeBlock -> current.tabInCode(block.id, sel.min, sel.max, out = shift)
+                    shift -> current.outdent(block.id)
+                    else -> current.indent(block.id)
+                },
+            )
+        },
         onFocus = { focused ->
             // The keyboard leaving the line it was on puts a cross-line selection down.
             if (focused) focusedId = block.id else if (focusedId == block.id) { focusedId = null; range = null }
@@ -291,10 +402,11 @@ fun BlockEditor(
         val blocks = current.blocks
         val i = blocks.indexOfFirst { it.id == from.blockId }.takeIf { it >= 0 } ?: return null
         val len = blocks[i].richText?.text?.length ?: (blocks[i] as? Block.CodeBlock)?.code?.length ?: 0
+        fun textOf(b: Block) = b.selectableText().orEmpty()
         fun lenOf(b: Block) = b.richText?.text?.length ?: (b as? Block.CodeBlock)?.code?.length ?: 0
         return when (key) {
-            Key.DirectionRight -> if (from.offset < len) Caret(from.blockId, from.offset + 1) else blocks.getOrNull(i + 1)?.let { Caret(it.id, 0) }
-            Key.DirectionLeft -> if (from.offset > 0) Caret(from.blockId, from.offset - 1) else blocks.getOrNull(i - 1)?.let { Caret(it.id, lenOf(it)) }
+            Key.DirectionRight -> if (from.offset < len) Caret(from.blockId, letterEdge(textOf(blocks[i]), from.offset, forward = true)) else blocks.getOrNull(i + 1)?.let { Caret(it.id, 0) }
+            Key.DirectionLeft -> if (from.offset > 0) Caret(from.blockId, letterEdge(textOf(blocks[i]), from.offset, forward = false)) else blocks.getOrNull(i - 1)?.let { Caret(it.id, lenOf(it)) }
             else -> {
                 // A line up or down from where the selection ends, at the same left edge.
                 val g = geometry[from.blockId] ?: return null
@@ -316,6 +428,24 @@ fun BlockEditor(
         }
     }
 
+    /** What's selected, in one line or across several; null when it's only a cursor. */
+    fun selected(): BlockRange? = range?.takeIf { !current.isEmpty(it) } ?: focusedId?.let { id ->
+        val sel = selections[id]?.takeIf { !it.collapsed } ?: return@let null
+        BlockRange(Caret(id, sel.min), Caret(id, sel.max)).takeIf { current.blocks.firstOrNull { b -> b.id == id }?.richText != null }
+    }
+
+    /** The Link button, or its shortcut: asks for an address, or takes the link off text that has one. */
+    fun link(at: BlockRange) {
+        if ("link" in current.marksAcross(at)) onStateChange(current.toggleMarkAcross(at, PmMark("link"))) else linkFor = at
+    }
+
+    /** The words on the clipboard, and their formatting kept for a paste back into omanote. */
+    fun copy(across: BlockRange) {
+        val text = current.rangeText(across)
+        clipboard.setText(AnnotatedString(text))
+        CopiedText.set(text, current.slice(across))
+    }
+
     // Keys for a selection across blocks. Seen before the focused field's own handling, which
     // only knows its own line.
     val rangeKeys = Modifier.onPreviewKeyEvent { e ->
@@ -327,6 +457,25 @@ fun BlockEditor(
             if (all.anchor.blockId == all.focus.blockId) { range = null; return@onPreviewKeyEvent false }
             range = all
             slash = null
+            return@onPreviewKeyEvent true
+        }
+        // Undo and redo cover the whole document; a field alone only knows its own letters.
+        if (cmd && !e.isAltPressed && (e.key == Key.Z || e.key == Key.Y)) {
+            val back = e.key == Key.Z && !e.isShiftPressed
+            (if (back) history.undo(current) else history.redo(current))?.let { range = null; slash = null; deliver(it) }
+            return@onPreviewKeyEvent true
+        }
+        // The line's own field copies the words; what they looked like is kept here.
+        if (cmd && (e.key == Key.C || e.key == Key.X) && range == null) selected()?.let { CopiedText.set(current.rangeText(it), current.slice(it)) }
+        // Ctrl+B and the rest, on what's selected or, with only a cursor, on what's typed next.
+        markShortcut(e)?.let { type ->
+            val at = selected()
+            val id = focusedId ?: return@onPreviewKeyEvent false
+            when {
+                type == "link" -> link(at ?: return@onPreviewKeyEvent false)
+                at != null -> onStateChange(current.toggleMark(at, type))
+                else -> onStateChange(current.toggleTypingMark(id, selections[id]?.start ?: 0, PmMark(type)))
+            }
             return@onPreviewKeyEvent true
         }
         // Shift and an arrow: past the line's edge, the selection carries on into the next line.
@@ -345,9 +494,9 @@ fun BlockEditor(
         val across = range?.takeIf { !current.isEmpty(it) } ?: return@onPreviewKeyEvent false
         val keep = focusedId
         when {
-            cmd && (e.key == Key.C || e.key == Key.Insert) -> { clipboard.setText(AnnotatedString(current.rangeText(across))); true }
+            cmd && (e.key == Key.C || e.key == Key.Insert) -> { copy(across); true }
             cmd && e.key == Key.X -> {
-                clipboard.setText(AnnotatedString(current.rangeText(across)))
+                copy(across)
                 range = null
                 onStateChange(current.deleteRange(across, keepId = keep)); true
             }
@@ -362,8 +511,31 @@ fun BlockEditor(
                 range = null
                 onStateChange(current.withCaret(if (e.key == Key.DirectionLeft || e.key == Key.DirectionUp) start else end)); true
             }
-            e.key in COLLAPSE_KEYS || e.key == Key.Tab -> { range = null; false }
+            // Shift+Home and Shift+End: the selection runs to that end of the line it stops on.
+            e.key == Key.MoveHome || e.key == Key.MoveEnd -> {
+                val line = current.blocks.firstOrNull { it.id == across.focus.blockId }?.selectableText().orEmpty()
+                val to = Caret(across.focus.blockId, if (e.key == Key.MoveHome) 0 else line.length)
+                range = if (to == across.anchor) null else BlockRange(across.anchor, to)
+                true
+            }
+            e.key in COLLAPSE_KEYS -> { range = null; false }
             else -> false
+        }
+    }
+
+    // A pick from the "/" menu: the "/…" goes, and the line becomes that kind.
+    fun pickSlash(blockId: String, query: String, item: SlashCommand) {
+        val raw = current.blocks.firstOrNull { it.id == blockId }?.richText?.text.orEmpty()
+        val caretAt = (selections[blockId]?.start ?: raw.length).coerceAtMost(raw.length)
+        val from = (caretAt - query.length - 1).coerceAtLeast(0)
+        slash = null
+        val cleared = current.editText(blockId, raw.removeRange(from, caretAt))
+        if (item.id == "pageImage" && host != null) {
+            // The block appears once the picked image is stored (the web inserts it after upload).
+            onStateChange(cleared)
+            host.pickImage(blockId)
+        } else {
+            onStateChange(cleared.insertFromSlash(blockId, item.id))
         }
     }
 
@@ -423,6 +595,14 @@ fun BlockEditor(
                                         range = BlockRange(anchor, target)
                                         continue
                                     }
+                                    // Ctrl+click (Cmd on a Mac) opens the link under it, as other editors do: a click alone is for writing.
+                                    val keys = e.keyboardModifiers
+                                    val address = if (keys.isCtrlPressed || keys.isMetaPressed) hit(change.position)?.let(::linkAt) else null
+                                    if (address != null) {
+                                        change.consume()
+                                        open(address)
+                                        continue
+                                    }
                                     press = change.position
                                     mouseDown = true
                                     range = null
@@ -454,7 +634,13 @@ fun BlockEditor(
                     val requester = requesters.getOrPut(block.id) { FocusRequester() }
                     val bringer = bringers.getOrPut(block.id) { BringIntoViewRequester() }
                     val caret = state.caret?.takeIf { it.blockId == block.id }?.offset
-                    val rowModifier = Modifier.padding(top = gap).bringIntoViewRequester(bringer).fillMaxWidth().testTag("block-$index")
+                    val quoteBar = com.iambishistha.omanote.ui.theme.Omanote.colors.line
+                    val quoteGoesOn = block is Block.Quote && (previous as? Block.Quote)?.group == block.group
+                    val rowModifier = Modifier.then(if (block is Block.Quote) Modifier.drawBehind {
+                        // One bar down the whole quote, across its wrapped lines and its paragraphs.
+                        val top = if (quoteGoesOn) 0f else gap.toPx()
+                        drawRect(quoteBar, Offset(0f, top), androidx.compose.ui.geometry.Size(QUOTE_BAR.toPx(), size.height - top))
+                    } else Modifier).padding(top = gap).bringIntoViewRequester(bringer).fillMaxWidth().testTag("block-$index")
                     when (block) {
                         is Block.Opaque -> Box(
                             rowModifier
@@ -499,16 +685,17 @@ fun BlockEditor(
                             val prefix = when (block) {
                                 is Block.ListItem -> if (block.continuation) "" else if (block.ordered) "${numbers[block.id] ?: 1}." else "•"
                                 is Block.TodoBlock -> null
-                                is Block.Quote -> "│"
                                 else -> null
                             }
-                            val indent = NoteText.nestIndent * ((block as? Block.ListItem)?.depth ?: 0)
+                            val indent = if (block is Block.Quote) QUOTE_INDENT else NoteText.nestIndent * ((block as? Block.ListItem)?.depth ?: 0)
                             val todo = (block as? Block.TodoBlock)?.let { host?.todoFor(it.todoKey) }
                             val todoDone = todo?.status == "done"
                             Row(rowModifier.padding(start = indent)) {
                                 if (prefix != null) Text(prefix, style = body, modifier = Modifier.widthIn(min = NoteText.markerMinWidth).padding(end = NoteText.markerGap))
                                 if (block is Block.TodoBlock) ChecklistBox(todoDone, enabled = todo != null) { todo?.let { host?.toggle(it) } }
-                                Box(Modifier.weight(1f)) {
+                                // "/" at a line's start: the kinds it can become, under that line, worked from its keyboard.
+                                val slashKeys = com.iambishistha.omanote.ui.components.rememberSuggestionKeys()
+                                Box(Modifier.weight(1f).suggestionKeys(slashKeys)) {
                                     if (placeholder != null && state.blocks.size == 1 && rich.text.isEmpty()) {
                                         Text(placeholder, style = style.copy(color = com.iambishistha.omanote.ui.theme.Omanote.colors.placeholder))
                                     }
@@ -525,31 +712,15 @@ fun BlockEditor(
                                         inRange = liveRange != null,
                                         geometry = geometry.getOrPut(block.id) { FieldGeometry() },
                                     )
+                                    val query = slash?.takeIf { it.first == block.id }?.second
+                                    val commands = query?.let { Slash.match(it) }.orEmpty()
+                                    KeyedMenu(query?.let { "/$it" }, commands.map { MenuRow(it.label, tag = "slash-item-${it.id}") }, slashKeys, tag = "slash-menu") { pickSlash(block.id, query.orEmpty(), commands[it]) }
                                 }
                             }
                         }
                     }
                 }
             }
-        }
-        slash?.let { (slashBlockId, query) ->
-            SlashMenu(
-                query = query,
-                onPick = { item ->
-                    val raw = current.blocks.firstOrNull { it.id == slashBlockId }?.richText?.text.orEmpty()
-                    val caretAt = (selections[slashBlockId]?.start ?: raw.length).coerceAtMost(raw.length)
-                    val from = (caretAt - query.length - 1).coerceAtLeast(0)
-                    slash = null
-                    if (item.id == "pageImage" && host != null) {
-                        // The block appears once the picked image is stored (the web inserts it after upload).
-                        onStateChange(current.editText(slashBlockId, raw.removeRange(from, caretAt)))
-                        host.pickImage(slashBlockId)
-                        return@SlashMenu
-                    }
-                    onStateChange(current.editText(slashBlockId, raw.removeRange(from, caretAt)).insertFromSlash(slashBlockId, item.id))
-                },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
         }
         val focused = focusedId?.let { id -> state.blocks.firstOrNull { it.id == id } }
         val focusedText = focused?.richText
@@ -566,21 +737,32 @@ fun BlockEditor(
         // A page on a computer too: it has no keyboard bar there.
         if ((state.schema == Schema.NOTE || com.iambishistha.omanote.platform.isDesktop) && target != null && linkFor == null) {
             val active = state.marksAcross(target)
-            val toggle = { type: String -> onStateChange(current.toggleMarkAcross(target, PmMark(type))) }
+            val address = if ("link" in active) state.ordered(target)?.first?.let(::linkAt) else null
+            val openLink = address?.let { { open(it) } }
+            val toggle = { type: String -> onStateChange(current.toggleMark(target, type)) }
             if (com.iambishistha.omanote.platform.isDesktop) {
                 // Over the selection, as Notion's; it waits for the mouse to let go.
                 val box = selectionBox(target, state, geometry, outer[0])
-                if (!mouseDown && box != null) FloatingMarkToolbar(state.schema, active, box, onToggle = toggle, onAskLink = { linkFor = target })
+                if (!mouseDown && box != null) FloatingMarkToolbar(state.schema, active, box, onToggle = toggle, onAskLink = { linkFor = target }, onOpenLink = openLink)
             } else {
-                MarkToolbar(state.schema, active, onToggle = toggle, onAskLink = { linkFor = target })
+                MarkToolbar(state.schema, active, onToggle = toggle, onAskLink = { linkFor = target }, onOpenLink = openLink)
             }
         }
     }
+    // On a computer Ctrl+K searches, unless text is selected: then it's the link's, as in other editors.
+    if (com.iambishistha.omanote.platform.isDesktop && focusedId != null) {
+        val ask by rememberUpdatedState { selected()?.let { link(it); true } ?: false }
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            val mine = { ask() }
+            com.iambishistha.omanote.platform.KeyShortcuts.link = mine
+            onDispose { if (com.iambishistha.omanote.platform.KeyShortcuts.link === mine) com.iambishistha.omanote.platform.KeyShortcuts.link = null }
+        }
+    }
     linkFor?.let { at ->
-        LinkDialog { url ->
+        LinkDialog { url, _ ->
             linkFor = null
             val end = current.ordered(at)?.second
-            val linked = if (url != null) current.toggleMarkAcross(at, PmMark("link", JsonObject(mapOf("href" to JsonPrimitive(url))))) else current
+            val linked = if (url != null) current.linkAcross(at, url) else current
             // Back to the text, just after what was linked.
             onStateChange(if (end != null) linked.withCaret(end) else linked)
         }
@@ -610,11 +792,48 @@ private fun selectionBox(range: BlockRange, state: EditorState, geometry: Map<St
     return androidx.compose.ui.unit.IntRect(topLeft.x.toInt(), topLeft.y.toInt(), bottomRight.x.toInt(), bottomRight.y.toInt())
 }
 
+private val QUOTE_BAR = 3.dp
+private val QUOTE_INDENT = 16.dp
+
+/** The next letter's edge from [at], as a reader counts letters: an emoji or an accented letter is one. */
+internal fun letterEdge(text: String, at: Int, forward: Boolean): Int {
+    val letters = java.text.BreakIterator.getCharacterInstance().apply { setText(text) }
+    val next = if (forward) letters.following(at.coerceIn(0, text.length - 1)) else letters.preceding(at.coerceIn(1, text.length))
+    return if (next == java.text.BreakIterator.DONE) (if (forward) text.length else 0) else next
+}
+
 private val STEP_KEYS = setOf(Key.DirectionLeft, Key.DirectionRight, Key.DirectionUp, Key.DirectionDown)
 private val COLLAPSE_KEYS = setOf(Key.DirectionLeft, Key.DirectionRight, Key.DirectionUp, Key.DirectionDown, Key.MoveHome, Key.MoveEnd)
 
 /** The block with the cursor in a [BlockEditor], and its selection (collapsed: just a cursor). */
 data class EditorFocus(val blockId: String, val selection: TextRange)
+
+/** The address in [newRaw] when it's [raw] with an address pasted over [sel]: the selected words' link. */
+internal fun linkPastedOver(raw: String, sel: TextRange, newRaw: String): String? {
+    if (sel.collapsed || sel.max > raw.length) return null
+    val after = raw.length - sel.max
+    if (newRaw.length < sel.min + after || !newRaw.startsWith(raw.substring(0, sel.min)) || !newRaw.endsWith(raw.substring(sel.max))) return null
+    // One address pasted over another replaces it: words naming one place and opening another would mislead.
+    if (pastedLink(raw.substring(sel.min, sel.max)) != null) return null
+    return pastedLink(newRaw.substring(sel.min, newRaw.length - after))
+}
+
+/** The mark a key press asks for ("bold" for Ctrl+B, Cmd+B on a Mac), as in other editors; null for any other key. */
+internal fun markShortcut(e: androidx.compose.ui.input.key.KeyEvent): String? {
+    // Ctrl and Alt together are AltGr on many keyboards, which types letters.
+    if (!(e.isCtrlPressed || e.isMetaPressed) || e.isAltPressed) return null
+    return when (e.key) {
+        Key.B -> "bold".takeIf { !e.isShiftPressed }
+        Key.I -> "italic".takeIf { !e.isShiftPressed }
+        Key.U -> "underline".takeIf { !e.isShiftPressed }
+        Key.E -> "code".takeIf { !e.isShiftPressed }
+        Key.K -> "link".takeIf { !e.isShiftPressed }
+        Key.S -> "strike".takeIf { e.isShiftPressed }
+        else -> null
+    }
+}
+
+private fun EditorState.toggleMark(range: BlockRange, type: String): EditorState = toggleMarkAcross(range, PmMark(type))
 
 /** A bare URL arriving whole on an empty line (a paste), normalised; typing one character at a time never matches. */
 internal fun pastedLink(raw: String): String? {

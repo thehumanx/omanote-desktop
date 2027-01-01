@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.iambishistha.omanote.data.todo.NewTodo
 import com.iambishistha.omanote.data.todo.TodoActions
+import com.iambishistha.omanote.editor.model.richText
 import com.iambishistha.omanote.domain.Clock
 import com.iambishistha.omanote.domain.ParsedRecurrence
 import com.iambishistha.omanote.domain.TodoDraft
@@ -90,9 +91,7 @@ class ComposerModel(
     /** Stores what the composer holds, or clears the store when every mode is blank. */
     fun persistDraft() {
         val store = drafts ?: return
-        val draft = draft()
-        val blank = draft.todoLines.all { it.isBlank() } && !hasMeaningfulNoteInput(draft.noteMarkdown) && draft.eventLines.all { it.isBlank() } && draft.bookmarkUrl.isBlank()
-        if (blank) store.clear() else store.write(draft)
+        if (DraftMode.entries.all(::isBlank)) store.clear() else store.write(draft())
     }
 
     /**
@@ -192,7 +191,7 @@ class ComposerModel(
             eventLines.clear()
             eventLines += DraftLine()
             eventStartedAt = clock.now()
-            drafts?.clear()
+            persistDraft()
         }
         return parsed.size
     }
@@ -205,37 +204,63 @@ class ComposerModel(
         val bookmark = bookmarkActions.create(NewBookmark(url = normalizeLinkUrl(text) ?: text, createdDateKey = dateKey, categoryName = category.ifEmpty { null }))
         bookmarkUrl = ""
         bookmarkCategoryText = category
-        drafts?.clear()
+        persistDraft()
         rememberFolders()
         return bookmark
     }
 
+    /** Whether [kind]'s draft has nothing worth keeping in it. */
+    private fun isBlank(kind: DraftMode): Boolean = when (kind) {
+        DraftMode.NOTE -> !hasMeaningfulNoteInput(noteBody())
+        DraftMode.TODO -> lines.all { it.text.isBlank() }
+        DraftMode.EVENT -> eventLines.all { it.text.isBlank() }
+        DraftMode.BOOKMARK -> bookmarkUrl.isBlank()
+    }
+
+    private fun textOf(kind: DraftMode): String = when (kind) {
+        DraftMode.NOTE -> noteBody()
+        DraftMode.TODO -> lines.joinToString("\n") { it.text }
+        DraftMode.EVENT -> eventLines.joinToString("\n") { it.text }
+        DraftMode.BOOKMARK -> bookmarkUrl
+    }
+
+    private fun setText(kind: DraftMode, text: String) {
+        fun fill(target: MutableList<DraftLine>) {
+            target.clear()
+            text.split(Regex("\r?\n")).forEach { t -> target += DraftLine().also { it.text = t } }
+        }
+        when (kind) {
+            DraftMode.NOTE -> noteState = noteEditorState(text)
+            DraftMode.TODO -> fill(lines)
+            DraftMode.EVENT -> fill(eventLines)
+            DraftMode.BOOKMARK -> bookmarkUrl = text.trim()
+        }
+    }
+
     /**
-     * Switches mode carrying the text across (switchDraftMode): a note's lines become todo
-     * lines, todo lines join into the note body.
+     * Switches kind, and the words written move with it: a note's lines become todo lines, todo
+     * lines join into the note. Words already waiting in [next] are never replaced: then both
+     * drafts stay as they are, and [next]'s shows.
      */
     fun switchMode(next: DraftMode) {
         if (next == mode) return
-        val text = when (mode) {
-            DraftMode.NOTE -> noteBody()
-            DraftMode.TODO -> lines.joinToString("\n") { it.text }
-            DraftMode.EVENT -> eventLines.joinToString("\n") { it.text }
-            DraftMode.BOOKMARK -> bookmarkUrl
-        }
-        fun toLines(target: MutableList<DraftLine>) {
-            target.clear()
-            text.split(Regex("\r?\n")).ifEmpty { listOf("") }.forEach { t -> target += DraftLine().also { it.text = t } }
-        }
-        when (next) {
-            DraftMode.NOTE -> noteState = noteEditorState(text)
-            DraftMode.TODO -> toLines(lines)
-            DraftMode.EVENT -> {
-                toLines(eventLines)
-                eventStartedAt = clock.now()
-            }
-            DraftMode.BOOKMARK -> bookmarkUrl = text.trim()
+        if (!isBlank(mode) && isBlank(next)) {
+            setText(next, textOf(mode))
+            setText(mode, "")
+            if (next == DraftMode.EVENT) eventStartedAt = clock.now()
+        } else if (next == DraftMode.EVENT) {
+            startEvents()
         }
         mode = next
+    }
+
+    /** "Make it a todo": the note's lines become todos, below any already waiting. */
+    fun makeTodo() {
+        if (!isBlank(DraftMode.TODO)) {
+            setText(DraftMode.TODO, listOf(textOf(DraftMode.TODO).trimEnd(), noteBody()).joinToString("\n"))
+            setText(DraftMode.NOTE, "")
+        }
+        switchMode(DraftMode.TODO)
     }
 
     /**
@@ -244,13 +269,7 @@ class ComposerModel(
      */
     val slashQuery: String?
         get() {
-            val text = when (mode) {
-                DraftMode.NOTE -> noteBody()
-                DraftMode.TODO -> lines.joinToString("\n") { it.text }
-                DraftMode.EVENT -> eventLines.joinToString("\n") { it.text }
-                DraftMode.BOOKMARK -> bookmarkUrl
-            }.trim()
-            return SLASH_QUERY.matchEntire(text)?.groupValues?.get(1)?.lowercase()
+            return SLASH_QUERY.matchEntire(textOf(mode).trim())?.groupValues?.get(1)?.lowercase()
         }
 
     /** The other kinds that [query] names, by their name or a word for them ("link", "task"). */
@@ -260,20 +279,17 @@ class ComposerModel(
 
     /** A kind picked from the slash list: the "/…" goes, and the draft becomes that kind. */
     fun pickKind(next: DraftMode) {
-        when (mode) {
-            DraftMode.NOTE -> noteState = noteEditorState("")
-            DraftMode.TODO -> { lines.clear(); lines += DraftLine() }
-            DraftMode.EVENT -> { eventLines.clear(); eventLines += DraftLine() }
-            DraftMode.BOOKMARK -> bookmarkUrl = ""
-        }
+        setText(mode, "")
         switchMode(next)
     }
 
-    /** A link pasted into an empty note (applyBookmarkFromUrl): the draft becomes that bookmark. */
-    fun pasteLinkAsBookmark(url: String) {
+    /** A link pasted into an empty note (applyBookmarkFromUrl): the draft becomes that bookmark. False when another link is waiting there: it stays, and the paste goes into the note. */
+    fun pasteLinkAsBookmark(url: String): Boolean {
+        if (!isBlank(DraftMode.BOOKMARK) && bookmarkUrl.trim() != url) return false
         noteState = noteEditorState("")
         bookmarkUrl = url
         mode = DraftMode.BOOKMARK
+        return true
     }
 
     /** CanvasDraftBlock's note save: the body on `dateKey`, in the typed folder unless it's "Uncategorized". Null when there's nothing to save. */
@@ -285,7 +301,7 @@ class ComposerModel(
         val note = noteActions.create(NewNote(body = body, createdDateKey = dateKey, folderId = resolveNoteFolderByName(folders, folderValue)?.id, folderName = if (asFolder) folderValue else null))
         if (!asFolder) noteFolderText = "" else noteFolderText = folderValue
         noteState = noteEditorState("")
-        drafts?.clear()
+        persistDraft()
         rememberFolders()
         return note
     }
@@ -362,6 +378,26 @@ class ComposerModel(
         return d.dueTime != null || d.recurrence != null || d.title.trim() != text
     }
 
+    /** "Tomorrow, 5:00 PM": the day and time read out of [line]'s words, or null when it names neither (or repeats, which says its own). */
+    fun readWhen(line: DraftLine, today: String): String? {
+        val text = line.text.trim().replace(WORDS, " ")
+        if (text.isEmpty()) return null
+        val d = parsed(line)
+        if (d.recurrence != null || d.title.isBlank() || (d.dueTime == null && d.title.trim() == text)) return null
+        val day = d.dueDateKey ?: return d.dueTime?.let { com.iambishistha.omanote.ui.events.formatTodoDueTime(it) }
+        val tomorrow = java.time.LocalDate.parse(today).plusDays(1).toString()
+        val named = if (day == tomorrow) "Tomorrow" else com.iambishistha.omanote.ui.events.formatDateLabel(day, today)
+        return named + (d.dueTime?.let { ", " + com.iambishistha.omanote.ui.events.formatTodoDueTime(it) } ?: "")
+    }
+
+    /** What the closed bar shows of an unsaved draft: the current kind's first line, or null when it's blank. */
+    val firstLine: String? get() = when (mode) {
+        DraftMode.NOTE -> noteState.blocks.asSequence().mapNotNull { it.richText?.text }.firstOrNull { it.isNotBlank() }
+        DraftMode.TODO -> lines.firstOrNull { it.text.isNotBlank() }?.text
+        DraftMode.EVENT -> eventLines.firstOrNull { it.text.isNotBlank() }?.text
+        DraftMode.BOOKMARK -> bookmarkUrl
+    }?.trim()?.takeIf { it.isNotEmpty() }
+
     val canSave: Boolean get() = when (mode) {
         DraftMode.NOTE -> hasMeaningfulNoteInput(noteBody())
         DraftMode.TODO -> lines.any { it.text.isNotBlank() }
@@ -419,7 +455,7 @@ class ComposerModel(
         lines.clear()
         lines += DraftLine()
         slot = null
-        drafts?.clear()
+        persistDraft()
         rememberFolders()
         return parsedLines.size
     }

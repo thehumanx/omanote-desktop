@@ -49,8 +49,6 @@ import com.iambishistha.omanote.domain.formatDueChip
 import com.iambishistha.omanote.domain.formatFutureTodoCanvasLabel
 import com.iambishistha.omanote.domain.formatShortDate
 import com.iambishistha.omanote.domain.isFutureDateKey
-import com.iambishistha.omanote.ui.components.richTextAnnotated
-import com.iambishistha.omanote.ui.components.tagBackgrounds
 import com.iambishistha.omanote.ui.components.AttachmentLinkPreview
 import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Omanote
@@ -126,15 +124,15 @@ fun TodoRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            val titleTags = com.iambishistha.omanote.ui.components.rememberTagLayout()
-            Text(
-                richTextAnnotated(todo.title),
-                Modifier.tagBackgrounds(titleTags),
-                color = if (done) c.inkFaint else if (isFuture) c.inkMuted else c.ink,
-                fontSize = 16.sp,
-                lineHeight = 24.sp,
-                textDecoration = if (done && !inDoneList) TextDecoration.LineThrough else null,
-                onTextLayout = { firstLine.onTextLayout(it); titleTags.onLayout(it) },
+            com.iambishistha.omanote.ui.components.LinkedText(
+                com.iambishistha.omanote.domain.richTextSegments(todo.title),
+                style = androidx.compose.material3.LocalTextStyle.current.copy(
+                    color = if (done) c.inkFaint else if (isFuture) c.inkMuted else c.ink,
+                    fontSize = 16.sp,
+                    lineHeight = 24.sp,
+                    textDecoration = if (done && !inDoneList) TextDecoration.LineThrough else null,
+                ),
+                onTextLayout = firstLine.onTextLayout,
             )
             if (todo.priority == "high") Badge("HIGH", bordered = true)
             if (todo.recurrence != null || todo.recurringSourceId != null) {

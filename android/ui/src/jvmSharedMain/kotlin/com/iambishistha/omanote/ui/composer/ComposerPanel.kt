@@ -17,11 +17,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -32,7 +30,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -41,7 +38,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -60,24 +56,17 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.DialogProperties
 import com.iambishistha.omanote.ui.components.ODialog
 import com.iambishistha.omanote.ui.icons.Phosphor
 import com.iambishistha.omanote.ui.theme.Motion
-import com.iambishistha.omanote.ui.tour.tourAnchor
-import com.iambishistha.omanote.ui.hints.hintAnchor
 import com.iambishistha.omanote.ui.theme.Omanote
-import com.iambishistha.omanote.ui.theme.Radius
-import com.iambishistha.omanote.ui.theme.frosted
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
- * The composer as its own panel (spec §4): no close button — back, a tap on the dimmed canvas
- * or a drag down on the handle closes it; [header] (the type switcher) centred on top; Save a
- * round ✓ floating bottom-right over the writing area. At
- * least half the space above the keyboard, growing with its content.
+ * The panel an existing item is edited in ([EditorPanel]); writing a new one happens in the bar
+ * ([ComposerDock]). No close button: back, a tap on the dimmed canvas or a drag down on the handle
+ * closes it. [header] at its foot's start, Save a round ✓ at its end.
  */
 @Composable
 fun ComposerPanel(
@@ -88,8 +77,6 @@ fun ComposerPanel(
     /** The folder tab on top of the card (the composer is a folder card), and the card's border colour. */
     tab: (@Composable () -> Unit)? = null,
     border: Color? = null,
-    /** While the folder stack is open, the composer's tips stay hidden. */
-    hintsBlocked: Boolean = false,
     /** What a screen reader calls the panel. */
     title: String = "New item",
     /** False: no Save (a read-only view). */
@@ -109,8 +96,7 @@ fun ComposerPanel(
     ODialog(onDismissRequest = onDismiss, properties = com.iambishistha.omanote.platform.edgeToEdgeDialogProperties()) {
         val c = Omanote.colors // the overlay surfaces ODialog provides
         com.iambishistha.omanote.platform.EdgeToEdgeDialogWindow()
-        // The composer's own tips (kinds, folder tab) live in its window, over its panel.
-        ComposerHints(hintsBlocked) { Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize()) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -131,12 +117,14 @@ fun ComposerPanel(
                         .alpha(composerRiseAlpha(enter.value))
                         // Centred on the content beside the desktop's sidebar (and, with a panel open, on the screen's column beside it).
                         .offset(x = (com.iambishistha.omanote.ui.shell.LocalSideInset.current - com.iambishistha.omanote.ui.shell.LocalEndInset.current) / 2)
-                        .widthIn(max = minOf(com.iambishistha.omanote.ui.shell.LocalContentMaxWidth.current, if (com.iambishistha.omanote.ui.shell.LocalEndInset.current > 0.dp) maxWidth - com.iambishistha.omanote.ui.shell.LocalSideInset.current - com.iambishistha.omanote.ui.shell.LocalEndInset.current - 16.dp else maxWidth))
+                        // No wider than the room beside them, nor than the reading width where there is one.
+                        .widthIn(max = maxWidth - com.iambishistha.omanote.ui.shell.LocalSideInset.current - com.iambishistha.omanote.ui.shell.LocalEndInset.current - (if (com.iambishistha.omanote.ui.shell.LocalEndInset.current > 0.dp) 16.dp else 0.dp))
+                        .widthIn(max = com.iambishistha.omanote.ui.shell.LocalContentMaxWidth.current)
                         .fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Column(Modifier.fillMaxWidth().tourAnchor(com.iambishistha.omanote.ui.tour.TourTarget.COMPOSER)) {
+                    Column(Modifier.fillMaxWidth()) {
                     if (tab != null) Box(Modifier.fillMaxWidth()) { tab() }
                     // Under a tab the card's top-left corner is square, as a folder card's is.
                     val shape = if (tab != null) RoundedCornerShape(topEnd = COMPOSER_RADIUS, bottomStart = COMPOSER_RADIUS, bottomEnd = COMPOSER_RADIUS) else RoundedCornerShape(COMPOSER_RADIUS)
@@ -193,7 +181,7 @@ fun ComposerPanel(
                             content()
                         }
                         // The kind switch and Save share the card's foot.
-                        Box(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 12.dp).tourAnchor(com.iambishistha.omanote.ui.tour.TourTarget.KINDS)) { header() }
+                        Box(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 12.dp)) { header() }
                         // Save shows only once there's something to save: a faded one still reads as tappable.
                         androidx.compose.animation.AnimatedVisibility(
                             visible = showSave && canSave,
@@ -205,7 +193,7 @@ fun ComposerPanel(
                     }
                 }
             }
-        } }
+        }
     }
 }
 
@@ -225,21 +213,6 @@ private fun SaveButton(enabled: Boolean, onSave: () -> Unit, modifier: Modifier)
 
 /** The composer's height when there's room for it. */
 private val PANEL_HEIGHT = 440.dp
-
-/** The composer window's tips host (its kinds and folder-tab tips); plain content without a tip store. */
-@Composable
-private fun ComposerHints(blocked: Boolean, content: @Composable () -> Unit) {
-    // The walkthrough's spotlight in this window too, while a tour is running (spec: "The tour runner").
-    val tour = com.iambishistha.omanote.ui.tour.LocalTour.current
-    if (tour != null) return com.iambishistha.omanote.ui.tour.TourHost(tour, com.iambishistha.omanote.ui.tour.LocalTourLeave.current) { ComposerTips(blocked, content) }
-    ComposerTips(blocked, content)
-}
-
-@Composable
-private fun ComposerTips(blocked: Boolean, content: @Composable () -> Unit) {
-    val hints = com.iambishistha.omanote.ui.hints.LocalHints.current ?: return content()
-    com.iambishistha.omanote.ui.hints.HintHost(hints, setOf(com.iambishistha.omanote.ui.hints.HintId.FOLDER_TAB), blocked, content = content)
-}
 
 /** How far below its place the composer starts: a fifth of the room, like a folder rising from mid-screen. */
 private const val RISE = 0.2f

@@ -334,7 +334,7 @@ fun OmanoteApp(graph: AppGraph, host: AppHost, openTodo: String? = null, onOpenT
                                         mode?.let { graph.composerModel.openIn(it) }
                                         navigator.composerOpen = true
                                     },
-                                    composerOpen = navigator.composerOpen,
+                                    draft = { graph.composerModel.firstLine },
                                     getStarted = graph.getStarted.state.collectAsState().value,
                                     onDismissGetStarted = graph.getStarted::dismiss,
                                     files = graph.filesModel,
@@ -529,7 +529,6 @@ internal fun PracticeShell(graph: AppGraph, practice: com.iambishistha.omanote.d
                         practice.canvasModel, graph.toasts, folders, emptyList(),
                         name = name,
                         onOpenComposer = { mode -> mode?.let { practice.composerModel.openIn(it) }; navigator.composerOpen = true },
-                        composerOpen = navigator.composerOpen,
                         avatar = { com.iambishistha.omanote.ui.shell.AvatarButton() },
                     )
                 },
@@ -631,7 +630,11 @@ private fun sideTabsContent(graph: AppGraph, navigator: Navigator, tabs: com.iam
     fun pinUrl(id: String): String? = com.iambishistha.omanote.ui.shell.pinAddress(id)?.first ?: links?.find { it.id == id }?.url
     androidx.compose.runtime.LaunchedEffect(pages, links) { tabs.keepOnly(pages?.map { it.id }?.toSet(), links?.map { it.id }?.toSet()) }
     return com.iambishistha.omanote.ui.shell.SideTabsContent(
-        pages = tabs.pages.mapNotNull { id -> pages?.find { it.id == id }?.let { com.iambishistha.omanote.ui.shell.SideTab(id, it.title?.trim()?.ifEmpty { null } ?: "Untitled page") } },
+        // A pinned page has its row under Pinned already, so it isn't listed again under Open.
+        pages = tabs.pages.mapNotNull { id -> pages?.find { it.id == id && it.pinned != true }?.let(::pageTab) },
+        // The oldest first, so a row never moves when a page is edited.
+        pinnedPages = pages.orEmpty().filter { it.pinned == true }.sortedBy { it.createdAt }.map(::pageTab),
+        onUnpinPage = { id -> pages?.find { it.id == id }?.let(graph.pagesModel::togglePin) },
         shownPage = navigator.page,
         onOpenPage = navigator::openPage,
         onClosePage = { id -> if (navigator.page == id) navigator.closePage() else tabs.closePage(id) },
@@ -657,6 +660,9 @@ private fun sideTabsContent(graph: AppGraph, navigator: Navigator, tabs: com.iam
     )
 }
 
+
+private fun pageTab(page: com.iambishistha.omanote.domain.Page) =
+    com.iambishistha.omanote.ui.shell.SideTab(page.id, page.title?.trim()?.ifEmpty { null } ?: "Untitled page")
 
 /** Two addresses for the same page, whatever their scheme, www or trailing slash. */
 internal fun sameAddress(a: String, b: String): Boolean {
